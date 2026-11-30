@@ -1,0 +1,504 @@
+# TripWorld 資料結構 v0.3
+
+- 日期：2026-11-27
+- 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
+- 狀態：資料表以 `src/db/schema.ts` 與遷移檔為準；本文件說明設計意圖與規則，兩者有出入時應修正其中之一並在版本紀錄註明
+- 表示法：TypeScript 型別。`?` 代表可省略
+- 實作環境：PostgreSQL（Neon）、Better Auth、S3 相容儲存（Cloudflare R2）
+
+## 版本紀錄
+
+| 版本 | 變更 |
+|---|---|
+| v0.3 | 依地圖服務條款調整 `Place`：座標改為 30 天期限的快取、名稱不取自地圖服務、連結由識別碼組成；登入相關資料表改由 Better Auth 管理 |
+| v0.2 | 新增 `TripSegment`（城市段）、`TripPlace`（景點介紹卡）、`PlaceIllustration`（示意插畫）、`TipSection`；`TripDay` 改以城市段內序號定位；`Item` 新增提醒類型、住宿動作、擇一選項、未排入狀態；時段新增全天；提案操作新增城市段與景點卡 |
+| v0.1 | 初版 |
+
+## 1. 總覽
+
+```
+User ─┬─ WishItem ──────────────────────────────→ Place ─ PlaceIllustration
+      └─ TripMember ─→ Trip ─┬─ TripSegment ─ TripDay ─ DayVariant ─ Item ─→ Place
+                             ├─ TripPlace（景點介紹卡）────────────────────→ Place
+                             ├─ Booking（航班、住宿）──────────────────────→ Place
+                             ├─ TransitLine（交通路線圖例）
+                             ├─ TipSection（行程資訊）
+                             ├─ ShareLink
+                             ├─ Photo
+                             ├─ Proposal（AI 變更提案）
+                             └─ ChangeLog
+```
+
+設計要點：
+
+- **Place 是共用資料**：跨行程共用；只保存可長期持有的內容。
+- **TripPlace 是這趟旅行對某地點的介紹**：簡介、撇步、門票屬於行程，不放進共用的 `Place`。
+- **TripSegment 是城市段**：有換住宿才算一段；每日歸屬於某一段，以段內序號定位。
+- **Item 屬於 DayVariant**：一天可有多個版本（主行程與備案）。
+- **Booking 屬於行程**：住宿掛在城市段上，航班獨立。
+- **計畫與實際並存**：`Item` 內同時有計畫欄位與 `actual`。
+
+## 2. 帳號與權限
+
+```ts
+type User = {
+  id: string;
+  email: string;
+  displayName: string;
+  isAdmin: boolean;          // 可管理邀請名單與額度
+  createdAt: Date;
+};
+
+type Invite = {
+  email: string;             // 只有名單內的信箱可登入
+  invitedBy: string;         // User.id
+  createdAt: Date;
+};
+
+type TripMember = {
+  tripId: string;
+  userId: string;
+  role: "owner" | "editor";  // 訪客不建帳號，走 ShareLink
+};
+```
+
+說明：
+
+- 使用者、登入方式、工作階段等資料表由 Better Auth 依其結構建立與管理；上方 `User` 只列出本系統會用到與額外加上的欄位。
+- 邀請名單在登入流程中檢查：信箱不在 `Invite` 內者拒絕建立帳號。
+
+## 3. 地點與示意插畫
+
+```ts
+type PlaceKind =
+  | "city" | "area" | "sight" | "restaurant" | "cafe" | "shop" | "market"
+  | "hotel" | "station" | "airport" | "activity" | "other";
+
+type Place = {
+  id: string;
+  kind: PlaceKind;
+  name: string;              // 顯示名稱，由 AI 或使用者撰寫
+  localName?: string;        // 當地語言名稱，由 AI 或使用者撰寫：厳島神社
+  addressNote?: string;      // 地址或位置說明，由 AI 或使用者撰寫
+  countryCode?: string;
+  cityPlaceId?: string;      // 所屬城市，指向 kind 為 city 的 Place
+  verification: "verified" | "unverified";
+  provider?: "google";
+  providerPlaceId?: string;  // 地圖服務的地點識別碼，可長期保存
+  verifiedAt?: Date;         // 最近一次確認識別碼有效的時間
+  geo?: PlaceGeoCache;       // 有期限的座標快取
+};
+
+type PlaceGeoCache = {
+  lat: number;
+  lng: number;
+  fetchedAt: Date;           // 逾 30 天必須刪除，需要時重新查詢
+};
+
+type PlaceIllustration = {   // 每個地點生成一次，跨行程共用
+  id: string;
+  placeId: string;
+  storageKey: string;
+  thumbKey: string;
+  styleVersion: string;      // 插畫風格版本（B 線稿淡彩），改版時可批次重產
+  generatedAt: Date;
+};
+```
+
+規則（來自地圖服務條款，詳見 `vendors.md` 第 3 節）：
+
+- 地圖服務只用來確認地點存在並取得識別碼；其回傳的名稱、營業時間、評價、照片一律不寫入資料庫。
+- `geo` 是快取：排程每日清除 `fetchedAt` 超過 30 天者。手機離線資料中的座標同樣在 30 天後失效。
+- 地點頁連結與實景照片連結不保存，顯示時由 `providerPlaceId` 組成，一律導向該地圖服務。
+- 座標只能顯示在該地圖服務的地圖上，不可畫在其他圖資上。
+- 未驗證的地點沒有 `providerPlaceId` 與 `geo`，連結改以名稱搜尋。
+- 查詢方式：先以文字搜尋只取識別碼，再以識別碼查基本資料，避免使用計費較高的完整欄位搜尋。
+
+## 4. 願望清單
+
+```ts
+type WishItem = {
+  id: string;
+  userId: string;
+  placeId?: string;          // AI 整理後對應的地點
+  rawInput: string;          // 使用者原始輸入：一句話或連結
+  note?: string;
+  tags: string[];
+  status: "open" | "scheduled" | "done";  // 排入行程、實際去過後自動更新
+  createdAt: Date;
+};
+```
+
+## 5. 行程與城市段
+
+```ts
+type Trip = {
+  id: string;
+  title: string;             // 廣島散步
+  subtitle?: string;         // 當地語言副標：ひろしま さんぽ
+  theme?: string;            // 主題句：歷史 · 海景 · 小島 · 慢生活
+  startDate: string;         // YYYY-MM-DD
+  totalNights: number;
+  timezone: string;          // 目的地時區，所有鐘點以此解讀
+  status: "skeleton" | "planning" | "planned" | "ongoing" | "completed";
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+type TripSegment = {
+  id: string;
+  tripId: string;
+  order: number;             // 城市順序
+  cityPlaceId: string;       // 指向 kind 為 city 或 area 的 Place
+  nights: number;            // 起訖日期由 Trip.startDate 與前面各段晚數推算
+  suggestedNightsMin?: number;
+  suggestedNightsMax?: number;
+  suggestionReason?: string; // AI 的建議理由
+  arrival?: Arrival;         // 從上一個城市段如何抵達
+  note?: string;
+};
+
+type TransitLine = {         // 交通路線圖例
+  id: string;
+  tripId: string;
+  name: string;              // BTS Sukhumvit 線
+  mode: TransitMode;
+  color?: string;
+};
+
+type TransitMode =
+  | "walk" | "metro" | "train" | "bus" | "tram" | "taxi" | "rideshare"
+  | "car" | "ferry" | "ropeway" | "flight" | "other";
+
+type TipSection = {          // 行程資訊：交通建議、潮汐專題、小提醒
+  id: string;
+  tripId: string;
+  order: number;
+  title: string;
+  lead?: string;             // 引言
+  items: { label?: string; text: string }[];
+};
+```
+
+規則：
+
+- 各段 `nights` 總和必須等於 `Trip.totalNights`。
+- 城市段判斷標準是有沒有換住宿；當日來回的地方不建段，以 `TripPlace.area` 區分。
+
+## 6. 每日與備案
+
+```ts
+type TripDay = {
+  id: string;
+  segmentId: string;
+  dayIndex: number;          // 段內第幾天，從 0 起算；日期由此推算
+  weather?: WeatherSnapshot;
+};
+
+type DayVariant = {
+  id: string;
+  dayId: string;
+  isPrimary: boolean;        // 每天恰有一個主版本
+  label: string;             // 主行程、備案：兔子島
+  title?: string;            // 當日標題：尾道文青小旅行
+  summary?: string;          // 當日說明
+  condition?: string;        // 備案適用條件
+  // 備案可以沒有任何 Item，只靠 summary 說明
+};
+
+type WeatherSnapshot = {
+  highC: number;
+  lowC: number;
+  rainProbability: number;   // 0 到 100
+  advice?: string;
+  provider: string;          // 閱覽頁必須標示資料來源
+  fetchedAt: Date;           // 閱覽頁必須顯示取得時間
+};
+```
+
+規則：
+
+- 移動日歸屬於抵達的城市段，為該段的第 0 天。
+- 城市段晚數減少時，多出的 `TripDay` 被移除，其下所有 `Item` 的 `variantId` 清空，進入未排入狀態。
+
+## 7. 行程項目
+
+```ts
+type ItemKind =
+  | "flight" | "lodging" | "meal" | "sight" | "shopping"
+  | "transit" | "activity" | "free" | "note";
+
+type ItemTime =
+  | { type: "clock"; start: string; end?: string }   // "17:30"
+  | { type: "slot"; slot: TimeSlot };                // 不確定時一律用時段
+
+type TimeSlot =
+  | "morning" | "noon" | "afternoon" | "evening" | "night" | "all_day"
+  | "breakfast" | "lunch" | "dinner";
+
+type Item = {
+  id: string;
+  tripId: string;
+  variantId?: string;        // 空值代表未排入
+  order: number;
+  kind: ItemKind;
+  isKey: boolean;            // 當日重點
+  time?: ItemTime;
+  title: string;
+  description?: string;
+  placeId?: string;
+  choicePlaceIds?: string[]; // 擇一選項：廣島城、縮景園
+  bookingId?: string;
+  lodgingAction?: "check_in" | "check_out";
+  wishItemId?: string;
+  arrival?: Arrival;
+  source: "user" | "ai" | "parsed";
+  actual?: Actual;
+  updatedAt: Date;
+  updatedBy: string;         // User.id
+};
+
+type Arrival = {
+  legs: ArrivalLeg[];        // 可多段轉乘
+  durationMinutes?: number;
+  note?: string;
+};
+
+type ArrivalLeg = {
+  mode: TransitMode;
+  lineId?: string;           // TransitLine.id
+  fromStation?: string;
+  toStation?: string;
+};
+
+type Actual = {
+  status: "as_planned" | "changed" | "skipped" | "unplanned";
+  chosenPlaceId?: string;    // 擇一選項實際去了哪個
+  checkedInAt?: Date;
+  note?: string;
+  photoIds: string[];
+  recordedBy: string;        // User.id
+};
+```
+
+說明：
+
+- `note` 類型用於純提醒（建議事先查潮汐表），不對應地點，也不打卡。
+- 畫面以時段分組；有鐘點的項目依鐘點歸入對應時段。
+- `unplanned` 用於旅途中臨時加入的項目。
+
+## 8. 景點介紹卡
+
+```ts
+type TripPlace = {
+  id: string;
+  tripId: string;
+  placeId: string;
+  area?: string;             // 區域標籤：宮島、廣島市區、尾道
+  isMustSee: boolean;
+  isOptional: boolean;       // 屬於備案或擇一
+  blurb?: string;            // 一句話簡介
+  sections: { label: string; body: string }[];
+  tips: string[];
+  ticketInfo?: string;       // 成人 ¥300
+  hoursInfo?: string;        // 6:30 起開放
+  infoFetchedAt?: Date;      // 門票與時間的取得日期，閱覽頁顯示
+  coverPhotoId?: string;     // 使用者實拍；有值時取代示意插畫
+  source: "user" | "ai";
+};
+```
+
+- 門票與開放時間由 AI 依網路搜尋撰寫，不取自地圖服務。
+- 封面顯示順序：`coverPhotoId` 實拍、`PlaceIllustration` 示意插畫（標示示意圖）、分類圖示。
+
+## 9. 訂位
+
+```ts
+type Booking = FlightBooking | LodgingBooking;
+
+type BookingBase = {
+  id: string;
+  tripId: string;
+  status: "candidate" | "booked";
+  source: "user" | "ai" | "parsed";
+  confirmationCode?: string;        // 敏感欄位
+  costAmount?: number;
+  costCurrency?: string;
+  note?: string;
+};
+
+type FlightBooking = BookingBase & {
+  kind: "flight";
+  airline?: string;
+  flightNumber?: string;            // CI112
+  departAirportPlaceId?: string;
+  arriveAirportPlaceId?: string;
+  departAt?: string;                // 當地時間加時區
+  arriveAt?: string;
+  terminal?: string;
+  seat?: string;                    // 敏感欄位
+};
+
+type LodgingBooking = BookingBase & {
+  kind: "lodging";
+  segmentId: string;                // 所屬城市段
+  placeId: string;
+  roomNumber?: string;              // 敏感欄位
+  recommendReason?: string;
+  priceBand?: string;               // 大致價位帶，非即時價格
+  bookingUrl?: string;
+};
+```
+
+## 10. 分享
+
+```ts
+type ShareLink = {
+  id: string;
+  tripId: string;
+  slug: string;
+  passwordHash: string;      // 只存雜湊
+  enabled: boolean;
+  revealFields: SensitiveField[];   // 預設為空，擁有者逐項開啟
+  failedAttempts: number;
+  lockedUntil?: Date;
+  createdAt: Date;
+};
+
+type SensitiveField =
+  | "confirmationCode" | "seat" | "roomNumber" | "cost" | "memberNames";
+```
+
+## 11. 照片
+
+```ts
+type Photo = {
+  id: string;
+  tripId: string;
+  itemId?: string;
+  uploaderId: string;
+  storageKey: string;        // 壓縮後的瀏覽尺寸
+  thumbKey: string;
+  width: number;
+  height: number;
+  bytes: number;
+  takenAt?: Date;
+  createdAt: Date;
+};
+```
+
+- 系統不保存原始檔。
+- 儲存桶不公開，一律以限時簽章網址存取。
+
+## 12. AI 變更提案
+
+```ts
+type Proposal = {
+  id: string;
+  tripId: string;
+  requestedBy: string;       // User.id
+  scope: "trip" | "segment" | "day" | "item";
+  prompt: string;
+  summary: string;
+  operations: Operation[];
+  status: "pending" | "accepted" | "partially_accepted" | "rejected";
+  createdAt: Date;
+};
+
+type Operation =
+  | { op: "add_segment"; segment: Partial<TripSegment> }
+  | { op: "update_segment"; segmentId: string; changes: Partial<TripSegment> }
+  | { op: "remove_segment"; segmentId: string }
+  | { op: "add_item"; variantId: string; item: Partial<Item> }
+  | { op: "update_item"; itemId: string; changes: Partial<Item> }
+  | { op: "remove_item"; itemId: string }
+  | { op: "move_item"; itemId: string; toVariantId: string; order: number }
+  | { op: "add_variant"; dayId: string; variant: Partial<DayVariant> }
+  | { op: "update_variant"; variantId: string; changes: Partial<DayVariant> }
+  | { op: "upsert_trip_place"; placeId: string; card: Partial<TripPlace> }
+  | { op: "upsert_tip_section"; section: Partial<TipSection> }
+  | { op: "add_booking"; booking: Partial<Booking> }
+  | { op: "update_trip"; changes: Partial<Trip> };
+```
+
+規則：
+
+- AI 的輸出必須符合 `Operation` 格式，驗證失敗的提案不顯示。
+- 骨架階段的提案只能包含城市段操作；骨架確定前不產生每日項目。
+- 提案中引用的地點必須先建立 `Place`，未驗證者帶 `unverified` 標示。
+- 使用者可逐項採用。
+
+## 13. 修改紀錄與用量
+
+```ts
+type ChangeLog = {
+  id: string;
+  tripId: string;
+  actorId: string;
+  proposalId?: string;
+  entity: "trip" | "segment" | "day" | "variant" | "item" | "trip_place" | "booking";
+  entityId: string;
+  before: unknown;
+  after: unknown;
+  at: Date;
+};
+
+type UsageEvent = {
+  id: string;
+  userId: string;
+  tripId?: string;
+  kind: "ai" | "search" | "places" | "weather" | "image" | "upload";
+  units: number;
+  at: Date;
+};
+
+type Quota = {
+  scope:
+    | "user_daily_ai" | "trip_search" | "trip_places"
+    | "trip_images" | "trip_storage";
+  limit: number;             // 數值待里程碑一實測後訂定
+};
+```
+
+## 14. 舊行程對照
+
+### 廣島（6/4 至 6/9）
+
+| 舊行程內容 | 對應 |
+|---|---|
+| 廣島散步／ひろしま さんぽ／主題句 | `Trip.title`／`subtitle`／`theme` |
+| 宮島住一晚、廣島市區住四晚 | 兩個 `TripSegment`，各有一筆 `LodgingBooking` |
+| 尾道當日來回 | 屬於廣島段，`TripPlace.area` 為尾道 |
+| CI112、CI113 | 兩筆 `FlightBooking` |
+| 12 個景點的簡介、分段介紹、撇步、門票、時間 | `TripPlace` |
+| 必訪星號、替代行程標記 | `TripPlace.isMustSee`、`isOptional` |
+| 嚴島神社排在 6/4 與 6/5 | 兩個 `Item` 指向同一 `Place` |
+| 上午、下午、傍晚、全天分組 | `ItemTime` 時段型，含 `all_day` |
+| 建議事先查宮島潮汐表 | `Item.kind` 為 `note` |
+| Check-in、Check-out | `Item.kind` 為 `lodging` 加 `lodgingAction` |
+| 廣島城與縮景園二擇一 | `Item.choicePlaceIds` |
+| 6/8 可改去兔子島（只有一句說明） | 第二個 `DayVariant`，無 `Item`，靠 `summary` |
+| 潮汐專題、交通建議、小提醒 | 三個 `TipSection` |
+| 景點圖片 | `PlaceIllustration`，去過後以 `TripPlace.coverPhotoId` 取代 |
+| 手繪地圖上的景點位置 | 第一版不做；連線時以地圖服務的地圖顯示 |
+
+### 曼谷（10/11 至 10/15）
+
+| 舊行程內容 | 對應 |
+|---|---|
+| 沿著 BTS 走 | `Trip.theme` |
+| 單一飯店住四晚 | 一個 `TripSegment` |
+| BTS、MRT、ARL 路線圖例與顏色 | `TransitLine` |
+| Day 3 備案 Bang Pho 木頭街（完整排程） | 第二個 `DayVariant`，含 `Item` |
+| 時間「晚餐」「上午」 | `ItemTime` 時段型 |
+| 重點停靠點 | `Item.isKey` |
+| E4 Asok 轉 MRT Thailand Cultural Centre | `Arrival.legs` 兩段 |
+| 看實景照片 | 由 `Place.providerPlaceId` 組成的連結 |
+| 每日高低溫與降雨機率 | `WeatherSnapshot` |
+| 出發前提醒 | `TipSection` |
+
+## 15. 待確認
+
+- 行程超過 30 天前建立時，出發前需重新取得座標；排程的觸發時點待任務 T7 實作時決定。
+- 示意插畫的提示詞，里程碑二試產後定 `styleVersion`。
+- 多人同行時，願望清單是否需要共用；目前為個人所有。
