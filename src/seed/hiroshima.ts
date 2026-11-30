@@ -95,6 +95,7 @@ export const hiroshima: TripSeed = {
         {
           primary: {
             title: "抵達日・宮島初體驗",
+            localTitle: "宮島へ",
             summary: "從桃園飛抵廣島，一路搭到宮島住下，傍晚迎接嚴島神社的海上夕照。",
             items: [
               { kind: "flight", time: clock("07:15"), title: "搭乘 CI112 從桃園機場出發", booking: "ci112", place: "tpe" },
@@ -142,6 +143,7 @@ export const hiroshima: TripSeed = {
         {
           primary: {
             title: "宮島深度遊 → 廣島市區",
+            localTitle: "宮島ふかぼり",
             summary: "清晨再訪寧靜的嚴島神社，走訪大聖院與千疊閣，午後移動回廣島市區。",
             items: [
               { kind: "sight", time: clock("06:30"), title: "早起再訪嚴島神社，體驗清晨寧靜氛圍（門票 ¥300）", place: "itsukushima" },
@@ -173,6 +175,7 @@ export const hiroshima: TripSeed = {
         {
           primary: {
             title: "和平歷史巡禮",
+            localTitle: "平和への祈り",
             summary: "走訪原爆圓頂館與和平紀念資料館，在公園散步、登紙鶴塔，傍晚到本通吃廣島燒。",
             items: [
               {
@@ -200,6 +203,7 @@ export const hiroshima: TripSeed = {
         {
           primary: {
             title: "購物日",
+            localTitle: "おかいもの",
             summary: "保留一整天，在本通商店街與八丁堀商圈盡情逛街——百貨、藥妝、電器一網打盡。",
             items: [
               { kind: "shopping", time: slot("all_day"), title: "本通商店街（東西長 577 公尺，超過 200 家店鋪）", place: "hondori" },
@@ -214,6 +218,7 @@ export const hiroshima: TripSeed = {
         {
           primary: {
             title: "尾道文青小旅行",
+            localTitle: "尾道さんぽ",
             summary: "搭 JR 到尾道，纜車登千光寺看海，午後走貓之細道、拍三重塔、嚐尾道拉麵。",
             items: [
               {
@@ -257,6 +262,7 @@ export const hiroshima: TripSeed = {
         {
           primary: {
             title: "賦歸",
+            localTitle: "またね",
             summary: "飯店退房，搭機場巴士前往廣島機場，中午搭機返台。",
             items: [
               {
@@ -463,6 +469,7 @@ export const hiroshima: TripSeed = {
   tips: [
     {
       title: "嚴島神社・潮汐",
+      localTitle: "潮の満ち引き",
       lead: "嚴島神社的海上鳥居在不同潮位有完全不同的風情，出發前務必查詢宮島潮汐表。",
       items: [
         { label: "滿潮", text: "海水漲滿，朱紅大鳥居彷彿浮在海面上，是最經典的明信片畫面。" },
@@ -472,6 +479,7 @@ export const hiroshima: TripSeed = {
     },
     {
       title: "交通建議",
+      localTitle: "こうつう",
       items: [
         { text: "考慮購買「廣島周遊券」或使用 IC 卡搭乘路面電車。" },
         { text: "廣島市內主要靠路面電車（廣電）移動，班次密集。" },
@@ -481,6 +489,7 @@ export const hiroshima: TripSeed = {
     },
     {
       title: "小提醒",
+      localTitle: "メモ",
       items: [
         { text: "嚴島神社請先查潮汐表，選擇滿潮或乾潮的最佳觀賞時間。" },
         { text: "已保留 6/7 一整天作為購物日，行李袋預留空間。" },

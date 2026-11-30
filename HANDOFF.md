@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #5 已於 2026-11-30 依序合併進 `main`。T6 在分支 `claude/upbeat-keller-yoewqg`，尚未開合併請求。
+#1 至 #5 已於 2026-11-30 依序合併進 `main`。T6 在 #6，待合併。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -22,9 +22,9 @@
 | #3 | T5：行程核心邏輯 | 已合併 |
 | #4 | 交接文件與舊行程參考資料 | 已合併 |
 | #5 | 修正測試收尾時偶發的未處理錯誤 | 已合併 |
-| 未開 | T6：舊行程種子資料，核心邏輯補上調配晚數等操作 | 分支 `claude/upbeat-keller-yoewqg` |
+| #6 | T6：舊行程種子資料，核心邏輯補上調配晚數等操作，新增當地語言標題欄位 | 待合併（分支 `claude/upbeat-keller-yoewqg`） |
 
-正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。
+正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二個遷移 `0001_local_title` 在 #6，合併後的正式部署會自動套用。
 
 合併 #4 後 `main` 上的自動檢查失敗過一次：測試本身全數通過，但刪除臨時資料庫時連線被強制中斷，產生未處理的錯誤。這是時序造成的偶發問題，已由 #5 修正。
 
@@ -36,7 +36,7 @@
 | T2 程式庫與部署骨架 | Next.js 骨架、Vercel 部署、Neon 連線、健康檢查端點、Vitest、CI、工作守則 | `src/app/`、`src/lib/db.ts`、`vercel.json`、`neon.ts`、`.github/workflows/ci.yml`、`vitest.config.mts`、`AGENTS.md` |
 | T3 資料庫結構與遷移 | 21 張資料表與限制式、第一個遷移檔、輸入驗證、跨列規則、遷移指令 | `src/db/schema.ts`、`src/db/json-types.ts`、`src/db/validation.ts`、`src/db/rules.ts`、`src/db/client.ts`、`drizzle/`、`scripts/migrate.ts` |
 | T5 行程核心邏輯 | 建立行程；城市段增刪、排序、調整晚數；備案版本；項目增刪改搬；還原；讀取整趟行程 | `src/trip/core.ts`、`src/test/db.ts` |
-| T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md` |
+| T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
 測試共 68 項：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11。其中 46 項需要 `TEST_DATABASE_URL`。
 
@@ -55,11 +55,9 @@
   - 工作階段、登入方式等資料表要與 Better Auth 產生的結構核對，可能需要調整 `user` 表。
   - 預覽部署的網址每次不同，Google 登入的重新導向網址無法逐一登記，預覽環境怎麼測登入：待確認。
 
-### 等待擁有者決定
-
-- 廣島舊行程每日的日文副標（6 筆）與行程資訊的日文標題（3 筆）沒有欄位可放。要保留就在 `day_variant`、`tip_section` 各加一個當地語言標題欄位；不保留則維持現狀。細節見 `docs/seed-data.md`。
-
 ### 已決定（2026-11-30）
+
+- 保留舊行程的日文副標：`day_variant`、`tip_section` 新增 `local_title` 欄位（遷移檔 `0001_local_title`，合併後部署時自動套用）。
 
 - 需要「總天數固定、兩城市互相調配」：已在核心邏輯加入 `transferNights`，一次操作、一步還原。畫面（T8）要提供這個操作，與一般的晚數加減並存。
 - 廣島舊行程是 2026 年（6/4 至 6/9）。

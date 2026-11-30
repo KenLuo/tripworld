@@ -409,7 +409,11 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
       const tripId = await hiroshima();
       const view = await getTripView(db, tripId);
       const variant = primaryOf(view, 1, 3);
-      await updateVariant(db, tripId, ACTOR, variant.id, { title: "尾道文青小旅行", summary: "搭 JR 到尾道" });
+      await updateVariant(db, tripId, ACTOR, variant.id, {
+        title: "尾道文青小旅行",
+        localTitle: "尾道さんぽ",
+        summary: "搭 JR 到尾道",
+      });
       await expect(updateVariant(db, tripId, ACTOR, variant.id, { label: " " })).rejects.toThrow(TripRuleError);
 
       const dayId = view.segments[1].days[3].id;
@@ -426,7 +430,11 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
       );
 
       const after = await getTripView(db, tripId);
-      expect(primaryOf(after, 1, 3)).toMatchObject({ title: "尾道文青小旅行", summary: "搭 JR 到尾道" });
+      expect(primaryOf(after, 1, 3)).toMatchObject({
+        title: "尾道文青小旅行",
+        localTitle: "尾道さんぽ",
+        summary: "搭 JR 到尾道",
+      });
       expect(after.segments[1].days[3].weather).toMatchObject({ highC: 27, provider: "Open-Meteo" });
     });
   });

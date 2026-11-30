@@ -16,7 +16,7 @@
 | E | 11/30 | T5：行程核心邏輯 | `c8c7c5f` | #3 |
 | F | 11/30 | 移轉交接 | 分支 `handoff` | #4 |
 | G | 11/30 | 修正測試收尾的偶發錯誤 | 分支 `fix-test-teardown` | #5 |
-| H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 未開 |
+| H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #6 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -63,7 +63,7 @@
 |---|---|---|
 | `src/lib/db.ts` | PostgreSQL 連線池（`getPool`） | A |
 | `src/lib/db.test.ts` | 連線池測試，2 項 | C |
-| `src/db/schema.ts` | 21 張資料表、列舉、限制式 | D |
+| `src/db/schema.ts` | 21 張資料表、列舉、限制式 | D 建立，H 加入 `localTitle` |
 | `src/db/json-types.ts` | jsonb 欄位的 zod 定義與型別 | D |
 | `src/db/validation.ts` | 輸入驗證規則 | D 建立，H 加入訂位與交通路線 |
 | `src/db/validation.test.ts` | 驗證規則測試，11 項 | D |
@@ -73,7 +73,9 @@
 | `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G 修改 |
 | `drizzle/0000_init.sql` | 第一個遷移檔，自動產生 | D |
 | `drizzle/meta/0000_snapshot.json` | Drizzle 的結構快照，自動產生 | D |
-| `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D |
+| `drizzle/0001_local_title.sql` | 第二個遷移檔：版本與行程資訊新增當地語言標題，自動產生 | H |
+| `drizzle/meta/0001_snapshot.json` | 對應的結構快照，自動產生 | H |
+| `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D 建立，H 更新 |
 | `scripts/migrate.ts` | 套用遷移的指令 | D |
 | `scripts/seed.ts` | 載入種子資料的指令 | H |
 
@@ -95,7 +97,7 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `docs/product-spec.md` | 產品規格 v0.4.1 | 11/27 規劃對話；C 入庫，D 併入旅行日期，H 加入晚數調配 |
-| `docs/data-model.md` | 資料結構 v0.3 | 11/27 規劃對話；C 入庫，E 補充說明 |
+| `docs/data-model.md` | 資料結構 v0.3.1 | 11/27 規劃對話；C 入庫，E 補充說明，H 加入 `localTitle` |
 | `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E、H 更新 |
 | `docs/seed-data.md` | 種子資料的用法、對應方式與無法表達的內容 | H |
 | `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |

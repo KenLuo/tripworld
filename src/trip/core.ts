@@ -573,7 +573,7 @@ export async function addVariant(
   tripId: string,
   actorId: string,
   dayId: string,
-  input: { label: string; title?: string; summary?: string; condition?: string },
+  input: { label: string; title?: string; localTitle?: string; summary?: string; condition?: string },
 ) {
   if (!input.label.trim()) throw new TripRuleError("版本需要名稱");
   return mutate(db, tripId, actorId, { action: "add_variant", dayId, ...input }, async (tx) => {
@@ -605,13 +605,19 @@ export async function removeVariant(db: Db, tripId: string, actorId: string, var
   });
 }
 
-/** 修改版本的名稱、當日標題、說明或適用條件。 */
+/** 修改版本的名稱、當日標題（含當地語言標題）、說明或適用條件。 */
 export async function updateVariant(
   db: Db,
   tripId: string,
   actorId: string,
   variantId: string,
-  changes: { label?: string; title?: string | null; summary?: string | null; condition?: string | null },
+  changes: {
+    label?: string;
+    title?: string | null;
+    localTitle?: string | null;
+    summary?: string | null;
+    condition?: string | null;
+  },
 ) {
   if (changes.label !== undefined && !changes.label.trim()) throw new TripRuleError("版本需要名稱");
   return mutate(db, tripId, actorId, { action: "update_variant", variantId }, async (tx) => {

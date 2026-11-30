@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3
+# TripWorld 資料結構 v0.3.1
 
 - 日期：2026-11-27
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.1 | 2026-11-30：`DayVariant` 與 `TipSection` 新增 `localTitle`（當地語言標題），保留舊行程的日文副標（遷移檔 `0001_local_title`） |
 | v0.3 | 依地圖服務條款調整 `Place`：座標改為 30 天期限的快取、名稱不取自地圖服務、連結由識別碼組成；登入相關資料表改由 Better Auth 管理 |
 | v0.2 | 新增 `TripSegment`（城市段）、`TripPlace`（景點介紹卡）、`PlaceIllustration`（示意插畫）、`TipSection`；`TripDay` 改以城市段內序號定位；`Item` 新增提醒類型、住宿動作、擇一選項、未排入狀態；時段新增全天；提案操作新增城市段與景點卡 |
 | v0.1 | 初版 |
@@ -175,6 +176,7 @@ type TipSection = {          // 行程資訊：交通建議、潮汐專題、小
   tripId: string;
   order: number;
   title: string;
+  localTitle?: string;       // 當地語言標題：潮の満ち引き
   lead?: string;             // 引言
   items: { label?: string; text: string }[];
 };
@@ -201,6 +203,7 @@ type DayVariant = {
   isPrimary: boolean;        // 每天恰有一個主版本
   label: string;             // 主行程、備案：兔子島
   title?: string;            // 當日標題：尾道文青小旅行
+  localTitle?: string;       // 當地語言標題：尾道さんぽ
   summary?: string;          // 當日說明
   condition?: string;        // 備案適用條件
   // 備案可以沒有任何 Item，只靠 summary 說明
@@ -469,6 +472,7 @@ type Quota = {
 | 舊行程內容 | 對應 |
 |---|---|
 | 廣島散步／ひろしま さんぽ／主題句 | `Trip.title`／`subtitle`／`theme` |
+| 每日與行程資訊的日文副標（宮島へ、潮の満ち引き） | `DayVariant.localTitle`、`TipSection.localTitle` |
 | 宮島住一晚、廣島市區住四晚 | 兩個 `TripSegment`，各有一筆 `LodgingBooking` |
 | 尾道當日來回 | 屬於廣島段，`TripPlace.area` 為尾道 |
 | CI112、CI113 | 兩筆 `FlightBooking` |

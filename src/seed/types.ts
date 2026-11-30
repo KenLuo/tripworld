@@ -43,6 +43,7 @@ export type ItemSeed = {
 export type VariantSeed = {
   label?: string;
   title?: string;
+  localTitle?: string;
   summary?: string;
   condition?: string;
   items: ItemSeed[];
@@ -91,7 +92,7 @@ export type CardSeed = {
   infoFetchedAt?: string;
 };
 
-export type TipSeed = { title: string; lead?: string; items: TipItem[] };
+export type TipSeed = { title: string; localTitle?: string; lead?: string; items: TipItem[] };
 
 export type TripSeed = {
   key: string;

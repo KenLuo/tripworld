@@ -129,6 +129,7 @@ describe.skipIf(!testDatabaseUrl)("舊行程種子資料", () => {
         const legacy = legacyDays[i];
         const variant = primary(day);
         expect(variant.title).toBe(legacy.title);
+        expect(variant.localTitle).toBe(legacy.titleJa);
         expect(variant.summary).toBe(legacy.summary);
         const legacyItems = legacy.segments.flatMap((s: { items: { text: string }[] }) => s.items);
         expect(variant.items.map((item) => item.title)).toEqual(legacyItems.map((item: { text: string }) => item.text));
@@ -186,8 +187,9 @@ describe.skipIf(!testDatabaseUrl)("舊行程種子資料", () => {
       expect(rows.filter((b) => b.kind === "flight").map((b) => b.flightNumber).sort()).toEqual(["CI112", "CI113"]);
       expect(rows.filter((b) => b.kind === "lodging")).toHaveLength(2);
       const tips = await db.select().from(tipSections).where(eq(tipSections.tripId, hiroshima.trip.id));
-      expect(tips.sort((a, b) => a.order - b.order).map((t) => t.title)).toEqual(
-        Object.values(legacyHiroshima.tips).map((t) => (t as { title: string }).title),
+      const legacyTips = Object.values(legacyHiroshima.tips) as { title: string; titleJa: string }[];
+      expect(tips.sort((a, b) => a.order - b.order).map((t) => [t.title, t.localTitle])).toEqual(
+        legacyTips.map((t) => [t.title, t.titleJa]),
       );
     });
   });
