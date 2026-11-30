@@ -439,6 +439,23 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
     });
   });
 
+  describe("修改項目", () => {
+    it("值為 null 的欄位會被清除，未提供的欄位不變", async () => {
+      const tripId = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const itemId = await addItem(db, tripId, ACTOR, {
+        ...sight("嚴島神社", primaryOf(view, 0, 0).id),
+        time: { type: "clock", start: "17:30" },
+        description: "夕照",
+        arrival: { legs: [{ mode: "ferry" }] },
+      });
+      await updateItem(db, tripId, ACTOR, itemId, { time: null, arrival: null, isKey: true });
+      const item = primaryOf(await getTripView(db, tripId), 0, 0).items[0];
+      expect(item).toMatchObject({ time: null, arrival: null, isKey: true, description: "夕照" });
+      await expect(updateItem(db, tripId, ACTOR, itemId, { title: null })).rejects.toThrow(TripRuleError);
+    });
+  });
+
   describe("行程附屬資料", () => {
     it("景點卡同一地點只有一張，再次寫入是更新；門票資訊要附取得日期", async () => {
       const tripId = await hiroshima();

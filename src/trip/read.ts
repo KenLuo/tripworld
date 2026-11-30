@@ -3,7 +3,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { places, tripMembers, trips, tripSegments, users } from "@/db/schema";
+import { places, transitLines, tripMembers, trips, tripSegments, users } from "@/db/schema";
 
 import { getTripView } from "./core";
 
@@ -13,6 +13,7 @@ export type TripSummary = {
   id: string;
   title: string;
   startDate: string;
+  timezone: string;
   totalNights: number;
   role: "owner" | "editor" | "guest";
   cities: string[];
@@ -41,6 +42,7 @@ export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSumma
       id: trip.id,
       title: trip.title,
       startDate: trip.startDate,
+      timezone: trip.timezone,
       totalNights: trip.totalNights,
       role: roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const),
       cities: segments.filter((s) => s.tripId === trip.id).map((s) => s.city),
@@ -90,3 +92,64 @@ export async function getTripPage(db: Db, actor: Actor, tripId: string) {
 }
 
 export type TripPage = NonNullable<Awaited<ReturnType<typeof getTripPage>>>;
+
+/** 每日畫面需要的資料：每天的版本與項目、未排入、項目引用的地點與交通路線名稱。 */
+export async function getTripDays(db: Db, actor: Actor, tripId: string) {
+  const access = await getTripAccess(db, actor, tripId);
+  if (!access.can("trip.view")) return null;
+  const view = await getTripView(db, tripId);
+
+  const allItems = [
+    ...view.segments.flatMap((s) => s.days.flatMap((d) => d.variants.flatMap((v) => v.items))),
+    ...view.unscheduled,
+  ];
+  const placeIds = new Set<string>(view.segments.map((s) => s.cityPlaceId));
+  for (const item of allItems) {
+    if (item.placeId) placeIds.add(item.placeId);
+    for (const id of item.choicePlaceIds ?? []) placeIds.add(id);
+  }
+  const placeRows = placeIds.size
+    ? await db
+        .select({ id: places.id, name: places.name, localName: places.localName })
+        .from(places)
+        .where(inArray(places.id, [...placeIds]))
+    : [];
+  const lines = await db
+    .select({ id: transitLines.id, name: transitLines.name, mode: transitLines.mode, color: transitLines.color })
+    .from(transitLines)
+    .where(eq(transitLines.tripId, tripId));
+  const placeName = (id: string) => placeRows.find((p) => p.id === id) ?? { id, name: "（未知地點）", localName: null };
+
+  return {
+    access: { role: access.role, canEdit: access.can("trip.edit") },
+    trip: view.trip,
+    segments: view.segments.map((segment, index) => ({
+      id: segment.id,
+      index,
+      nights: segment.nights,
+      city: placeName(segment.cityPlaceId),
+      days: segment.days.map((day) => ({
+        id: day.id,
+        dayIndex: day.dayIndex,
+        date: day.date,
+        weather: day.weather,
+        variants: day.variants.map((variant) => ({
+          id: variant.id,
+          isPrimary: variant.isPrimary,
+          label: variant.label,
+          title: variant.title,
+          localTitle: variant.localTitle,
+          summary: variant.summary,
+          condition: variant.condition,
+          items: variant.items,
+        })),
+      })),
+    })),
+    unscheduled: view.unscheduled,
+    places: Object.fromEntries(placeRows.map((p) => [p.id, p])),
+    lines: Object.fromEntries(lines.map((l) => [l.id, l])),
+  };
+}
+
+export type TripDays = NonNullable<Awaited<ReturnType<typeof getTripDays>>>;
+export type DayItem = TripDays["unscheduled"][number];

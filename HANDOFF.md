@@ -1,7 +1,7 @@
 # TripWorld 進度交接
 
-- 交接日期：2026-11-30（T8 完成後更新）
-- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8 由 Claude Code 雲端工作階段完成
+- 交接日期：2026-11-30（介面改版與 T9 完成後更新）
+- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9 與介面改版由 Claude Code 雲端工作階段完成
 - 只記載已確認的事實；不確定處標示「待確認」
 
 ## 程式庫現況
@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #8 已於 2026-11-30 依序合併進 `main`。T8 在分支 `claude/upbeat-keller-yoewqg`。
+#1 至 #9 已於 2026-11-30 依序合併進 `main`。介面改版與 T9 在分支 `claude/upbeat-keller-yoewqg`。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -25,7 +25,8 @@
 | #6 | T6：舊行程種子資料，核心邏輯補上調配晚數等操作，新增當地語言標題欄位 | 已合併 |
 | #7 | T4：登入與權限 | 已合併 |
 | #8 | 登入按鈕在請求被拒絕時顯示原因 | 已合併 |
-| 待開 | T8：骨架畫面與端對端測試 | 分支 `claude/upbeat-keller-yoewqg` |
+| #9 | T8：骨架畫面與端對端測試 | 已合併 |
+| 待開 | 介面改版、時區自動判斷、T9 每日畫面 | 分支 `claude/upbeat-keller-yoewqg` |
 
 正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。T8 沒有新的遷移。
 
@@ -41,9 +42,11 @@
 | T5 行程核心邏輯 | 建立行程；城市段增刪、排序、調整晚數；備案版本；項目增刪改搬；還原；讀取整趟行程 | `src/trip/core.ts`、`src/test/db.ts` |
 | T4 登入與權限 | Better Auth 加 Google 登入；邀請名單（建立帳號前、每次登入前各檢查一次）；第一位管理者由 `ADMIN_EMAILS` 指定；權限判斷的唯一模組；登入頁、邀請名單管理頁 | `src/auth/`、`src/app/login/`、`src/app/admin/invites/`、`src/app/api/auth/[...all]/route.ts`、`drizzle/0002_auth_tables.sql` |
 | T8 骨架畫面 | 行程列表、建立行程、行程頁（城市段、晚數加減、拖曳排序、總天數固定的調配、加入與移除城市、成員管理）、管理者加入範例行程；端對端測試框架與 CI | `src/app/trips/`、`src/trip/read.ts`、`src/places/cities.ts`、`e2e/`、`playwright.config.ts` |
+| 介面改版 | 溫暖悠閒的視覺、電腦版多欄與手機版、深色模式、季節配色、依城市自動判斷時區 | `src/app/globals.css`、`src/app/_ui/`、`src/app/trips/trip-hero.tsx`、`src/places/timezones.ts` |
+| T9 每日畫面 | 依時段分組的項目；新增、編輯、刪除、拖曳；重點；如何抵達；備案切換；擇一；未排入；天氣 | `src/app/trips/[tripId]/days/`、`src/trip/read.ts`（`getTripDays`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-單元與整合測試共 133 項：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5。其中 111 項需要 `TEST_DATABASE_URL`。端對端測試 2 項（`e2e/trip.spec.ts`），以 `npm run test:e2e` 執行，CI 會跑。
+單元與整合測試共 142 項：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 4 項（`e2e/trip.spec.ts` 2、`e2e/days.spec.ts` 2），以 `npm run test:e2e` 執行，CI 會跑。
 
 非程式的產出：
 
@@ -67,6 +70,8 @@
 
 - 需要「總天數固定、兩城市互相調配」：已在核心邏輯加入 `transferNights`，一次操作、一步還原。畫面（T8）要提供這個操作，與一般的晚數加減並存。
 - 廣島舊行程是 2026 年（6/4 至 6/9）。
+- 介面要兼顧電腦橫式與手機直式、看起來舒服悠閒，城市段依季節配色；建立行程不問時區，由城市自動判斷。
+- 下一步先做 T9（已完成），T7 地點服務在後。
 
 ## 未開始的待辦
 
@@ -75,14 +80,13 @@
 | 順序 | 任務 | 前置 | 備註 |
 |---|---|---|---|
 | 1 | T7 地點服務 | T3、Google Cloud 的 Places 金鑰 | 包含 30 天座標清除的排程，觸發時點待確認；要取代 `src/places/cities.ts` 的未驗證城市 |
-| 2 | T9 每日畫面 | T8 | 要以二十多天的行程為前提設計 |
-| 3 | T10 願望清單 | T7、T8 | |
-| 4 | T12 提案引擎 | T5、T9 | `proposal.operations` 目前沒有格式驗證 |
-| 5 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
-| 6 | T14 AI 每日提案 | T13 | |
-| 7 | T11 景點卡編輯 | T9 | 可延後 |
-| 8 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
-| 9 | T16 里程碑驗收 | 全部 | |
+| 2 | T10 願望清單 | T7、T8 | |
+| 3 | T12 提案引擎 | T5、T9 | `proposal.operations` 目前沒有格式驗證 |
+| 4 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
+| 5 | T14 AI 每日提案 | T13 | |
+| 6 | T11 景點卡編輯 | T9 | 可延後 |
+| 7 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
+| 8 | T16 里程碑驗收 | 全部 | |
 
 里程碑二（目標 2027-01-10，底線 01-20）與里程碑三（目標 2027-01-24）尚未拆解任務。
 
@@ -135,6 +139,10 @@ Google Cloud 已設定完成（2026-11-30）。擁有者尚未申請的帳號：
 - `src/trip/core.ts` 不判斷權限，也還沒有對外入口。接上頁面或 Server Action 時，必須先以 `getActor()` 取得身分並經 `src/auth/permissions.ts` 檢查。
 - 行程頁目前不能修改行程名稱、出發日、城市段的抵達方式與建議天數（核心邏輯已有，畫面未做）；也不能刪除行程。
 - 城市段的建議天數與理由只顯示，要等 AI 骨架提案（T13）填入。
+- 每日畫面新增項目時不能指定地點（地點選擇要等 T7 地點服務與 T10 願望清單）；既有項目的地點只顯示。
+- 每日畫面的拖曳只限同一時段內；換時段要改時間。
+- 時區判斷靠常見城市對照表，冷門城市會請使用者選擇；T7 接上地點座標後可全面自動。
+- 季節配色以北半球月份為準、南半球依時區反轉；熱帶地區（如曼谷）沒有四季之分，仍依月份配色。
 - 每次登入都會多查一次邀請名單（工作階段建立前），用量小，可接受。
 - 登入失敗時，登入頁只顯示「可能不在邀請名單內」，不區分其他原因（例如使用者在 Google 頁面取消）。
 - 交通路線、行程資訊、景點卡、訂位、天氣的修改不寫入修改紀錄、不能還原。目前只有新增或覆寫，沒有刪除與修改的操作。

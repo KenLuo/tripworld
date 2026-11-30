@@ -686,20 +686,25 @@ export async function addItem(db: Db, tripId: string, actorId: string, input: Ne
   });
 }
 
+/** 修改項目的欄位：未提供的不改，值為 null 的清除。 */
+export type ItemChanges = { [K in keyof Omit<NewItem, "variantId">]?: NewItem[K] | null };
+
 export async function updateItem(
   db: Db,
   tripId: string,
   actorId: string,
   itemId: string,
-  changes: Partial<Omit<NewItem, "variantId">>,
+  changes: ItemChanges,
 ) {
   return mutate(db, tripId, actorId, { action: "update_item", itemId }, async (tx) => {
     const current = await itemOf(tx, tripId, itemId);
     // 合併後整筆重新驗證，確保修改後仍符合規則（例如入住只能用在住宿項目）。
-    const merged = parseItem(tripId, {
-      ...stripNulls(current),
-      ...changes,
-    });
+    // 值為 null 的欄位代表清除。
+    const base: Record<string, unknown> = { ...stripNulls(current), ...stripNulls(changes) };
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) delete base[key];
+    }
+    const merged = parseItem(tripId, base);
     const {
       title, description, kind, isKey, time, placeId, choicePlaceIds,
       bookingId, lodgingAction, wishItemId, arrival, source, actual,

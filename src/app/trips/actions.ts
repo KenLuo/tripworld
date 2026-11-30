@@ -1,19 +1,12 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
-import {
-  type Actor,
-  assertAdmin,
-  assertCanCreateTrip,
-  assertCanOnTrip,
-  PermissionError,
-  type TripAction,
-} from "@/auth/permissions";
+import { assertAdmin, assertCanCreateTrip } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { ensureCityPlace } from "@/places/cities";
+import { guessTripTimezone, isValidTimezone } from "@/places/timezones";
 import { loadMissingSeedsFor } from "@/seed/load";
 import {
   addEditor,
@@ -27,32 +20,18 @@ import {
   TripRuleError,
 } from "@/trip/core";
 
+import { type ActionResult, authorize, run } from "./action-utils";
+
 // 行程畫面的所有寫入動作。每個動作都重新讀取登入身分並經權限模組檢查，
 // 不信任畫面傳來的任何身分或角色；寫入一律經由行程核心邏輯。
 
-export type ActionResult = { error?: string; message?: string };
-
-async function run(work: () => Promise<string | void>): Promise<ActionResult> {
-  try {
-    const message = await work();
-    refresh();
-    return message ? { message } : {};
-  } catch (error) {
-    if (error instanceof TripRuleError || error instanceof PermissionError) return { error: error.message };
-    throw error;
-  }
-}
-
-async function authorize(tripId: string, action: TripAction): Promise<Actor & { kind: "user" }> {
-  const actor = await getActor();
-  await assertCanOnTrip(getDb(), actor, tripId, action);
-  return actor as Actor & { kind: "user" };
-}
+export type { ActionResult } from "./action-utils";
 
 export type NewTripInput = {
   title: string;
   startDate: string;
-  timezone: string;
+  /** 只在城市判斷不出時區時，由使用者補選。 */
+  timezone?: string;
   segments: { city: string; nights: number }[];
 };
 
@@ -63,10 +42,10 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
     assertCanCreateTrip(actor);
     if (!input.title.trim()) throw new TripRuleError("請輸入行程名稱");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new TripRuleError("請選擇出發日期");
-    if (!input.timezone.trim()) throw new TripRuleError("請輸入目的地時區");
-    if (!Intl.supportedValuesOf("timeZone").includes(input.timezone.trim())) {
-      throw new TripRuleError("時區格式不正確，例如 Europe/Lisbon");
-    }
+    // 時區依城市自動判斷；判斷不出來才用使用者補選的時區。
+    const timezone = guessTripTimezone(input.segments.map((s) => s.city))?.timezone ?? input.timezone?.trim();
+    if (!timezone) throw new TripRuleError("無法從城市判斷時區，請選擇目的地時區");
+    if (!isValidTimezone(timezone)) throw new TripRuleError("時區格式不正確");
     const db = getDb();
     const segments = [];
     for (const segment of input.segments) {
@@ -75,7 +54,7 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
     tripId = await createTrip(db, actor.userId, {
       title: input.title.trim(),
       startDate: input.startDate,
-      timezone: input.timezone.trim(),
+      timezone,
       segments,
     });
   });

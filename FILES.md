@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T8 分支新增與修改的檔案（標示 J）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上介面改版與 T9 分支新增與修改的檔案（標示 K）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -18,7 +18,8 @@
 | G | 11/30 | 修正測試收尾的偶發錯誤 | 分支 `fix-test-teardown` | #5 |
 | H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #6 |
 | I | 11/30 | T4：登入與權限（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #7、#8 |
-| J | 11/30 | T8：骨架畫面與端對端測試（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| J | 11/30 | T8：骨架畫面與端對端測試（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #9 |
+| K | 11/30 | 介面改版、時區自動判斷、T9 每日畫面（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -115,12 +116,33 @@
 | `e2e/env.ts`、`e2e/prepare.ts` | 端對端測試的設定與準備（重建資料庫、建立登入狀態） | J |
 | `e2e/trip.spec.ts` | 端對端測試，2 項 | J |
 
+## 4.7 介面共用元件與每日畫面
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/app/globals.css` | 語意色、季節配色、共用表單樣式、深色模式 | A 建立，K 改寫 |
+| `src/app/layout.tsx` | 根版面與頂端列 | A 建立，K 修改 |
+| `src/app/_ui/site-header.tsx` | 全站頂端列 | K |
+| `src/app/_ui/icons.tsx` | 線條圖示 | K |
+| `src/app/_ui/season.ts` | 依日期與時區判斷季節 | K |
+| `src/app/trips/trip-hero.tsx` | 行程封面與分頁 | K |
+| `src/app/trips/action-utils.ts` | Server Action 共用的權限檢查與錯誤處理 | K |
+| `src/places/timezone-data.ts`、`timezones.ts` | 城市與時區對照、判斷 | K |
+| `src/places/timezones.test.ts` | 時區判斷測試，5 項 | K |
+| `src/app/trips/[tripId]/days/page.tsx` | 每日畫面 | K |
+| `src/app/trips/[tripId]/days/days-view.tsx` | 每日畫面的互動元件 | K |
+| `src/app/trips/[tripId]/days/item-form.tsx` | 新增與編輯項目的表單 | K |
+| `src/app/trips/[tripId]/days/actions.ts` | 每日畫面的 Server Action | K |
+| `src/app/trips/[tripId]/days/periods.ts`、`kinds.tsx` | 時段分組、項目類型 | K |
+| `src/app/trips/[tripId]/days/periods.test.ts` | 時段分組測試，3 項 | K |
+| `e2e/days.spec.ts` | 每日畫面端對端測試，2 項 | K |
+
 ## 5. 行程核心邏輯
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `src/trip/core.ts` | 行程資料唯一的修改入口 | E 建立，H、J 擴充 |
-| `src/trip/core.test.ts` | 核心邏輯測試，27 項，需要資料庫 | E 建立，H 擴充 |
+| `src/trip/core.ts` | 行程資料唯一的修改入口 | E 建立，H、J、K 擴充 |
+| `src/trip/core.test.ts` | 核心邏輯測試，28 項，需要資料庫 | E 建立，H、K 擴充 |
 | `src/seed/types.ts` | 種子資料的格式 | H |
 | `src/seed/hiroshima.ts` | 廣島行程種子資料 | H |
 | `src/seed/bangkok.ts` | 曼谷行程種子資料 | H |

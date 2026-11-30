@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { Suspense } from "react";
+
+import { getCurrentUser } from "@/auth/session";
+
+import { SignOutButton } from "../sign-out-button";
+
+// 全站頂端列：品牌、主要導覽、登入狀態。登入狀態在請求時才讀取，放在 Suspense 內。
+export function SiteHeader() {
+  return (
+    <header className="sticky top-0 z-30 border-b border-line/70 bg-paper/85 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex items-center gap-2 font-display text-lg font-semibold tracking-wide">
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-brand" aria-hidden="true" />
+          TripWorld
+        </Link>
+        <Suspense fallback={null}>
+          <UserNav />
+        </Suspense>
+      </div>
+    </header>
+  );
+}
+
+async function UserNav() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return (
+      <Link href="/login" className="btn-ghost text-sm">
+        登入
+      </Link>
+    );
+  }
+  return (
+    <nav className="flex items-center gap-1 text-sm sm:gap-3">
+      <Link href="/trips" className="rounded-full px-3 py-1.5 hover:bg-card">
+        我的行程
+      </Link>
+      {user.isAdmin && (
+        <Link href="/admin/invites" className="hidden rounded-full px-3 py-1.5 hover:bg-card sm:inline">
+          邀請名單
+        </Link>
+      )}
+      <span className="hidden max-w-32 truncate text-muted md:inline">{user.name}</span>
+      <SignOutButton />
+    </nav>
+  );
+}
