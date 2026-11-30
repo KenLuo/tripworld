@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 參考資料，不是應用程式的程式碼。
+    "docs/**",
   ]),
 ]);
 
