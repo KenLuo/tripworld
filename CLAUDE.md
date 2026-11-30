@@ -1,0 +1,119 @@
+# TripWorld
+
+開工前先讀本檔與 `AGENTS.md`（工作守則），目前進度見 `HANDOFF.md`，檔案清單見 `FILES.md`。
+
+## 系統目的與使用者
+
+- 旅程規劃與記錄的 Web App：以行程表為核心，AI 以「變更提案」協助，規劃、旅途中查看、事後記錄都在同一份資料上完成。
+- 使用者：擁有者本人與同行家人（自用）。第一個里程碑是成為崴浤（資訊服務公司）的展示作品。對外營運或白標尚未決定。
+- 帳號採邀請制，行程角色為擁有者、同行編輯者、訪客（憑密碼連結唯讀）。
+- 驗收旅行：2027-02-03 出發，2/28 或 3/1 回到台灣，目的地葡萄牙（第二選擇希臘）。
+- 規格正本在 `docs/`，以 `docs/product-spec.md` 與 `docs/data-model.md` 為準。
+
+## 技術棧與版本
+
+版本取自 `package.json`（分支 `t5-trip-core`，2026-11-30）。
+
+| 項目 | 版本或說明 |
+|---|---|
+| Node.js | 22（CI 與開發環境） |
+| Next.js | 16.4.6，App Router，啟用 `cacheComponents` 與 Turbopack |
+| React | 19.3.0 |
+| TypeScript | ^5，`strict` |
+| Tailwind CSS | 4.3.3 |
+| PostgreSQL | Neon 託管，區域新加坡；版本待確認。CI 用 17，開發時用 16 驗證過 |
+| 資料存取 | drizzle-orm ^0.45.4、drizzle-kit ^0.31.11、pg ^8.23.1 |
+| 驗證 | zod ^4.6.7、drizzle-zod ^0.8.3 |
+| 測試 | Vitest ^5.1.2 |
+| 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
+| 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
+
+已選定但尚未接入：Better Auth 加 Google 登入、Cloudflare R2、Claude API（含內建搜尋）、Google Places API（新版）、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
+
+## 目錄結構與各模組職責
+
+| 路徑 | 職責 |
+|---|---|
+| `src/app/` | Next.js 頁面與路由。目前只有首頁與 `api/health/db` |
+| `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
+| `src/db/schema.ts` | 資料表定義（21 張），唯一的結構來源 |
+| `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
+| `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
+| `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
+| `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
+| `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡 |
+| `src/test/db.ts` | 測試用臨時資料庫 |
+| `drizzle/` | 遷移檔，由 `npm run db:generate` 產生，不手改 |
+| `scripts/migrate.ts` | 套用遷移 |
+| `docs/` | 規格文件正本；`docs/reference/` 是兩趟舊行程的原始資料 |
+| `neon.ts` | Neon CLI 的專案設定 |
+| `vercel.json` | 框架、區域、建置指令 |
+
+尚不存在、之後才會建立的模組：權限、登入、地點服務、提案引擎、AI 呼叫、畫面元件。
+
+## 指令
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm run check        # 程式碼檢查 + 型別檢查 + 測試
+npm run build
+npm run db:generate  # 修改 schema.ts 後產生遷移檔
+npm run db:migrate   # 套用遷移，需要 DATABASE_URL_UNPOOLED
+```
+
+- 需要資料庫的測試要有 `TEST_DATABASE_URL`，指向一個可以建立資料庫的 PostgreSQL；未設定時那幾組測試會略過（不是通過）。
+- 本機環境變數放 `.env.local`。登入 Neon CLI 後可用 `neon env pull` 取得 `DATABASE_URL` 與 `DATABASE_URL_UNPOOLED`。
+- Vercel 建置指令是 `npm run db:migrate && npm run build`，每次部署前自動套用遷移。
+
+## 程式風格與命名慣例
+
+以下是現有程式碼的實際做法：
+
+- 路徑別名 `@/*` 對應 `src/*`。
+- TypeScript 用 camelCase；資料庫欄位由 Drizzle 的 `casing: "snake_case"` 自動轉換，資料表名稱用單數（`trip`、`trip_segment`）。
+- 資料表的 Drizzle 變數用複數（`trips`、`tripSegments`）。
+- 測試檔與原始檔同資料夾，檔名 `*.test.ts`，測試名稱用繁體中文描述行為。
+- 程式註解與使用者看得到的文字用繁體中文（台灣用語）。
+- 違反行程規則時丟出 `TripRuleError`，訊息為可直接顯示的中文。
+- ESLint 採 `eslint-config-next`（core-web-vitals 與 typescript）。
+- 提交訊息目前用繁體中文。是否定為規範：待確認。
+- 程式碼格式化工具（如 Prettier）未設定：待確認。
+
+## 不可更動的限制
+
+### 資安
+
+- 金鑰只從環境變數讀取，不寫入程式、測試、文件、提交訊息。端點與紀錄不得輸出連線字串。
+- 權限判斷集中於單一模組（尚未建立）。`src/trip/core.ts` 不判斷權限，在權限模組完成前不得為它開對外入口。
+- 第一版必須做對：登入驗證、分享密碼（伺服器端驗證並限制嘗試次數）、檔案存取權限（儲存桶不公開，限時簽章網址）。
+- 分享時訂位代號、座位、房號、費用、成員姓名預設隱藏。
+
+### 地圖服務條款（Google Places）
+
+- 只保存地點識別碼（place_id）。
+- 座標是快取，取得後 30 天必須清除。
+- 不保存其回傳的名稱、營業時間、評價、照片；名稱由 AI 或使用者撰寫。
+- 座標不得顯示在非 Google 的地圖上。
+
+### 資料與流程
+
+- 行程資料的修改一律經由 `src/trip/core.ts`；AI 只能產出變更提案，不得直接寫入。
+- AI 不得編造精確時間，沒有把握一律用時段。
+- 資料庫結構變更一律走遷移檔。應用程式用 `DATABASE_URL`，遷移用 `DATABASE_URL_UNPOOLED`。
+- 變更走分支與合併請求，不直接推送主分支。
+- 照片上傳即壓縮，不保存原始檔。第一版不收影片。
+
+### 相容性
+
+- 元件維持標準、可搬遷：標準 PostgreSQL、S3 相容儲存、標準 Next.js。不採用綁定單一平台的資料庫或專屬服務。
+- 這個版本的 Next.js 與舊版慣例不同（例如不能用 `export const dynamic`），寫程式前先查 `node_modules/next/dist/docs/`。
+- 建置不得依賴連外下載（字型已改用系統字型）。
+
+### 方案限制
+
+- Vercel Hobby 與 Open-Meteo 免費層都限非商業用途。轉為公司對外展示前必須升級。
+
+### 客戶要求
+
+- 無。這是自用專案，沒有外部客戶。

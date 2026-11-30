@@ -1,0 +1,116 @@
+# TripWorld 檔案清單
+
+- 日期：2026-11-30
+- 範圍：分支 `handoff`（建立在 `t5-trip-core` 之上）的全部檔案，即本專案最新版本
+- 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
+- 「產出」欄：對話階段、最後修改的提交、所屬合併請求
+
+## 對話階段對照
+
+| 代號 | 日期 | 對話內容 | 提交 | 合併請求 |
+|---|---|---|---|---|
+| A | 11/30 | 建立部署骨架並接上 Neon | `5ce7432` | 已在 `main` |
+| B | 11/30 | 修正 Vercel 整站 404 | `0cf44d0` | 已在 `main` |
+| C | 11/30 | 補完 T2：文件、測試、CI | `7e0dcbb`、`f9e2ede`、`5693ca4` | #1 |
+| D | 11/30 | T3：資料庫結構與遷移 | `09e1fac`、`f497e17`、`ff7cf1e` | #2 |
+| E | 11/30 | T5：行程核心邏輯 | `c8c7c5f` | #3 |
+| F | 11/30 | 移轉交接 | 分支 `handoff` | 待建立 |
+
+文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
+
+## 1. 交接文件
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `CLAUDE.md` | 給 Claude Code 長期讀取的專案說明 | F |
+| `HANDOFF.md` | 進度交接 | F |
+| `FILES.md` | 本清單 | F |
+| `AGENTS.md` | Next.js 的提醒（由 `next dev` 維護的區塊）加專案工作守則 | A 建立，C 修改 |
+| `README.md` | 專案簡介、指令、環境變數、文件索引 | A 建立，D 修改 |
+
+## 2. 設定檔
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `package.json` | 相依套件與指令 | A 建立，D 修改 |
+| `package-lock.json` | 套件鎖定檔，自動產生 | A 建立，D 修改 |
+| `tsconfig.json` | TypeScript 設定，範本預設 | A |
+| `next.config.ts` | Next.js 設定，範本預設（含 `cacheComponents`） | A |
+| `eslint.config.mjs` | ESLint 設定；F 加入忽略 `docs/` | A 建立，F 修改 |
+| `vitest.config.mts` | Vitest 設定與 `@` 路徑別名 | C |
+| `drizzle.config.ts` | Drizzle 遷移檔產生設定 | D |
+| `vercel.json` | 框架、區域 `sin1`、建置前套用遷移 | A 建立，B、D 修改 |
+| `neon.ts` | Neon CLI 專案設定，`neon init` 產生的預設內容 | A |
+| `.gitignore` | 忽略清單，含 `.env*` 與 `.neon` | A |
+| `.github/workflows/ci.yml` | 推送與合併請求時執行檢查、測試（含 PostgreSQL 服務）、建置 | C 建立，D 修改 |
+
+## 3. 應用程式
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/app/layout.tsx` | 根版面，語系 `zh-Hant`，系統字型 | A |
+| `src/app/page.tsx` | 首頁，目前是占位文字 | A |
+| `src/app/globals.css` | 全域樣式與字型設定 | A |
+| `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
+| `src/app/favicon.ico` | 範本預設圖示，未更換 | A |
+| `public/file.svg`、`globe.svg`、`next.svg`、`vercel.svg`、`window.svg` | 範本預設圖檔，未使用 | A |
+
+## 4. 資料庫
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/lib/db.ts` | PostgreSQL 連線池（`getPool`） | A |
+| `src/lib/db.test.ts` | 連線池測試，2 項 | C |
+| `src/db/schema.ts` | 21 張資料表、列舉、限制式 | D |
+| `src/db/json-types.ts` | jsonb 欄位的 zod 定義與型別 | D |
+| `src/db/validation.ts` | 輸入驗證規則 | D |
+| `src/db/validation.test.ts` | 驗證規則測試，11 項 | D |
+| `src/db/rules.ts` | 跨列規則與日期推算 | D |
+| `src/db/rules.test.ts` | 規則測試，9 項 | D |
+| `src/db/client.ts` | `getDb`、`createDb` | D 建立，E 修改 |
+| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D |
+| `drizzle/0000_init.sql` | 第一個遷移檔，自動產生 | D |
+| `drizzle/meta/0000_snapshot.json` | Drizzle 的結構快照，自動產生 | D |
+| `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D |
+| `scripts/migrate.ts` | 套用遷移的指令 | D |
+
+## 5. 行程核心邏輯
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/trip/core.ts` | 行程資料唯一的修改入口 | E |
+| `src/trip/core.test.ts` | 核心邏輯測試，18 項，需要資料庫 | E |
+| `src/test/db.ts` | 測試用臨時資料庫 | E |
+
+## 6. 文件
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `docs/product-spec.md` | 產品規格 v0.4 | 11/27 規劃對話；C 入庫，D 併入旅行日期 |
+| `docs/data-model.md` | 資料結構 v0.3 | 11/27 規劃對話；C 入庫，E 補充說明 |
+| `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E 更新 |
+| `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |
+| `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正 |
+| `docs/claude-code-edition.md` | Claude Code 版外掛的說明 | 另一個工作階段撰寫；C 入庫 |
+| `docs/reference/hiroshima-trip-data.js` | 廣島行程的原始資料，供 T6 使用 | 11/27 自擁有者提供的離線網頁檔解出；F 入庫 |
+| `docs/reference/bangkok-trip-data.js` | 曼谷行程的原始資料，供 T6 使用 | 11/27 讀取的 artifact；F 轉錄入庫 |
+
+## 不完整或需留意的檔案
+
+| 項目 | 狀況 |
+|---|---|
+| `docs/reference/bangkok-trip-data.js` | 人工轉錄自 artifact，可能有誤，以原頁為準。原頁的版面、樣式、天氣顯示邏輯沒有收錄 |
+| `docs/reference/hiroshima-trip-data.js` | 只有行程資料。原網頁的介面程式、手繪地圖、9 張圖片沒有收錄。檔內引用的 `assets/new/*.png` 不在程式庫 |
+| `neon.ts` | 是工具產生的預設內容，尚未依需求調整 |
+| `src/app/page.tsx` | 占位頁，不是實際功能 |
+
+## 不在程式庫內的產出
+
+| 項目 | 位置 | 狀況 |
+|---|---|---|
+| 曼谷行程原頁 | `https://claude.ai/artifact/6zE4WkkP32T3MSGtav3czD` | 需擁有者登入 |
+| 廣島行程原檔 `Hiroshima-offline.html`（約 17 MB） | 擁有者的 Google 雲端硬碟 `TripWorld` 資料夾 | 完整，含圖片與字型 |
+| 景點插畫風格試產（三種風格） | `https://claude.ai/artifact/4VzMmszUPN2stUe6ZLSjaT` | 風格方向示意，不是圖像生成服務的產出 |
+| Claude Code 版的設計稿 | `https://claude.ai/artifact/6YD8drfw5WY7YoFrzUQqyW` | 另一個工作階段產出，內容未在本對話檢視 |
+| Claude Code 版外掛 `tripworld-marketplace.zip` | 待確認 | 另一個工作階段產出，本對話未取得 |
+| claude.ai 專案知識庫的六份文件 | 專案 TripWorld | 部分比程式庫舊，以程式庫為準 |
