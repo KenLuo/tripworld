@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CITY_TIMEZONES } from "./timezone-data";
-import { CITY_SUGGESTIONS, guessTimezone, guessTripTimezone } from "./timezones";
+import { CITY_SUGGESTIONS, guessTimezone, guessTripTimezone, isValidTimezone } from "./timezones";
 
 describe("由城市名稱判斷時區", () => {
   it("中文、英文、大小寫與重音符號都能判斷", () => {
@@ -34,11 +34,11 @@ describe("由城市名稱判斷時區", () => {
   });
 
   it("對照表裡的時區都是有效的 IANA 時區，城市沒有重複對到不同時區", () => {
-    const valid = new Set(Intl.supportedValuesOf("timeZone"));
     const seen = new Map<string, string>();
     for (const [timezone] of CITY_TIMEZONES) {
-      expect(valid.has(timezone), timezone).toBe(true);
+      expect(isValidTimezone(timezone), timezone).toBe(true);
     }
+    expect(isValidTimezone("Mars/Olympus")).toBe(false);
     for (const city of CITY_SUGGESTIONS) {
       const timezone = guessTimezone(city)!;
       expect(timezone, city).not.toBeNull();

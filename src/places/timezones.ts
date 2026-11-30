@@ -29,6 +29,16 @@ export function guessTimezone(cityName: string): string | null {
   return partial?.timezone ?? null;
 }
 
+/** 是否為執行環境認得的時區（含別名，例如 Asia/Ho_Chi_Minh 與 Asia/Saigon）。 */
+export function isValidTimezone(timezone: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 依城市順序判斷行程時區：以第一個判斷得出的城市為準。 */
 export function guessTripTimezone(cityNames: readonly string[]) {
   for (const city of cityNames) {

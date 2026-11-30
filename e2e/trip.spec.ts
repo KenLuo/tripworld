@@ -49,14 +49,18 @@ test("建立兩個城市段的行程，調整晚數後日期立即更新", async
   await expect(page.getByTestId("trip-summary")).toContainText("共 10 晚");
   await saved(page);
 
-  // 拖曳波多到最前面。
+  // 拖曳波多到最前面（先捲回城市清單，座標才會在畫面內）。
+  await segment(page, "里斯本").scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, 0));
   const handle = page.getByRole("button", { name: "拖曳調整「波多」的順序" });
   const target = segment(page, "里斯本");
   const from = (await handle.boundingBox())!;
   const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2, to.y + 5, { steps: 15 });
+  // 拖到里斯本卡片的上方，讓波多排到第一個。
+  await page.mouse.move(from.x + from.width / 2, from.y - 10, { steps: 5 });
+  await page.mouse.move(from.x + from.width / 2, Math.max(to.y - 20, 5), { steps: 20 });
   await page.mouse.up();
   await expect(page.getByTestId("segment-city")).toHaveText(["波多", "里斯本"]);
   await saved(page);

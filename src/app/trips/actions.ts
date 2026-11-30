@@ -14,7 +14,7 @@ import {
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { ensureCityPlace } from "@/places/cities";
-import { guessTripTimezone } from "@/places/timezones";
+import { guessTripTimezone, isValidTimezone } from "@/places/timezones";
 import { loadMissingSeedsFor } from "@/seed/load";
 import {
   addEditor,
@@ -68,7 +68,7 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
     // 時區依城市自動判斷；判斷不出來才用使用者補選的時區。
     const timezone = guessTripTimezone(input.segments.map((s) => s.city))?.timezone ?? input.timezone?.trim();
     if (!timezone) throw new TripRuleError("無法從城市判斷時區，請選擇目的地時區");
-    if (!Intl.supportedValuesOf("timeZone").includes(timezone)) throw new TripRuleError("時區格式不正確");
+    if (!isValidTimezone(timezone)) throw new TripRuleError("時區格式不正確");
     const db = getDb();
     const segments = [];
     for (const segment of input.segments) {
