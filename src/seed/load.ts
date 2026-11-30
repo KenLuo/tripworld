@@ -91,6 +91,31 @@ function lookup(map: Record<string, string>, key: string, what: string) {
   return value;
 }
 
+/** 這位擁有者名下是否已有同名行程。 */
+async function hasTripTitled(db: Db, ownerId: string, title: string) {
+  const [row] = await db
+    .select({ id: trips.id })
+    .from(trips)
+    .innerJoin(tripMembers, eq(tripMembers.tripId, trips.id))
+    .where(and(eq(trips.title, title), eq(tripMembers.userId, ownerId), eq(tripMembers.role, "owner")))
+    .limit(1);
+  return !!row;
+}
+
+/**
+ * 把尚未載入的範例行程加到某位使用者名下（管理頁使用）。
+ * 已有同名行程就略過，不會覆蓋使用者的修改。回傳新載入的種子代號。
+ */
+export async function loadMissingSeedsFor(db: Db, ownerId: string) {
+  const loaded: SeedKey[] = [];
+  for (const key of Object.keys(seeds) as SeedKey[]) {
+    if (await hasTripTitled(db, ownerId, seeds[key].trip.title)) continue;
+    await loadSeed(db, seeds[key], ownerId);
+    loaded.push(key);
+  }
+  return loaded;
+}
+
 /** 載入一份種子資料，回傳行程識別碼。重複執行會先移除上一次載入的同名行程。 */
 export async function loadSeed(db: Db, seed: TripSeed, ownerId: string) {
   seed.segments.forEach((segment, index) => {

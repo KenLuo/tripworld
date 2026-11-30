@@ -1,0 +1,48 @@
+import type { Arrival } from "@/db/json-types";
+import { dateOfDay } from "@/db/rules";
+
+// 畫面顯示用的純函式，伺服器與瀏覽器共用。
+
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+/** 2027-02-03 → 2/3（三） */
+export function shortDate(isoDate: string) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${m}/${d}（${WEEKDAYS[weekday]}）`;
+}
+
+/** 依出發日與各段晚數推算每段的入住日與退房日。 */
+export function segmentDates(startDate: string, nights: readonly number[]) {
+  let before = 0;
+  return nights.map((n) => {
+    const range = { checkIn: dateOfDay(startDate, before, 0), checkOut: dateOfDay(startDate, before + n, 0) };
+    before += n;
+    return range;
+  });
+}
+
+const MODE_LABELS: Record<string, string> = {
+  walk: "步行",
+  metro: "地鐵",
+  train: "火車",
+  bus: "巴士",
+  tram: "路面電車",
+  taxi: "計程車",
+  rideshare: "叫車",
+  car: "開車",
+  ferry: "渡輪",
+  ropeway: "纜車",
+  flight: "飛機",
+  other: "其他",
+};
+
+/** 抵達方式的一行摘要：飛機 → 巴士（廣島車站）→ 火車（宮島口） */
+export function describeArrival(arrival: Arrival | null | undefined) {
+  if (!arrival) return null;
+  const legs = arrival.legs.map((leg) => {
+    const label = MODE_LABELS[leg.mode] ?? leg.mode;
+    return leg.toStation ? `${label}（${leg.toStation}）` : label;
+  });
+  return [legs.join(" → "), arrival.note].filter(Boolean).join("；");
+}

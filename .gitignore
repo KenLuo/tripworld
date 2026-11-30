@@ -43,3 +43,8 @@ next-env.d.ts
 
 # neon 本機情境（釘選的分支），各自的開發環境不同
 .neon
+
+# 端對端測試的產出
+/e2e/.auth/
+/test-results/
+/playwright-report/

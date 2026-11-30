@@ -29,6 +29,9 @@ async function Account() {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <span>已登入：{user.name}</span>
+      <Link href="/trips" className="text-sm underline">
+        我的行程
+      </Link>
       {user.isAdmin && (
         <Link href="/admin/invites" className="text-sm underline">
           邀請名單

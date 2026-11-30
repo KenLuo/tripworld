@@ -16,6 +16,7 @@ import {
   tripPlaces,
   trips,
   tripSegments,
+  users,
 } from "@/db/schema";
 import {
   bookingInput,
@@ -842,6 +843,42 @@ export async function addBooking(
     if (data.segmentId) await segmentOf(tx, tripId, data.segmentId);
     const [row] = await tx.insert(bookings).values(data).returning();
     return row.id;
+  });
+}
+
+// ---------- 成員 ----------
+//
+// 成員變動不列入還原。誰可以管理成員由權限模組判斷（trip.manageMembers）。
+
+/** 以信箱把已登入過的使用者加為同行編輯者。 */
+export async function addEditor(db: Db, tripId: string, email: string) {
+  const normalized = email.trim().toLowerCase();
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, normalized));
+    if (!user) {
+      throw new TripRuleError("這個信箱還沒有登入過 TripWorld，請對方先登入一次（需在邀請名單內）");
+    }
+    const [existing] = await tx
+      .select()
+      .from(tripMembers)
+      .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, user.id)));
+    if (existing) throw new TripRuleError("對方已經是這趟行程的成員");
+    await tx.insert(tripMembers).values({ tripId, userId: user.id, role: "editor" });
+    return user.id;
+  });
+}
+
+/** 移除同行編輯者。擁有者不能移除。 */
+export async function removeEditor(db: Db, tripId: string, userId: string) {
+  await db.transaction(async (tx) => {
+    const [member] = await tx
+      .select()
+      .from(tripMembers)
+      .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)));
+    if (!member) throw new TripRuleError("找不到這位成員");
+    if (member.role === "owner") throw new TripRuleError("擁有者不能移除");
+    await tx.delete(tripMembers).where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)));
   });
 }
 

@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T4 分支新增與修改的檔案（標示 I）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T8 分支新增與修改的檔案（標示 J）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -17,7 +17,8 @@
 | F | 11/30 | 移轉交接 | 分支 `handoff` | #4 |
 | G | 11/30 | 修正測試收尾的偶發錯誤 | 分支 `fix-test-teardown` | #5 |
 | H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #6 |
-| I | 11/30 | T4：登入與權限（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| I | 11/30 | T4：登入與權限（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #7、#8 |
+| J | 11/30 | T8：骨架畫面與端對端測試（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -44,15 +45,15 @@
 | `drizzle.config.ts` | Drizzle 遷移檔產生設定 | D |
 | `vercel.json` | 框架、區域 `sin1`、建置前套用遷移 | A 建立，B、D 修改 |
 | `neon.ts` | Neon CLI 專案設定，`neon init` 產生的預設內容 | A |
-| `.gitignore` | 忽略清單，含 `.env*` 與 `.neon` | A |
-| `.github/workflows/ci.yml` | 推送與合併請求時執行檢查、測試（含 PostgreSQL 服務）、建置 | C 建立，D 修改 |
+| `.gitignore` | 忽略清單，含 `.env*`、`.neon` 與端對端測試產出 | A 建立，J 修改 |
+| `.github/workflows/ci.yml` | 推送與合併請求時執行檢查、測試（含 PostgreSQL 服務）、建置、端對端測試 | C 建立，D、J 修改 |
 
 ## 3. 應用程式
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `src/app/layout.tsx` | 根版面，語系 `zh-Hant`，系統字型 | A |
-| `src/app/page.tsx` | 首頁：登入狀態、管理者的邀請名單連結 | A 建立，I 修改 |
+| `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J 修改 |
 | `src/app/globals.css` | 全域樣式與字型設定 | A |
 | `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
 | `src/app/favicon.ico` | 範本預設圖示，未更換 | A |
@@ -98,16 +99,32 @@
 | `src/app/admin/invites/` | 邀請名單管理頁與 Server Action | I |
 | `src/app/sign-out-button.tsx` | 登出按鈕 | I |
 
+## 4.6 行程畫面與端對端測試
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/app/trips/page.tsx`、`load-samples-button.tsx` | 行程列表、管理者加入範例行程 | J |
+| `src/app/trips/new/` | 建立行程 | J |
+| `src/app/trips/[tripId]/` | 行程頁：城市段編輯（`segment-editor.tsx`）、成員（`members.tsx`） | J |
+| `src/app/trips/actions.ts` | 行程畫面的 Server Action | J |
+| `src/app/trips/format.ts` | 日期與交通的顯示格式 | J |
+| `src/trip/read.ts` | 畫面用的讀取查詢 | J |
+| `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |
+| `src/places/cities.ts` | 建立行程時的未驗證城市地點 | J |
+| `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
+| `e2e/env.ts`、`e2e/prepare.ts` | 端對端測試的設定與準備（重建資料庫、建立登入狀態） | J |
+| `e2e/trip.spec.ts` | 端對端測試，2 項 | J |
+
 ## 5. 行程核心邏輯
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `src/trip/core.ts` | 行程資料唯一的修改入口 | E 建立，H 擴充 |
+| `src/trip/core.ts` | 行程資料唯一的修改入口 | E 建立，H、J 擴充 |
 | `src/trip/core.test.ts` | 核心邏輯測試，27 項，需要資料庫 | E 建立，H 擴充 |
 | `src/seed/types.ts` | 種子資料的格式 | H |
 | `src/seed/hiroshima.ts` | 廣島行程種子資料 | H |
 | `src/seed/bangkok.ts` | 曼谷行程種子資料 | H |
-| `src/seed/load.ts` | 載入種子資料 | H |
+| `src/seed/load.ts` | 載入種子資料；管理者加入範例行程 | H 建立，J 修改 |
 | `src/seed/load.test.ts` | 種子資料測試，11 項，需要資料庫；與原檔逐項比對 | H |
 | `src/test/db.ts` | 測試用臨時資料庫 | E 建立，G 修改 |
 
