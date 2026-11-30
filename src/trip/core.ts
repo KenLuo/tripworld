@@ -17,6 +17,7 @@ import {
   trips,
   tripSegments,
   users,
+  wishItems,
 } from "@/db/schema";
 import {
   bookingInput,
@@ -281,6 +282,7 @@ async function mutate<T>(
 
     await syncStructure(tx, tripId, previousLast);
     await assertInvariants(tx, tripId);
+    await syncWishStatuses(tx, tripId, before.items);
 
     await tx.insert(changeLogs).values({
       tripId,
@@ -296,6 +298,32 @@ async function mutate<T>(
     await pruneUndoHistory(tx, tripId);
     return result;
   });
+}
+
+/**
+ * 願望清單條目的狀態跟著行程走：有任何項目排在某一天，就是「已排入」；
+ * 都沒有（被移到未排入或刪除）就回到「想去」。「去過」由使用者標記，不自動改。
+ */
+async function syncWishStatuses(tx: Tx, tripId: string, previousItems: { wishItemId: string | null }[]) {
+  const current = await tx
+    .select({ wishItemId: items.wishItemId })
+    .from(items)
+    .where(and(eq(items.tripId, tripId), sql`${items.wishItemId} is not null`));
+  const wishIds = [
+    ...new Set([...previousItems, ...current].flatMap((i) => (i.wishItemId ? [i.wishItemId] : []))),
+  ];
+  if (wishIds.length === 0) return;
+  const scheduled = await tx
+    .selectDistinct({ wishItemId: items.wishItemId })
+    .from(items)
+    .where(and(inArray(items.wishItemId, wishIds), sql`${items.variantId} is not null`));
+  const scheduledIds = new Set(scheduled.map((r) => r.wishItemId));
+  for (const wishId of wishIds) {
+    await tx
+      .update(wishItems)
+      .set({ status: scheduledIds.has(wishId) ? "scheduled" : "open" })
+      .where(and(eq(wishItems.id, wishId), sql`${wishItems.status} <> 'done'`));
+  }
 }
 
 async function pruneUndoHistory(tx: Tx, tripId: string) {
@@ -907,8 +935,10 @@ export async function undoLast(db: Db, tripId: string): Promise<Action | null> {
       .limit(1);
     if (!last || last.before === null) return null;
 
+    const beforeUndo = await takeSnapshot(tx, tripId);
     await restoreSnapshot(tx, tripId, reviveSnapshot(last.before as Snapshot));
     await assertInvariants(tx, tripId);
+    await syncWishStatuses(tx, tripId, beforeUndo.items);
     await tx.delete(changeLogs).where(eq(changeLogs.id, last.id));
     return last.after as Action;
   });

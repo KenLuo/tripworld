@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T7 分支新增與修改的檔案（標示 L）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T7、T10 分支新增與修改的檔案（標示 L、M）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -20,7 +20,8 @@
 | I | 11/30 | T4：登入與權限（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #7、#8 |
 | J | 11/30 | T8：骨架畫面與端對端測試（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #9 |
 | K | 11/30 | 介面改版、時區自動判斷、T9 每日畫面（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #10 |
-| L | 11/30 | T7 地點服務（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| L | 11/30 | T7 地點服務（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
+| M | 11/30 | T10 願望清單（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -116,6 +117,15 @@
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
 | `e2e/env.ts`、`e2e/prepare.ts` | 端對端測試的設定與準備（重建資料庫、建立登入狀態） | J |
 | `e2e/trip.spec.ts` | 端對端測試，2 項 | J |
+
+## 4.9 願望清單
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/wishes/wishes.ts` | 願望清單：加入、修改、刪除、列出、放進行程 | M |
+| `src/wishes/wishes.test.ts` | 願望清單測試，4 項（3 項需要資料庫） | M |
+| `src/app/wishes/` | 願望清單頁、Server Action | M |
+| `e2e/wishes.spec.ts` | 願望清單端對端測試，1 項 | M |
 
 ## 4.8 地點服務
 

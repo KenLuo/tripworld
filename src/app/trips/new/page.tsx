@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getActor } from "@/auth/session";
+import { getDb } from "@/db/client";
+import { listWishes } from "@/wishes/wishes";
 
 import { NewTripForm } from "./new-trip-form";
 
-export default function NewTripPage() {
+export default function NewTripPage({ searchParams }: PageProps<"/trips/new">) {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -20,14 +22,22 @@ export default function NewTripPage() {
         </Link>
       </div>
       <Suspense fallback={<p className="text-muted">讀取中…</p>}>
-        <RequireLogin />
+        <RequireLogin searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function RequireLogin() {
+async function RequireLogin({ searchParams }: { searchParams: PageProps<"/trips/new">["searchParams"] }) {
   const actor = await getActor();
   if (actor.kind !== "user") redirect("/login");
-  return <NewTripForm />;
+  const { wishes } = await searchParams;
+  const ids = typeof wishes === "string" ? wishes.split(",").filter(Boolean) : [];
+  // 只帶入自己的條目。
+  const chosen = ids.length
+    ? (await listWishes(getDb(), actor))
+        .filter((w) => ids.includes(w.id))
+        .map((w) => ({ id: w.id, title: w.place?.name ?? w.rawInput }))
+    : [];
+  return <NewTripForm wishes={chosen} />;
 }

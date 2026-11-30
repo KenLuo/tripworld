@@ -34,7 +34,7 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`trips`（行程列表、建立行程、行程頁的城市段與成員）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db` |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db` |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入 |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`） |
@@ -47,6 +47,7 @@
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
+| `src/wishes/wishes.ts` | 願望清單（T10）：加入、修改、刪除、放進行程；歸屬經權限模組檢查 |
 | `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |
 | `src/places/provider.ts`、`links.ts` | Google Places 呼叫（只取識別碼與座標）、地圖連結解析 |
 | `src/places/cities.ts` | 建立行程的城市：有金鑰時經地點服務，沒有時建為未驗證 |

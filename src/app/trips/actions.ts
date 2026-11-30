@@ -6,6 +6,7 @@ import { assertAdmin, assertCanCreateTrip } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { resolveCity } from "@/places/cities";
+import { addWishesToTrip } from "@/wishes/wishes";
 import { timezoneAt } from "@/places/service";
 import { guessTripTimezone, isValidTimezone } from "@/places/timezones";
 import { loadMissingSeedsFor } from "@/seed/load";
@@ -34,6 +35,8 @@ export type NewTripInput = {
   /** 只在城市判斷不出時區時，由使用者補選。 */
   timezone?: string;
   segments: { city: string; nights: number }[];
+  /** 從願望清單勾選的條目，建立後放進「未排入」。 */
+  wishIds?: string[];
 };
 
 export async function createTripAction(input: NewTripInput): Promise<ActionResult> {
@@ -62,6 +65,7 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
       timezone,
       segments,
     });
+    if (input.wishIds?.length) await addWishesToTrip(db, actor, tripId, input.wishIds);
   });
   if (tripId) redirect(`/trips/${tripId}`);
   return result;
