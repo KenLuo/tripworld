@@ -2,13 +2,17 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Db } from "@/db/client";
-import { changeLogs, places, tripMembers, users } from "@/db/schema";
+import { changeLogs, places, tipSections, tripMembers, tripPlaces, users } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
 
 import {
+  addBooking,
   addItem,
   addSegment,
+  addTipSection,
+  addTransitLine,
   addVariant,
+  checkTrip,
   createTrip,
   getTripView,
   moveItem,
@@ -16,13 +20,19 @@ import {
   removeItem,
   removeSegment,
   removeVariant,
+  setDayWeather,
   setPrimaryVariant,
   setSegmentNights,
+  transferNights,
   TripRuleError,
   type TripView,
   UNDO_DEPTH,
   undoLast,
   updateItem,
+  updateSegment,
+  updateTrip,
+  updateVariant,
+  upsertTripPlace,
 } from "./core";
 
 const ACTOR = "user-owner";
@@ -309,6 +319,174 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
       await expect(
         addItem(db, tripId, ACTOR, sight("誤放", primaryOf(other, 0, 0).id)),
       ).rejects.toThrow("找不到這個版本");
+    });
+  });
+
+  describe("總天數固定，城市之間調配晚數", () => {
+    it("宮島多一晚、廣島少一晚：總天數與回程日不變，廣島段的內容整段往後一天", async () => {
+      const tripId = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const [miyajima, city] = view.segments;
+      await addItem(db, tripId, ACTOR, sight("和平紀念公園", primaryOf(view, 1, 1).id));
+      await addItem(db, tripId, ACTOR, sight("搭機返台", primaryOf(view, 1, 4).id));
+      await addItem(db, tripId, ACTOR, sight("尾道", primaryOf(view, 1, 3).id));
+
+      await transferNights(db, tripId, ACTOR, {
+        fromSegmentId: city.id,
+        toSegmentId: miyajima.id,
+        nights: 1,
+      });
+      const after = await getTripView(db, tripId);
+
+      expect(after.trip.totalNights).toBe(5);
+      expect(dates(after)).toEqual([
+        ["2026-06-04", "2026-06-05"],
+        ["2026-06-06", "2026-06-07", "2026-06-08", "2026-06-09"],
+      ]);
+      expect(titles(primaryOf(after, 1, 1).items)).toEqual(["和平紀念公園"]);
+      expect(titles(primaryOf(after, 1, 3).items)).toEqual(["搭機返台"]);
+      // 廣島段少了一般日的最後一天（原 6/8），那天的項目回到未排入。
+      expect(titles(after.unscheduled)).toEqual(["尾道"]);
+    });
+
+    it("調出的晚數不能讓城市段少於一晚，也不能調給自己", async () => {
+      const tripId = await hiroshima();
+      const [miyajima, city] = (await getTripView(db, tripId)).segments;
+      await expect(
+        transferNights(db, tripId, ACTOR, { fromSegmentId: miyajima.id, toSegmentId: city.id, nights: 1 }),
+      ).rejects.toThrow("最多能調出 0 晚");
+      await expect(
+        transferNights(db, tripId, ACTOR, { fromSegmentId: city.id, toSegmentId: city.id, nights: 1 }),
+      ).rejects.toThrow(TripRuleError);
+    });
+
+    it("一次調配只算一步，還原後回到調配前", async () => {
+      const tripId = await hiroshima();
+      const [miyajima, city] = (await getTripView(db, tripId)).segments;
+      await transferNights(db, tripId, ACTOR, { fromSegmentId: city.id, toSegmentId: miyajima.id, nights: 2 });
+      expect((await undoLast(db, tripId))?.action).toBe("transfer_nights");
+      const view = await getTripView(db, tripId);
+      expect(view.segments.map((s) => s.nights)).toEqual([1, 4]);
+    });
+  });
+
+  describe("行程、城市段、版本與每日的其他欄位", () => {
+    it("修改行程屬性；改出發日時整趟日期一起平移", async () => {
+      const tripId = await hiroshima();
+      await updateTrip(db, tripId, ACTOR, { subtitle: "ひろしま さんぽ", status: "completed", startDate: "2026-06-05" });
+      const view = await getTripView(db, tripId);
+      expect(view.trip).toMatchObject({ subtitle: "ひろしま さんぽ", status: "completed" });
+      expect(view.segments[1].days[4].date).toBe("2026-06-10");
+      await expect(updateTrip(db, tripId, ACTOR, { startDate: "6/4" })).rejects.toThrow(TripRuleError);
+    });
+
+    it("城市段的抵達方式只能引用同一趟行程的路線", async () => {
+      const tripId = await hiroshima();
+      const other = await hiroshima();
+      const segmentId = (await getTripView(db, tripId)).segments[1].id;
+      const lineId = await addTransitLine(db, tripId, { name: "JR 山陽本線", mode: "train" });
+      const foreignLine = await addTransitLine(db, other, { name: "廣電", mode: "tram" });
+
+      await updateSegment(db, tripId, ACTOR, segmentId, {
+        arrival: { legs: [{ mode: "ferry" }, { mode: "train", lineId, toStation: "廣島" }] },
+        note: "宮島退房後移動",
+      });
+      const view = await getTripView(db, tripId);
+      expect(view.segments[1].arrival?.legs).toHaveLength(2);
+      expect(view.segments[1].note).toBe("宮島退房後移動");
+
+      await expect(
+        updateSegment(db, tripId, ACTOR, segmentId, {
+          arrival: { legs: [{ mode: "tram", lineId: foreignLine }] },
+        }),
+      ).rejects.toThrow("找不到這條交通路線");
+      await expect(
+        updateSegment(db, tripId, ACTOR, segmentId, { suggestedNightsMin: 3, suggestedNightsMax: 2 }),
+      ).rejects.toThrow(TripRuleError);
+    });
+
+    it("修改版本的標題與說明；寫入天氣時檢查格式", async () => {
+      const tripId = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const variant = primaryOf(view, 1, 3);
+      await updateVariant(db, tripId, ACTOR, variant.id, {
+        title: "尾道文青小旅行",
+        localTitle: "尾道さんぽ",
+        summary: "搭 JR 到尾道",
+      });
+      await expect(updateVariant(db, tripId, ACTOR, variant.id, { label: " " })).rejects.toThrow(TripRuleError);
+
+      const dayId = view.segments[1].days[3].id;
+      const weather = {
+        highC: 27,
+        lowC: 19,
+        rainProbability: 30,
+        provider: "Open-Meteo",
+        fetchedAt: "2026-06-01T00:00:00Z",
+      };
+      await setDayWeather(db, tripId, dayId, weather);
+      await expect(setDayWeather(db, tripId, dayId, { ...weather, rainProbability: 120 })).rejects.toThrow(
+        TripRuleError,
+      );
+
+      const after = await getTripView(db, tripId);
+      expect(primaryOf(after, 1, 3)).toMatchObject({
+        title: "尾道文青小旅行",
+        localTitle: "尾道さんぽ",
+        summary: "搭 JR 到尾道",
+      });
+      expect(after.segments[1].days[3].weather).toMatchObject({ highC: 27, provider: "Open-Meteo" });
+    });
+  });
+
+  describe("行程附屬資料", () => {
+    it("景點卡同一地點只有一張，再次寫入是更新；門票資訊要附取得日期", async () => {
+      const tripId = await hiroshima();
+      const [spot] = await db.insert(places).values({ kind: "sight", name: "嚴島神社" }).returning();
+      const card = { placeId: spot.id, area: "宮島", isMustSee: true, source: "parsed" } as const;
+      const first = await upsertTripPlace(db, tripId, { ...card, blurb: "海上大鳥居" });
+      const second = await upsertTripPlace(db, tripId, { ...card, blurb: "浮在海上的朱紅大鳥居" });
+      expect(second).toBe(first);
+      const rows = await db.select().from(tripPlaces).where(eq(tripPlaces.tripId, tripId));
+      expect(rows).toMatchObject([{ blurb: "浮在海上的朱紅大鳥居", isMustSee: true }]);
+
+      await expect(upsertTripPlace(db, tripId, { ...card, ticketInfo: "成人 ¥300" })).rejects.toThrow(
+        "門票與開放時間必須附上取得日期",
+      );
+    });
+
+    it("行程資訊依加入順序排列", async () => {
+      const tripId = await hiroshima();
+      await addTipSection(db, tripId, { title: "潮汐", items: [{ label: "滿潮", text: "鳥居浮在海上" }] });
+      await addTipSection(db, tripId, { title: "交通建議", items: [{ text: "市內搭路面電車" }] });
+      const rows = await db.select().from(tipSections).where(eq(tipSections.tripId, tripId));
+      expect(rows.sort((a, b) => a.order - b.order).map((r) => r.title)).toEqual(["潮汐", "交通建議"]);
+    });
+
+    it("項目只能引用同一趟行程的訂位；住宿訂位必須有地點", async () => {
+      const tripId = await hiroshima();
+      const other = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const flight = await addBooking(db, tripId, {
+        kind: "flight",
+        source: "parsed",
+        airline: "中華航空",
+        flightNumber: "CI112",
+      });
+      const foreign = await addBooking(db, other, { kind: "flight", source: "parsed" });
+
+      await addItem(db, tripId, ACTOR, {
+        ...sight("搭乘 CI112", primaryOf(view, 0, 0).id),
+        kind: "flight",
+        bookingId: flight,
+      });
+      await expect(
+        addItem(db, tripId, ACTOR, { ...sight("別人的航班", primaryOf(view, 0, 0).id), bookingId: foreign }),
+      ).rejects.toThrow("找不到這筆訂位");
+      await expect(addBooking(db, tripId, { kind: "lodging", source: "parsed" })).rejects.toThrow(
+        "住宿訂位必須指定地點",
+      );
+      await checkTrip(db, tripId);
     });
   });
 

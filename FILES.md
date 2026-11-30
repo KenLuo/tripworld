@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案，即本專案最新版本（#1 至 #4 已合併）
+- 範圍：`main` 的全部檔案（#1 至 #5 已合併），加上 T6 分支新增與修改的檔案（標示 H）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -16,6 +16,7 @@
 | E | 11/30 | T5：行程核心邏輯 | `c8c7c5f` | #3 |
 | F | 11/30 | 移轉交接 | 分支 `handoff` | #4 |
 | G | 11/30 | 修正測試收尾的偶發錯誤 | 分支 `fix-test-teardown` | #5 |
+| H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #6 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -23,17 +24,17 @@
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `CLAUDE.md` | 給 Claude Code 長期讀取的專案說明 | F |
-| `HANDOFF.md` | 進度交接 | F |
+| `CLAUDE.md` | 給 Claude Code 長期讀取的專案說明 | F 建立，H 修改 |
+| `HANDOFF.md` | 進度交接 | F 建立，G、H 修改 |
 | `FILES.md` | 本清單 | F |
 | `AGENTS.md` | Next.js 的提醒（由 `next dev` 維護的區塊）加專案工作守則 | A 建立，C 修改 |
-| `README.md` | 專案簡介、指令、環境變數、文件索引 | A 建立，D 修改 |
+| `README.md` | 專案簡介、指令、環境變數、文件索引 | A 建立，D、H 修改 |
 
 ## 2. 設定檔
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `package.json` | 相依套件與指令 | A 建立，D 修改 |
+| `package.json` | 相依套件與指令 | A 建立，D、H 修改 |
 | `package-lock.json` | 套件鎖定檔，自動產生 | A 建立，D 修改 |
 | `tsconfig.json` | TypeScript 設定，範本預設 | A |
 | `next.config.ts` | Next.js 設定，範本預設（含 `cacheComponents`） | A |
@@ -62,9 +63,9 @@
 |---|---|---|
 | `src/lib/db.ts` | PostgreSQL 連線池（`getPool`） | A |
 | `src/lib/db.test.ts` | 連線池測試，2 項 | C |
-| `src/db/schema.ts` | 21 張資料表、列舉、限制式 | D |
+| `src/db/schema.ts` | 21 張資料表、列舉、限制式 | D 建立，H 加入 `localTitle` |
 | `src/db/json-types.ts` | jsonb 欄位的 zod 定義與型別 | D |
-| `src/db/validation.ts` | 輸入驗證規則 | D |
+| `src/db/validation.ts` | 輸入驗證規則 | D 建立，H 加入訂位與交通路線 |
 | `src/db/validation.test.ts` | 驗證規則測試，11 項 | D |
 | `src/db/rules.ts` | 跨列規則與日期推算 | D |
 | `src/db/rules.test.ts` | 規則測試，9 項 | D |
@@ -72,28 +73,37 @@
 | `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G 修改 |
 | `drizzle/0000_init.sql` | 第一個遷移檔，自動產生 | D |
 | `drizzle/meta/0000_snapshot.json` | Drizzle 的結構快照，自動產生 | D |
-| `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D |
+| `drizzle/0001_local_title.sql` | 第二個遷移檔：版本與行程資訊新增當地語言標題，自動產生 | H |
+| `drizzle/meta/0001_snapshot.json` | 對應的結構快照，自動產生 | H |
+| `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D 建立，H 更新 |
 | `scripts/migrate.ts` | 套用遷移的指令 | D |
+| `scripts/seed.ts` | 載入種子資料的指令 | H |
 
 ## 5. 行程核心邏輯
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `src/trip/core.ts` | 行程資料唯一的修改入口 | E |
-| `src/trip/core.test.ts` | 核心邏輯測試，18 項，需要資料庫 | E |
+| `src/trip/core.ts` | 行程資料唯一的修改入口 | E 建立，H 擴充 |
+| `src/trip/core.test.ts` | 核心邏輯測試，27 項，需要資料庫 | E 建立，H 擴充 |
+| `src/seed/types.ts` | 種子資料的格式 | H |
+| `src/seed/hiroshima.ts` | 廣島行程種子資料 | H |
+| `src/seed/bangkok.ts` | 曼谷行程種子資料 | H |
+| `src/seed/load.ts` | 載入種子資料 | H |
+| `src/seed/load.test.ts` | 種子資料測試，11 項，需要資料庫；與原檔逐項比對 | H |
 | `src/test/db.ts` | 測試用臨時資料庫 | E 建立，G 修改 |
 
 ## 6. 文件
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `docs/product-spec.md` | 產品規格 v0.4 | 11/27 規劃對話；C 入庫，D 併入旅行日期 |
-| `docs/data-model.md` | 資料結構 v0.3 | 11/27 規劃對話；C 入庫，E 補充說明 |
-| `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E 更新 |
+| `docs/product-spec.md` | 產品規格 v0.4.1 | 11/27 規劃對話；C 入庫，D 併入旅行日期，H 加入晚數調配 |
+| `docs/data-model.md` | 資料結構 v0.3.1 | 11/27 規劃對話；C 入庫，E 補充說明，H 加入 `localTitle` |
+| `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E、H 更新 |
+| `docs/seed-data.md` | 種子資料的用法、對應方式與無法表達的內容 | H |
 | `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |
 | `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正 |
 | `docs/claude-code-edition.md` | Claude Code 版外掛的說明 | 另一個工作階段撰寫；C 入庫 |
-| `docs/reference/hiroshima-trip-data.js` | 廣島行程的原始資料，供 T6 使用 | 11/27 自擁有者提供的離線網頁檔解出；F 入庫 |
+| `docs/reference/hiroshima-trip-data.js` | 廣島行程（2026 年）的原始資料，供 T6 使用 | 11/27 自擁有者提供的離線網頁檔解出；F 入庫 |
 | `docs/reference/bangkok-trip-data.js` | 曼谷行程的原始資料，供 T6 使用 | 11/27 讀取的 artifact；F 轉錄入庫 |
 
 ## 不完整或需留意的檔案

@@ -2,17 +2,29 @@ import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-or
 import type { z } from "zod";
 
 import type { Db } from "@/db/client";
+import { arrivalSchema, weatherSnapshotSchema, type Arrival } from "@/db/json-types";
 import { dateOfDay, hasExactlyOnePrimary, nightsMatchTotal } from "@/db/rules";
 import {
+  bookings,
   changeLogs,
   dayVariants,
   items,
+  tipSections,
+  transitLines,
   tripDays,
   tripMembers,
+  tripPlaces,
   trips,
   tripSegments,
 } from "@/db/schema";
-import { itemInput } from "@/db/validation";
+import {
+  bookingInput,
+  itemInput,
+  tipSectionInput,
+  transitLineInput,
+  tripInput,
+  tripPlaceInput,
+} from "@/db/validation";
 
 // 行程核心邏輯：行程資料的一切修改都經由這裡。
 //
@@ -204,6 +216,44 @@ async function assertInvariants(tx: Tx, tripId: string) {
   }
 }
 
+/** 檢查整趟行程是否符合不變條件；不符時丟出 TripRuleError。 */
+export async function checkTrip(db: Db, tripId: string) {
+  await db.transaction((tx) => assertInvariants(tx, tripId));
+}
+
+/** 把 zod 的驗證結果轉成可直接顯示的錯誤。 */
+function parseOrThrow<T>(result: z.ZodSafeParseResult<T>): T {
+  if (!result.success) {
+    throw new TripRuleError(result.error.issues.map((i) => i.message).join("；"));
+  }
+  return result.data;
+}
+
+/** 項目或城市段引用的訂位與交通路線，必須屬於同一趟行程。 */
+async function assertTripRefs(
+  tx: Tx,
+  tripId: string,
+  refs: { bookingId?: string | null; arrival?: Arrival | null },
+) {
+  if (refs.bookingId) {
+    const [row] = await tx
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(and(eq(bookings.id, refs.bookingId), eq(bookings.tripId, tripId)));
+    if (!row) throw new TripRuleError("找不到這筆訂位");
+  }
+  const lineIds = [
+    ...new Set((refs.arrival?.legs ?? []).flatMap((leg) => (leg.lineId ? [leg.lineId] : []))),
+  ];
+  if (lineIds.length) {
+    const rows = await tx
+      .select({ id: transitLines.id })
+      .from(transitLines)
+      .where(and(eq(transitLines.tripId, tripId), inArray(transitLines.id, lineIds)));
+    if (rows.length !== lineIds.length) throw new TripRuleError("找不到這條交通路線");
+  }
+}
+
 // ---------- 修改的共同流程 ----------
 
 type Action = { action: string } & Record<string, unknown>;
@@ -313,6 +363,26 @@ export async function createTrip(db: Db, actorId: string, input: NewTrip) {
   });
 }
 
+const tripChanges = tripInput.pick({
+  title: true,
+  subtitle: true,
+  theme: true,
+  startDate: true,
+  timezone: true,
+  status: true,
+}).partial();
+
+export type TripChanges = z.input<typeof tripChanges>;
+
+/** 修改行程的名稱、主題、出發日、時區或狀態。改出發日時整趟行程一起平移。 */
+export async function updateTrip(db: Db, tripId: string, actorId: string, changes: TripChanges) {
+  const data = parseOrThrow(tripChanges.safeParse(changes));
+  return mutate(db, tripId, actorId, { action: "update_trip", ...data }, async (tx) => {
+    if (Object.keys(data).length === 0) return;
+    await tx.update(trips).set({ ...data, updatedAt: new Date() }).where(eq(trips.id, tripId));
+  });
+}
+
 // ---------- 城市段 ----------
 
 export async function addSegment(
@@ -399,6 +469,82 @@ export async function moveSegment(
   });
 }
 
+/**
+ * 總天數固定，把晚數從一個城市段挪給另一個（例如機票日期已定，只調配兩城市的停留）。
+ * 兩段之間的城市段日期會跟著平移；被縮短的城市段，多出來的那幾天的項目回到未排入。
+ */
+export async function transferNights(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  input: { fromSegmentId: string; toSegmentId: string; nights: number },
+) {
+  const { fromSegmentId, toSegmentId, nights } = input;
+  if (!Number.isInteger(nights) || nights < 1) throw new TripRuleError("至少要調配一晚");
+  if (fromSegmentId === toSegmentId) throw new TripRuleError("請選擇兩個不同的城市段");
+  return mutate(db, tripId, actorId, { action: "transfer_nights", ...input }, async (tx) => {
+    const from = await segmentOf(tx, tripId, fromSegmentId);
+    const to = await segmentOf(tx, tripId, toSegmentId);
+    if (from.nights - nights < 1) {
+      throw new TripRuleError(`這個城市段只有 ${from.nights} 晚，最多能調出 ${from.nights - 1} 晚`);
+    }
+    await tx.update(tripSegments).set({ nights: from.nights - nights }).where(eq(tripSegments.id, from.id));
+    await tx.update(tripSegments).set({ nights: to.nights + nights }).where(eq(tripSegments.id, to.id));
+  });
+}
+
+export type SegmentChanges = {
+  cityPlaceId?: string;
+  arrival?: Arrival | null;
+  note?: string | null;
+  suggestedNightsMin?: number | null;
+  suggestedNightsMax?: number | null;
+  suggestionReason?: string | null;
+};
+
+/** 修改城市段的城市、抵達方式、備註或建議天數。晚數請用 setSegmentNights 或 transferNights。 */
+export async function updateSegment(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  segmentId: string,
+  changes: SegmentChanges,
+) {
+  const arrival =
+    changes.arrival == null ? changes.arrival : parseOrThrow(arrivalSchema.safeParse(changes.arrival));
+  return mutate(db, tripId, actorId, { action: "update_segment", segmentId }, async (tx) => {
+    const current = await segmentOf(tx, tripId, segmentId);
+    const min = changes.suggestedNightsMin === undefined ? current.suggestedNightsMin : changes.suggestedNightsMin;
+    const max = changes.suggestedNightsMax === undefined ? current.suggestedNightsMax : changes.suggestedNightsMax;
+    if (min != null && max != null && min > max) {
+      throw new TripRuleError("建議天數的下限不可大於上限");
+    }
+    await assertTripRefs(tx, tripId, { arrival });
+    const values = { ...changes, ...(arrival !== undefined ? { arrival } : {}) };
+    if (Object.keys(values).length === 0) return;
+    await tx.update(tripSegments).set(values).where(eq(tripSegments.id, segmentId));
+  });
+}
+
+// ---------- 每日 ----------
+
+/**
+ * 寫入某天的天氣。天氣是外部取得的資料，不列入修改紀錄，也不能還原；
+ * 但還原整趟行程時，天氣會跟著回到快照當時的值。
+ */
+export async function setDayWeather(
+  db: Db,
+  tripId: string,
+  dayId: string,
+  weather: z.input<typeof weatherSnapshotSchema> | null,
+) {
+  const data = weather === null ? null : parseOrThrow(weatherSnapshotSchema.safeParse(weather));
+  await db.transaction(async (tx) => {
+    await dayOf(tx, tripId, dayId);
+    await tx.update(tripDays).set({ weather: data }).where(eq(tripDays.id, dayId));
+  });
+}
+
 // ---------- 備案版本 ----------
 
 async function variantOf(tx: Tx, tripId: string, variantId: string) {
@@ -427,7 +573,7 @@ export async function addVariant(
   tripId: string,
   actorId: string,
   dayId: string,
-  input: { label: string; title?: string; summary?: string; condition?: string },
+  input: { label: string; title?: string; localTitle?: string; summary?: string; condition?: string },
 ) {
   if (!input.label.trim()) throw new TripRuleError("版本需要名稱");
   return mutate(db, tripId, actorId, { action: "add_variant", dayId, ...input }, async (tx) => {
@@ -456,6 +602,28 @@ export async function removeVariant(db: Db, tripId: string, actorId: string, var
     if (variant.isPrimary) throw new TripRuleError("主版本不能移除，請先把另一個版本設為主版本");
     await unscheduleItems(tx, tripId, { variantIds: [variantId] });
     await tx.delete(dayVariants).where(eq(dayVariants.id, variantId));
+  });
+}
+
+/** 修改版本的名稱、當日標題（含當地語言標題）、說明或適用條件。 */
+export async function updateVariant(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  variantId: string,
+  changes: {
+    label?: string;
+    title?: string | null;
+    localTitle?: string | null;
+    summary?: string | null;
+    condition?: string | null;
+  },
+) {
+  if (changes.label !== undefined && !changes.label.trim()) throw new TripRuleError("版本需要名稱");
+  return mutate(db, tripId, actorId, { action: "update_variant", variantId }, async (tx) => {
+    await variantOf(tx, tripId, variantId);
+    if (Object.keys(changes).length === 0) return;
+    await tx.update(dayVariants).set(changes).where(eq(dayVariants.id, variantId));
   });
 }
 
@@ -507,6 +675,7 @@ export async function addItem(db: Db, tripId: string, actorId: string, input: Ne
   return mutate(db, tripId, actorId, { action: "add_item", title: data.title }, async (tx) => {
     const variantId = data.variantId ?? null;
     if (variantId) await variantOf(tx, tripId, variantId);
+    await assertTripRefs(tx, tripId, data);
     const existing = await siblings(tx, tripId, variantId);
     const [created] = await tx
       .insert(items)
@@ -534,6 +703,7 @@ export async function updateItem(
       title, description, kind, isKey, time, placeId, choicePlaceIds,
       bookingId, lodgingAction, wishItemId, arrival, source, actual,
     } = merged;
+    await assertTripRefs(tx, tripId, merged);
     await tx
       .update(items)
       .set({
@@ -596,6 +766,82 @@ export async function moveItem(
     if (fromVariantId !== toVariantId) {
       await renumber(tx, await siblings(tx, tripId, fromVariantId));
     }
+  });
+}
+
+// ---------- 行程附屬資料：交通路線、行程資訊、景點卡、訂位 ----------
+//
+// 這些資料不在還原快照內：修改不寫入修改紀錄，也不能以 undoLast 還原。
+// 項目與城市段可以引用它們，所以要先建立。
+
+async function assertTripExists(tx: Tx, tripId: string) {
+  const [row] = await tx.select({ id: trips.id }).from(trips).where(eq(trips.id, tripId));
+  if (!row) throw new TripRuleError("找不到這趟行程");
+}
+
+export async function addTransitLine(
+  db: Db,
+  tripId: string,
+  input: Omit<z.input<typeof transitLineInput>, "tripId">,
+) {
+  const data = parseOrThrow(transitLineInput.safeParse({ ...input, tripId }));
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const [row] = await tx.insert(transitLines).values(data).returning();
+    return row.id;
+  });
+}
+
+/** 新增一個行程資訊區塊，排在最後。 */
+export async function addTipSection(
+  db: Db,
+  tripId: string,
+  input: Omit<z.input<typeof tipSectionInput>, "tripId" | "order">,
+) {
+  const data = parseOrThrow(tipSectionInput.safeParse({ ...input, tripId, order: 0 }));
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const [{ count }] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(tipSections)
+      .where(eq(tipSections.tripId, tripId));
+    const [row] = await tx.insert(tipSections).values({ ...data, order: count }).returning();
+    return row.id;
+  });
+}
+
+/** 建立或更新這趟行程對某地點的介紹卡。同一地點在同一趟行程只有一張卡。 */
+export async function upsertTripPlace(
+  db: Db,
+  tripId: string,
+  input: Omit<z.input<typeof tripPlaceInput>, "tripId">,
+) {
+  const data = parseOrThrow(tripPlaceInput.safeParse({ ...input, tripId }));
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const { tripId: _t, placeId: _p, ...changes } = data;
+    void _t;
+    void _p;
+    const [row] = await tx
+      .insert(tripPlaces)
+      .values(data)
+      .onConflictDoUpdate({ target: [tripPlaces.tripId, tripPlaces.placeId], set: changes })
+      .returning();
+    return row.id;
+  });
+}
+
+export async function addBooking(
+  db: Db,
+  tripId: string,
+  input: Omit<z.input<typeof bookingInput>, "tripId">,
+) {
+  const data = parseOrThrow(bookingInput.safeParse({ ...input, tripId }));
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    if (data.segmentId) await segmentOf(tx, tripId, data.segmentId);
+    const [row] = await tx.insert(bookings).values(data).returning();
+    return row.id;
   });
 }
 

@@ -317,6 +317,8 @@ export const tipSections = pgTable(
       .references(() => trips.id, { onDelete: "cascade" }),
     order: integer().notNull(),
     title: text().notNull(),
+    // 當地語言的標題：潮の満ち引き
+    localTitle: text(),
     lead: text(),
     items: jsonb().$type<TipItem[]>().notNull().default([]),
   },
@@ -352,6 +354,8 @@ export const dayVariants = pgTable(
     isPrimary: boolean().notNull().default(false),
     label: text().notNull(),
     title: text(),
+    // 當地語言的當日標題：宮島へ
+    localTitle: text(),
     summary: text(),
     condition: text(),
   },

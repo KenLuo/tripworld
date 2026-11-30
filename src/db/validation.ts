@@ -8,7 +8,16 @@ import {
   placeCardSectionsSchema,
   tipItemsSchema,
 } from "./json-types";
-import { items, places, tipSections, tripPlaces, trips, tripSegments } from "./schema";
+import {
+  bookings,
+  items,
+  places,
+  tipSections,
+  transitLines,
+  tripPlaces,
+  trips,
+  tripSegments,
+} from "./schema";
 
 // 輸入驗證規則由資料表定義產生，再補上資料庫表達不了的格式要求。
 // 資料表與驗證規則因此不會各說各話。
@@ -70,3 +79,19 @@ export const tipSectionInput = createInsertSchema(tipSections, {
   title: nonEmpty,
   items: tipItemsSchema.optional(),
 }).omit({ id: true });
+
+export const transitLineInput = createInsertSchema(transitLines, {
+  name: nonEmpty,
+}).omit({ id: true });
+
+export const bookingInput = createInsertSchema(bookings, {
+  costAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "金額格式不正確").optional(),
+  costCurrency: z.string().length(3).optional(),
+})
+  .omit({ id: true, createdAt: true })
+  .refine((b) => b.kind !== "lodging" || !!b.placeId, {
+    message: "住宿訂位必須指定地點",
+  })
+  .refine((b) => b.costAmount == null || b.costCurrency != null, {
+    message: "有金額就必須有幣別",
+  });

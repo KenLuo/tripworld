@@ -42,9 +42,11 @@
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡 |
+| `src/seed/` | 舊行程種子資料（廣島、曼谷）與載入程式，說明見 `docs/seed-data.md` |
 | `src/test/db.ts` | 測試用臨時資料庫 |
 | `drizzle/` | 遷移檔，由 `npm run db:generate` 產生，不手改 |
 | `scripts/migrate.ts` | 套用遷移 |
+| `scripts/seed.ts` | 載入種子資料 |
 | `docs/` | 規格文件正本；`docs/reference/` 是兩趟舊行程的原始資料 |
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
@@ -60,6 +62,7 @@ npm run check        # 程式碼檢查 + 型別檢查 + 測試
 npm run build
 npm run db:generate  # 修改 schema.ts 後產生遷移檔
 npm run db:migrate   # 套用遷移，需要 DATABASE_URL_UNPOOLED
+npm run db:seed      # 載入舊行程種子資料（可加 -- hiroshima 或 bangkok），寫入 DATABASE_URL
 ```
 
 - 需要資料庫的測試要有 `TEST_DATABASE_URL`，指向一個可以建立資料庫的 PostgreSQL；未設定時那幾組測試會略過（不是通過）。
