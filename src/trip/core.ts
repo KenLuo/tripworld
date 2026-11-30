@@ -1,0 +1,727 @@
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import type { z } from "zod";
+
+import type { Db } from "@/db/client";
+import { dateOfDay, hasExactlyOnePrimary, nightsMatchTotal } from "@/db/rules";
+import {
+  changeLogs,
+  dayVariants,
+  items,
+  tripDays,
+  tripMembers,
+  trips,
+  tripSegments,
+} from "@/db/schema";
+import { itemInput } from "@/db/validation";
+
+// 行程核心邏輯：行程資料的一切修改都經由這裡。
+//
+// 不變條件（每次修改後都會檢查，不符就整筆交易取消）：
+// 1. 各城市段晚數總和等於行程總晚數；總晚數由城市段推算，不單獨修改。
+// 2. 城市段有 N 晚就有 N 天（段內序號 0 到 N-1）；最後一段多一天，是離開當天。
+// 3. 每天恰有一個主版本。
+//
+// 權限不在這裡判斷：呼叫端必須先經權限模組確認操作者可以修改這趟行程。
+
+export class TripRuleError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TripRuleError";
+  }
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+const PRIMARY_LABEL = "主行程";
+/** 每趟行程保留多少步可還原的修改。更早的紀錄仍在，但不能再還原。 */
+export const UNDO_DEPTH = 50;
+
+// ---------- 快照 ----------
+
+type Snapshot = {
+  trip: typeof trips.$inferSelect;
+  segments: (typeof tripSegments.$inferSelect)[];
+  days: (typeof tripDays.$inferSelect)[];
+  variants: (typeof dayVariants.$inferSelect)[];
+  items: (typeof items.$inferSelect)[];
+};
+
+async function loadSegments(tx: Tx, tripId: string) {
+  return tx
+    .select()
+    .from(tripSegments)
+    .where(eq(tripSegments.tripId, tripId))
+    .orderBy(asc(tripSegments.order), asc(tripSegments.id));
+}
+
+async function takeSnapshot(tx: Tx, tripId: string): Promise<Snapshot> {
+  const [trip] = await tx.select().from(trips).where(eq(trips.id, tripId));
+  if (!trip) throw new TripRuleError("找不到這趟行程");
+  const segments = await loadSegments(tx, tripId);
+  const segmentIds = segments.map((s) => s.id);
+  const days = segmentIds.length
+    ? await tx.select().from(tripDays).where(inArray(tripDays.segmentId, segmentIds))
+    : [];
+  const dayIds = days.map((d) => d.id);
+  const variants = dayIds.length
+    ? await tx.select().from(dayVariants).where(inArray(dayVariants.dayId, dayIds))
+    : [];
+  const tripItems = await tx.select().from(items).where(eq(items.tripId, tripId));
+  return { trip, segments, days, variants, items: tripItems };
+}
+
+// ---------- 結構同步與檢查 ----------
+
+/**
+ * 依城市段的順序與晚數，補齊或移除每日，並更新總晚數。
+ * 被移除的那幾天，底下的項目不會消失，而是回到「未排入」。
+ */
+async function syncStructure(tx: Tx, tripId: string, previousLastSegmentId?: string) {
+  const segments = await loadSegments(tx, tripId);
+  if (segments.length === 0) throw new TripRuleError("行程至少要有一個城市段");
+
+  // 順序重新編為連續的 0、1、2…
+  for (const [index, segment] of segments.entries()) {
+    if (segment.order !== index) {
+      await tx.update(tripSegments).set({ order: index }).where(eq(tripSegments.id, segment.id));
+    }
+  }
+
+  const totalNights = segments.reduce((sum, s) => sum + s.nights, 0);
+  await tx
+    .update(trips)
+    .set({ totalNights, updatedAt: new Date() })
+    .where(eq(trips.id, tripId));
+
+  const lastIndex = segments.length - 1;
+  for (const [index, segment] of segments.entries()) {
+    const isLast = index === lastIndex;
+    const needed = segment.nights + (isLast ? 1 : 0);
+    const days = await tx
+      .select()
+      .from(tripDays)
+      .where(eq(tripDays.segmentId, segment.id))
+      .orderBy(asc(tripDays.dayIndex));
+    if (days.length === needed) continue;
+
+    // 最後一段原本就是最後一段時，最上面那天是「離開當天」：
+    // 增減晚數時保留它並移到新的最後一天，增減的是它前面的一般日。
+    const keepsDepartureDay =
+      isLast && segment.id === previousLastSegmentId && days.length > 0;
+
+    if (keepsDepartureDay) {
+      const departure = days[days.length - 1];
+      const regular = days.slice(0, -1);
+      const regularNeeded = needed - 1;
+      if (regular.length > regularNeeded) {
+        await removeDays(tx, tripId, regular.slice(regularNeeded).map((d) => d.id));
+      }
+      await tx
+        .update(tripDays)
+        .set({ dayIndex: needed - 1 })
+        .where(eq(tripDays.id, departure.id));
+      for (let i = regular.length; i < regularNeeded; i++) {
+        await insertDay(tx, segment.id, i);
+      }
+    } else if (days.length > needed) {
+      await removeDays(tx, tripId, days.slice(needed).map((d) => d.id));
+    } else {
+      for (let i = days.length; i < needed; i++) {
+        await insertDay(tx, segment.id, i);
+      }
+    }
+  }
+}
+
+/**
+ * 把指定日子底下的項目移到「未排入」的最後，依原本的日期與順序排列。
+ * 在移除日子、版本或城市段之前呼叫，讓未排入區的順序有意義。
+ */
+async function unscheduleItems(
+  tx: Tx,
+  tripId: string,
+  target: { dayIds: string[] } | { variantIds: string[] },
+) {
+  const ids = "dayIds" in target ? target.dayIds : target.variantIds;
+  if (ids.length === 0) return;
+  const rows = await tx
+    .select({ id: items.id })
+    .from(items)
+    .innerJoin(dayVariants, eq(dayVariants.id, items.variantId))
+    .innerJoin(tripDays, eq(tripDays.id, dayVariants.dayId))
+    .where(
+      and(
+        eq(items.tripId, tripId),
+        "dayIds" in target ? inArray(tripDays.id, ids) : inArray(dayVariants.id, ids),
+      ),
+    )
+    .orderBy(asc(tripDays.dayIndex), desc(dayVariants.isPrimary), asc(items.order), asc(items.id));
+  const [{ count }] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(items)
+    .where(and(eq(items.tripId, tripId), isNull(items.variantId)));
+  for (const [offset, row] of rows.entries()) {
+    await tx
+      .update(items)
+      .set({ variantId: null, order: count + offset })
+      .where(eq(items.id, row.id));
+  }
+}
+
+async function removeDays(tx: Tx, tripId: string, dayIds: string[]) {
+  if (dayIds.length === 0) return;
+  await unscheduleItems(tx, tripId, { dayIds });
+  await tx.delete(tripDays).where(inArray(tripDays.id, dayIds));
+}
+
+async function insertDay(tx: Tx, segmentId: string, dayIndex: number) {
+  const [day] = await tx.insert(tripDays).values({ segmentId, dayIndex }).returning();
+  await tx.insert(dayVariants).values({ dayId: day.id, isPrimary: true, label: PRIMARY_LABEL });
+  return day;
+}
+
+async function assertInvariants(tx: Tx, tripId: string) {
+  const snapshot = await takeSnapshot(tx, tripId);
+  if (!nightsMatchTotal(snapshot.trip.totalNights, snapshot.segments)) {
+    throw new TripRuleError("各城市段晚數總和與行程總晚數不符");
+  }
+  const lastIndex = snapshot.segments.length - 1;
+  for (const [index, segment] of snapshot.segments.entries()) {
+    const expected = segment.nights + (index === lastIndex ? 1 : 0);
+    const indexes = snapshot.days
+      .filter((d) => d.segmentId === segment.id)
+      .map((d) => d.dayIndex)
+      .sort((a, b) => a - b);
+    const contiguous = indexes.every((value, i) => value === i);
+    if (indexes.length !== expected || !contiguous) {
+      throw new TripRuleError("城市段的天數與晚數不符");
+    }
+  }
+  for (const day of snapshot.days) {
+    if (!hasExactlyOnePrimary(snapshot.variants.filter((v) => v.dayId === day.id))) {
+      throw new TripRuleError("每天必須恰有一個主版本");
+    }
+  }
+}
+
+// ---------- 修改的共同流程 ----------
+
+type Action = { action: string } & Record<string, unknown>;
+
+/**
+ * 所有修改都走這裡：同一筆交易內先存快照，執行修改，同步每日，
+ * 檢查不變條件，最後寫入修改紀錄。任何一步失敗，整筆取消。
+ */
+async function mutate<T>(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  action: Action,
+  change: (tx: Tx) => Promise<T>,
+  options: { proposalId?: string } = {},
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    // 鎖住行程這一列，避免兩個人同時修改造成結構錯亂。
+    await tx.execute(sql`select 1 from ${trips} where ${trips.id} = ${tripId} for update`);
+    const before = await takeSnapshot(tx, tripId);
+    const previousLast = before.segments[before.segments.length - 1]?.id;
+
+    const result = await change(tx);
+
+    await syncStructure(tx, tripId, previousLast);
+    await assertInvariants(tx, tripId);
+
+    await tx.insert(changeLogs).values({
+      tripId,
+      actorId,
+      proposalId: options.proposalId,
+      entity: "trip",
+      entityId: tripId,
+      before,
+      after: action,
+      // 用實際時間而非交易開始時間，確保紀錄的先後順序正確。
+      at: sql`clock_timestamp()`,
+    });
+    await pruneUndoHistory(tx, tripId);
+    return result;
+  });
+}
+
+async function pruneUndoHistory(tx: Tx, tripId: string) {
+  const keep = await tx
+    .select({ id: changeLogs.id })
+    .from(changeLogs)
+    .where(eq(changeLogs.tripId, tripId))
+    .orderBy(desc(changeLogs.at), desc(changeLogs.id))
+    .limit(UNDO_DEPTH);
+  if (keep.length < UNDO_DEPTH) return;
+  await tx
+    .update(changeLogs)
+    .set({ before: null })
+    .where(
+      and(
+        eq(changeLogs.tripId, tripId),
+        notInArray(
+          changeLogs.id,
+          keep.map((k) => k.id),
+        ),
+      ),
+    );
+}
+
+// ---------- 建立行程 ----------
+
+export type NewTrip = {
+  title: string;
+  startDate: string;
+  timezone: string;
+  subtitle?: string;
+  theme?: string;
+  segments: { cityPlaceId: string; nights: number }[];
+};
+
+export async function createTrip(db: Db, actorId: string, input: NewTrip) {
+  if (input.segments.length === 0) throw new TripRuleError("行程至少要有一個城市段");
+  if (input.segments.some((s) => !Number.isInteger(s.nights) || s.nights < 1)) {
+    throw new TripRuleError("每個城市段至少一晚");
+  }
+  return db.transaction(async (tx) => {
+    const totalNights = input.segments.reduce((sum, s) => sum + s.nights, 0);
+    const [trip] = await tx
+      .insert(trips)
+      .values({
+        title: input.title,
+        subtitle: input.subtitle,
+        theme: input.theme,
+        startDate: input.startDate,
+        timezone: input.timezone,
+        totalNights,
+      })
+      .returning();
+    await tx.insert(tripMembers).values({ tripId: trip.id, userId: actorId, role: "owner" });
+    await tx.insert(tripSegments).values(
+      input.segments.map((s, order) => ({
+        tripId: trip.id,
+        order,
+        cityPlaceId: s.cityPlaceId,
+        nights: s.nights,
+      })),
+    );
+    await syncStructure(tx, trip.id);
+    await assertInvariants(tx, trip.id);
+    return trip.id;
+  });
+}
+
+// ---------- 城市段 ----------
+
+export async function addSegment(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  input: { cityPlaceId: string; nights: number; atOrder?: number },
+) {
+  if (!Number.isInteger(input.nights) || input.nights < 1) {
+    throw new TripRuleError("每個城市段至少一晚");
+  }
+  return mutate(db, tripId, actorId, { action: "add_segment", ...input }, async (tx) => {
+    const segments = await loadSegments(tx, tripId);
+    const at = Math.min(Math.max(input.atOrder ?? segments.length, 0), segments.length);
+    // 先把後面的段往後挪，空出位置。
+    for (const segment of segments.filter((s) => s.order >= at)) {
+      await tx
+        .update(tripSegments)
+        .set({ order: segment.order + 1 })
+        .where(eq(tripSegments.id, segment.id));
+    }
+    const [created] = await tx
+      .insert(tripSegments)
+      .values({ tripId, order: at, cityPlaceId: input.cityPlaceId, nights: input.nights })
+      .returning();
+    return created.id;
+  });
+}
+
+async function segmentOf(tx: Tx, tripId: string, segmentId: string) {
+  const [segment] = await tx
+    .select()
+    .from(tripSegments)
+    .where(and(eq(tripSegments.id, segmentId), eq(tripSegments.tripId, tripId)));
+  if (!segment) throw new TripRuleError("找不到這個城市段");
+  return segment;
+}
+
+/** 調整晚數。後面城市段的內容整段平移；減少時被擠掉的項目回到未排入。 */
+export async function setSegmentNights(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  segmentId: string,
+  nights: number,
+) {
+  if (!Number.isInteger(nights) || nights < 1) throw new TripRuleError("每個城市段至少一晚");
+  return mutate(db, tripId, actorId, { action: "set_segment_nights", segmentId, nights }, async (tx) => {
+    await segmentOf(tx, tripId, segmentId);
+    await tx.update(tripSegments).set({ nights }).where(eq(tripSegments.id, segmentId));
+  });
+}
+
+export async function removeSegment(db: Db, tripId: string, actorId: string, segmentId: string) {
+  return mutate(db, tripId, actorId, { action: "remove_segment", segmentId }, async (tx) => {
+    await segmentOf(tx, tripId, segmentId);
+    const segments = await loadSegments(tx, tripId);
+    if (segments.length === 1) throw new TripRuleError("行程至少要有一個城市段");
+    const days = await tx
+      .select({ id: tripDays.id })
+      .from(tripDays)
+      .where(eq(tripDays.segmentId, segmentId));
+    await removeDays(tx, tripId, days.map((d) => d.id));
+    await tx.delete(tripSegments).where(eq(tripSegments.id, segmentId));
+  });
+}
+
+export async function moveSegment(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  segmentId: string,
+  toOrder: number,
+) {
+  return mutate(db, tripId, actorId, { action: "move_segment", segmentId, toOrder }, async (tx) => {
+    await segmentOf(tx, tripId, segmentId);
+    const segments = await loadSegments(tx, tripId);
+    const ordered = segments.filter((s) => s.id !== segmentId);
+    const target = Math.min(Math.max(toOrder, 0), ordered.length);
+    ordered.splice(target, 0, segments.find((s) => s.id === segmentId)!);
+    for (const [order, segment] of ordered.entries()) {
+      await tx.update(tripSegments).set({ order }).where(eq(tripSegments.id, segment.id));
+    }
+  });
+}
+
+// ---------- 備案版本 ----------
+
+async function variantOf(tx: Tx, tripId: string, variantId: string) {
+  const [row] = await tx
+    .select({ variant: dayVariants })
+    .from(dayVariants)
+    .innerJoin(tripDays, eq(tripDays.id, dayVariants.dayId))
+    .innerJoin(tripSegments, eq(tripSegments.id, tripDays.segmentId))
+    .where(and(eq(dayVariants.id, variantId), eq(tripSegments.tripId, tripId)));
+  if (!row) throw new TripRuleError("找不到這個版本");
+  return row.variant;
+}
+
+async function dayOf(tx: Tx, tripId: string, dayId: string) {
+  const [row] = await tx
+    .select({ day: tripDays })
+    .from(tripDays)
+    .innerJoin(tripSegments, eq(tripSegments.id, tripDays.segmentId))
+    .where(and(eq(tripDays.id, dayId), eq(tripSegments.tripId, tripId)));
+  if (!row) throw new TripRuleError("找不到這一天");
+  return row.day;
+}
+
+export async function addVariant(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  dayId: string,
+  input: { label: string; title?: string; summary?: string; condition?: string },
+) {
+  if (!input.label.trim()) throw new TripRuleError("版本需要名稱");
+  return mutate(db, tripId, actorId, { action: "add_variant", dayId, ...input }, async (tx) => {
+    await dayOf(tx, tripId, dayId);
+    const [created] = await tx
+      .insert(dayVariants)
+      .values({ dayId, isPrimary: false, ...input })
+      .returning();
+    return created.id;
+  });
+}
+
+/** 把某個版本切換為主版本（例如旅途中決定改走備案）。 */
+export async function setPrimaryVariant(db: Db, tripId: string, actorId: string, variantId: string) {
+  return mutate(db, tripId, actorId, { action: "set_primary_variant", variantId }, async (tx) => {
+    const variant = await variantOf(tx, tripId, variantId);
+    await tx.update(dayVariants).set({ isPrimary: false }).where(eq(dayVariants.dayId, variant.dayId));
+    await tx.update(dayVariants).set({ isPrimary: true }).where(eq(dayVariants.id, variantId));
+  });
+}
+
+/** 移除備案版本。底下的項目回到未排入。主版本不能移除。 */
+export async function removeVariant(db: Db, tripId: string, actorId: string, variantId: string) {
+  return mutate(db, tripId, actorId, { action: "remove_variant", variantId }, async (tx) => {
+    const variant = await variantOf(tx, tripId, variantId);
+    if (variant.isPrimary) throw new TripRuleError("主版本不能移除，請先把另一個版本設為主版本");
+    await unscheduleItems(tx, tripId, { variantIds: [variantId] });
+    await tx.delete(dayVariants).where(eq(dayVariants.id, variantId));
+  });
+}
+
+// ---------- 項目 ----------
+
+export type NewItem = Omit<z.input<typeof itemInput>, "tripId" | "order" | "updatedBy">;
+
+async function itemOf(tx: Tx, tripId: string, itemId: string) {
+  const [item] = await tx
+    .select()
+    .from(items)
+    .where(and(eq(items.id, itemId), eq(items.tripId, tripId)));
+  if (!item) throw new TripRuleError("找不到這個項目");
+  return item;
+}
+
+async function siblings(tx: Tx, tripId: string, variantId: string | null) {
+  return tx
+    .select()
+    .from(items)
+    .where(
+      and(
+        eq(items.tripId, tripId),
+        variantId === null ? isNull(items.variantId) : eq(items.variantId, variantId),
+      ),
+    )
+    .orderBy(asc(items.order), asc(items.id));
+}
+
+async function renumber(tx: Tx, ordered: { id: string; order: number }[]) {
+  for (const [order, item] of ordered.entries()) {
+    if (item.order !== order) {
+      await tx.update(items).set({ order }).where(eq(items.id, item.id));
+    }
+  }
+}
+
+function parseItem(tripId: string, input: unknown) {
+  const parsed = itemInput.safeParse({ ...(input as object), tripId });
+  if (!parsed.success) {
+    throw new TripRuleError(parsed.error.issues.map((i) => i.message).join("；"));
+  }
+  return parsed.data;
+}
+
+/** 新增項目，加在所屬版本（或未排入區）的最後。 */
+export async function addItem(db: Db, tripId: string, actorId: string, input: NewItem) {
+  const data = parseItem(tripId, input);
+  return mutate(db, tripId, actorId, { action: "add_item", title: data.title }, async (tx) => {
+    const variantId = data.variantId ?? null;
+    if (variantId) await variantOf(tx, tripId, variantId);
+    const existing = await siblings(tx, tripId, variantId);
+    const [created] = await tx
+      .insert(items)
+      .values({ ...data, variantId, order: existing.length, updatedBy: actorId })
+      .returning();
+    return created.id;
+  });
+}
+
+export async function updateItem(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  itemId: string,
+  changes: Partial<Omit<NewItem, "variantId">>,
+) {
+  return mutate(db, tripId, actorId, { action: "update_item", itemId }, async (tx) => {
+    const current = await itemOf(tx, tripId, itemId);
+    // 合併後整筆重新驗證，確保修改後仍符合規則（例如入住只能用在住宿項目）。
+    const merged = parseItem(tripId, {
+      ...stripNulls(current),
+      ...changes,
+    });
+    const {
+      title, description, kind, isKey, time, placeId, choicePlaceIds,
+      bookingId, lodgingAction, wishItemId, arrival, source, actual,
+    } = merged;
+    await tx
+      .update(items)
+      .set({
+        title, kind, source,
+        isKey: isKey ?? false,
+        description: description ?? null,
+        time: time ?? null,
+        placeId: placeId ?? null,
+        choicePlaceIds: choicePlaceIds ?? null,
+        bookingId: bookingId ?? null,
+        lodgingAction: lodgingAction ?? null,
+        wishItemId: wishItemId ?? null,
+        arrival: arrival ?? null,
+        actual: actual ?? null,
+        updatedAt: new Date(),
+        updatedBy: actorId,
+      })
+      .where(eq(items.id, itemId));
+  });
+}
+
+function stripNulls<T extends Record<string, unknown>>(row: T) {
+  return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
+}
+
+export async function removeItem(db: Db, tripId: string, actorId: string, itemId: string) {
+  return mutate(db, tripId, actorId, { action: "remove_item", itemId }, async (tx) => {
+    const item = await itemOf(tx, tripId, itemId);
+    await tx.delete(items).where(eq(items.id, itemId));
+    await renumber(tx, await siblings(tx, tripId, item.variantId));
+  });
+}
+
+/** 搬移項目到某個版本的指定位置；`toVariantId` 為 null 代表移到未排入。 */
+export async function moveItem(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  itemId: string,
+  toVariantId: string | null,
+  toIndex?: number,
+) {
+  return mutate(db, tripId, actorId, { action: "move_item", itemId, toVariantId, toIndex }, async (tx) => {
+    const item = await itemOf(tx, tripId, itemId);
+    if (toVariantId) await variantOf(tx, tripId, toVariantId);
+    const fromVariantId = item.variantId;
+
+    const target = (await siblings(tx, tripId, toVariantId)).filter((i) => i.id !== itemId);
+    const index = Math.min(Math.max(toIndex ?? target.length, 0), target.length);
+    target.splice(index, 0, item);
+
+    await tx
+      .update(items)
+      .set({ variantId: toVariantId, updatedAt: new Date(), updatedBy: actorId })
+      .where(eq(items.id, itemId));
+    // 排序以記憶中的新順序為準，逐筆寫回。
+    for (const [order, row] of target.entries()) {
+      await tx.update(items).set({ order }).where(eq(items.id, row.id));
+    }
+    if (fromVariantId !== toVariantId) {
+      await renumber(tx, await siblings(tx, tripId, fromVariantId));
+    }
+  });
+}
+
+// ---------- 還原 ----------
+
+/**
+ * 還原最近一次修改，回到修改前的樣子。可連續呼叫逐步往回。
+ * 回傳被還原的動作；沒有可還原的修改時回傳 null。
+ *
+ * 已知限制：還原會把被刪除的城市段與項目建回來，但訂位與照片對它們的
+ * 連結在刪除當下已經解除，不會自動接回。
+ */
+export async function undoLast(db: Db, tripId: string): Promise<Action | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${trips} where ${trips.id} = ${tripId} for update`);
+    const [last] = await tx
+      .select()
+      .from(changeLogs)
+      .where(and(eq(changeLogs.tripId, tripId), eq(changeLogs.entity, "trip")))
+      .orderBy(desc(changeLogs.at), desc(changeLogs.id))
+      .limit(1);
+    if (!last || last.before === null) return null;
+
+    await restoreSnapshot(tx, tripId, reviveSnapshot(last.before as Snapshot));
+    await assertInvariants(tx, tripId);
+    await tx.delete(changeLogs).where(eq(changeLogs.id, last.id));
+    return last.after as Action;
+  });
+}
+
+// 快照存成 JSON 後，時間會變成字串，還原前轉回來。
+function reviveSnapshot(raw: Snapshot): Snapshot {
+  const date = (value: Date | string) => new Date(value);
+  return {
+    ...raw,
+    trip: { ...raw.trip, createdAt: date(raw.trip.createdAt), updatedAt: date(raw.trip.updatedAt) },
+    items: raw.items.map((item) => ({ ...item, updatedAt: date(item.updatedAt) })),
+  };
+}
+
+async function restoreSnapshot(tx: Tx, tripId: string, snapshot: Snapshot) {
+  const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
+  const current = await takeSnapshot(tx, tripId);
+
+  // 1. 刪掉快照裡沒有的資料，由內而外。
+  const extra = <T extends { id: string }>(now: T[], then: T[]) => {
+    const kept = new Set(ids(then));
+    return ids(now).filter((id) => !kept.has(id));
+  };
+  const extraItems = extra(current.items, snapshot.items);
+  if (extraItems.length) await tx.delete(items).where(inArray(items.id, extraItems));
+  const extraVariants = extra(current.variants, snapshot.variants);
+  if (extraVariants.length) await tx.delete(dayVariants).where(inArray(dayVariants.id, extraVariants));
+  const extraDays = extra(current.days, snapshot.days);
+  if (extraDays.length) await tx.delete(tripDays).where(inArray(tripDays.id, extraDays));
+  const extraSegments = extra(current.segments, snapshot.segments);
+  if (extraSegments.length) await tx.delete(tripSegments).where(inArray(tripSegments.id, extraSegments));
+
+  // 2. 留下來的資料先挪開會互相衝突的欄位（段內序號、主版本），再寫回快照的值。
+  const remainingDays = ids(current.days).filter((id) => !extraDays.includes(id));
+  if (remainingDays.length) {
+    await tx
+      .update(tripDays)
+      .set({ dayIndex: sql`${tripDays.dayIndex} + 100000` })
+      .where(inArray(tripDays.id, remainingDays));
+  }
+  const remainingVariants = ids(current.variants).filter((id) => !extraVariants.includes(id));
+  if (remainingVariants.length) {
+    await tx.update(dayVariants).set({ isPrimary: false }).where(inArray(dayVariants.id, remainingVariants));
+  }
+
+  // 3. 由外而內寫回。
+  const { id: _tripId, ...tripFields } = snapshot.trip;
+  void _tripId;
+  await tx.update(trips).set(tripFields).where(eq(trips.id, tripId));
+  for (const row of snapshot.segments) {
+    await tx.insert(tripSegments).values(row).onConflictDoUpdate({ target: tripSegments.id, set: row });
+  }
+  for (const row of snapshot.days) {
+    await tx.insert(tripDays).values(row).onConflictDoUpdate({ target: tripDays.id, set: row });
+  }
+  // 主版本最後寫，避免同一天暫時出現兩個主版本。
+  const byPrimary = [...snapshot.variants].sort((a, b) => Number(a.isPrimary) - Number(b.isPrimary));
+  for (const row of byPrimary) {
+    await tx.insert(dayVariants).values(row).onConflictDoUpdate({ target: dayVariants.id, set: row });
+  }
+  for (const row of snapshot.items) {
+    await tx.insert(items).values(row).onConflictDoUpdate({ target: items.id, set: row });
+  }
+}
+
+// ---------- 讀取 ----------
+
+/** 整趟行程的巢狀結構，每天附上推算出的日期。 */
+export async function getTripView(db: Db, tripId: string) {
+  return db.transaction(async (tx) => {
+    const snapshot = await takeSnapshot(tx, tripId);
+    const byOrder = <T extends { order: number; id: string }>(a: T, b: T) =>
+      a.order - b.order || a.id.localeCompare(b.id);
+
+    let nightsBefore = 0;
+    const segments = snapshot.segments.map((segment) => {
+      const days = snapshot.days
+        .filter((d) => d.segmentId === segment.id)
+        .sort((a, b) => a.dayIndex - b.dayIndex)
+        .map((day) => ({
+          ...day,
+          date: dateOfDay(snapshot.trip.startDate, nightsBefore, day.dayIndex),
+          variants: snapshot.variants
+            .filter((v) => v.dayId === day.id)
+            .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.id.localeCompare(b.id))
+            .map((variant) => ({
+              ...variant,
+              items: snapshot.items.filter((i) => i.variantId === variant.id).sort(byOrder),
+            })),
+        }));
+      nightsBefore += segment.nights;
+      return { ...segment, days };
+    });
+
+    return {
+      trip: snapshot.trip,
+      segments,
+      unscheduled: snapshot.items.filter((i) => i.variantId === null).sort(byOrder),
+    };
+  });
+}
+
+export type TripView = Awaited<ReturnType<typeof getTripView>>;
