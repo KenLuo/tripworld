@@ -1,7 +1,7 @@
 # TripWorld 進度交接
 
-- 交接日期：2026-11-30（T6 完成後更新）
-- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6 由 Claude Code 雲端工作階段完成
+- 交接日期：2026-11-30（T4 完成後更新）
+- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4 由 Claude Code 雲端工作階段完成
 - 只記載已確認的事實；不確定處標示「待確認」
 
 ## 程式庫現況
@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #5 已於 2026-11-30 依序合併進 `main`。T6 在 #6，待合併。
+#1 至 #6 已於 2026-11-30 依序合併進 `main`。T4 在分支 `claude/upbeat-keller-yoewqg`，合併請求見下表。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -22,9 +22,10 @@
 | #3 | T5：行程核心邏輯 | 已合併 |
 | #4 | 交接文件與舊行程參考資料 | 已合併 |
 | #5 | 修正測試收尾時偶發的未處理錯誤 | 已合併 |
-| #6 | T6：舊行程種子資料，核心邏輯補上調配晚數等操作，新增當地語言標題欄位 | 待合併（分支 `claude/upbeat-keller-yoewqg`） |
+| #6 | T6：舊行程種子資料，核心邏輯補上調配晚數等操作，新增當地語言標題欄位 | 已合併 |
+| 待開 | T4：登入與權限 | 分支 `claude/upbeat-keller-yoewqg` |
 
-正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二個遷移 `0001_local_title` 在 #6，合併後的正式部署會自動套用。
+正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二個遷移 `0001_local_title` 隨 #6 合併，正式部署是否成功：待擁有者確認。第三個遷移 `0002_auth_tables`（登入用的 3 張表）在 T4 分支。
 
 合併 #4 後 `main` 上的自動檢查失敗過一次：測試本身全數通過，但刪除臨時資料庫時連線被強制中斷，產生未處理的錯誤。這是時序造成的偶發問題，已由 #5 修正。
 
@@ -36,9 +37,10 @@
 | T2 程式庫與部署骨架 | Next.js 骨架、Vercel 部署、Neon 連線、健康檢查端點、Vitest、CI、工作守則 | `src/app/`、`src/lib/db.ts`、`vercel.json`、`neon.ts`、`.github/workflows/ci.yml`、`vitest.config.mts`、`AGENTS.md` |
 | T3 資料庫結構與遷移 | 21 張資料表與限制式、第一個遷移檔、輸入驗證、跨列規則、遷移指令 | `src/db/schema.ts`、`src/db/json-types.ts`、`src/db/validation.ts`、`src/db/rules.ts`、`src/db/client.ts`、`drizzle/`、`scripts/migrate.ts` |
 | T5 行程核心邏輯 | 建立行程；城市段增刪、排序、調整晚數；備案版本；項目增刪改搬；還原；讀取整趟行程 | `src/trip/core.ts`、`src/test/db.ts` |
+| T4 登入與權限 | Better Auth 加 Google 登入；邀請名單（建立帳號前、每次登入前各檢查一次）；第一位管理者由 `ADMIN_EMAILS` 指定；權限判斷的唯一模組；登入頁、邀請名單管理頁 | `src/auth/`、`src/app/login/`、`src/app/admin/invites/`、`src/app/api/auth/[...all]/route.ts`、`drizzle/0002_auth_tables.sql` |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-測試共 68 項：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11。其中 46 項需要 `TEST_DATABASE_URL`。
+測試共 128 項：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55。其中 106 項需要 `TEST_DATABASE_URL`。
 
 非程式的產出：
 
@@ -47,15 +49,16 @@
 
 ## 進行中功能
 
-### T4 登入與權限
+### T4 上線前後要擁有者做的事
 
-- 做到哪一步：未動工。`user` 資料表已依 Better Auth 的欄位先建立（`src/db/schema.ts`），供其他資料表建立關聯。
-- 卡在哪裡：等擁有者完成 Google Cloud 設定（專案、預算警示、OAuth 用戶端），步驟在 `docs/setup-guide.md` 第 4 節。完成與否：待確認。
-- 動工時要處理：
-  - 工作階段、登入方式等資料表要與 Better Auth 產生的結構核對，可能需要調整 `user` 表。
-  - 預覽部署的網址每次不同，Google 登入的重新導向網址無法逐一登記，預覽環境怎麼測登入：待確認。
+- 在 Vercel 加入環境變數 `ADMIN_EMAILS`（自己的 Google 信箱），套用到正式與開發環境。不加的話沒有人能登入。
+- 合併並部署後，用自己的 Google 帳號實際登入一次；首頁出現「邀請名單」連結即成功，再把家人的信箱加入名單。
+- 這個開發環境無法實際走完 Google 登入（沒有真正的用戶端金鑰）；本機以假設定確認了登入端點產生的重新導向網址是 `/api/auth/callback/google`。
 
 ### 已決定（2026-11-30）
+
+- 邀請名單由擁有者自己在網站上加入（`/admin/invites`）。第一位管理者以 `ADMIN_EMAILS` 指定。
+- Google 登入的變數只套用到正式與開發環境；預覽環境一律為未登入。要在預覽環境測登入，需要另外處理重新導向網址：待確認（Better Auth 有 OAuth 代理外掛可用，尚未實測）。
 
 - 保留舊行程的日文副標：`day_variant`、`tip_section` 新增 `local_title` 欄位（遷移檔 `0001_local_title`，合併後部署時自動套用）。
 
@@ -68,21 +71,20 @@
 
 | 順序 | 任務 | 前置 | 備註 |
 |---|---|---|---|
-| 1 | T4 登入與權限 | T3、Google Cloud 設定 | 見上 |
-| 2 | T7 地點服務 | T3、Google Cloud 的 Places 金鑰 | 包含 30 天座標清除的排程，觸發時點待確認 |
-| 3 | T8 骨架畫面 | T4、T5 | 含總天數固定的晚數調配 |
-| 4 | T9 每日畫面 | T8 | 要以二十多天的行程為前提設計 |
-| 5 | T10 願望清單 | T7、T8 | |
-| 6 | T12 提案引擎 | T5、T9 | `proposal.operations` 目前沒有格式驗證 |
-| 7 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
-| 8 | T14 AI 每日提案 | T13 | |
-| 9 | T11 景點卡編輯 | T9 | 可延後 |
-| 10 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
-| 11 | T16 里程碑驗收 | 全部 | |
+| 1 | T7 地點服務 | T3、Google Cloud 的 Places 金鑰 | 包含 30 天座標清除的排程，觸發時點待確認 |
+| 2 | T8 骨架畫面 | T4、T5 | 含總天數固定的晚數調配、行程成員管理（目前沒有畫面可加同行編輯者） |
+| 3 | T9 每日畫面 | T8 | 要以二十多天的行程為前提設計 |
+| 4 | T10 願望清單 | T7、T8 | |
+| 5 | T12 提案引擎 | T5、T9 | `proposal.operations` 目前沒有格式驗證 |
+| 6 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
+| 7 | T14 AI 每日提案 | T13 | |
+| 8 | T11 景點卡編輯 | T9 | 可延後 |
+| 9 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
+| 10 | T16 里程碑驗收 | 全部 | |
 
 里程碑二（目標 2027-01-10，底線 01-20）與里程碑三（目標 2027-01-24）尚未拆解任務。
 
-擁有者尚未申請的帳號：Google Cloud、Claude API、Cloudflare R2（狀態待確認）。
+Google Cloud 已設定完成（2026-11-30）。擁有者尚未申請的帳號：Claude API、Cloudflare R2（狀態待確認）。
 
 ## 重要設計決策與理由
 
@@ -128,9 +130,12 @@
 
 ### 技術債
 
-- `src/trip/core.ts` 不判斷權限，也沒有對外入口。T4 完成前不得接上路由。
+- `src/trip/core.ts` 不判斷權限，也還沒有對外入口。接上頁面或 Server Action 時，必須先以 `getActor()` 取得身分並經 `src/auth/permissions.ts` 檢查。
+- 沒有行程成員管理（加入或移除同行編輯者）的操作與畫面，待 T8。
+- 每次登入都會多查一次邀請名單（工作階段建立前），用量小，可接受。
+- 登入失敗時，登入頁只顯示「可能不在邀請名單內」，不區分其他原因（例如使用者在 Google 頁面取消）。
 - 交通路線、行程資訊、景點卡、訂位、天氣的修改不寫入修改紀錄、不能還原。目前只有新增或覆寫，沒有刪除與修改的操作。
-- 種子帳號 `seed-owner`（`seed@tripworld.invalid`）是假帳號。T4 接上 Better Auth 後要確認它不會被當成可登入的使用者。
+- 種子帳號 `seed-owner`（`seed@tripworld.invalid`）是假帳號。它沒有 Google 登入方式，也不在邀請名單內，無法登入；要讓擁有者看到種子行程，需把擁有者加為該行程的成員（待 T8 的成員管理）。
 - 種子地點一律未驗證；T7 完成後可用種子檔裡保留的地圖搜尋字串（曼谷）驗證。
 - `place.city_place_id` 與 `trip_place.cover_photo_id` 沒有外鍵。
 - `quota` 資料表已建立但沒有程式使用，數值待里程碑一實測後訂定。

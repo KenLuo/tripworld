@@ -119,8 +119,8 @@ export const quotaScope = pgEnum("quota_scope", [
 
 // ---------- 帳號 ----------
 
-// 欄位對齊 Better Auth 的使用者資料表（id 為文字）。
-// 工作階段、登入方式等資料表於任務 T4 由 Better Auth 的結構補上，屆時需核對本表。
+// 欄位對齊 Better Auth 的使用者資料表（id 為文字）。isAdmin 是本系統加上的欄位，
+// 只在建立帳號時依 ADMIN_EMAILS 設定，不接受使用者輸入。
 export const users = pgTable("user", {
   id: text().primaryKey(),
   name: text().notNull(),
@@ -131,6 +131,63 @@ export const users = pgTable("user", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+// 以下三張表的欄位依 Better Auth 1.7 的核心結構（getAuthTables）建立，升級時需核對。
+export const sessions = pgTable(
+  "session",
+  {
+    id: text().primaryKey(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    token: text().notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    ipAddress: text(),
+    userAgent: text(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_idx").on(t.userId)],
+);
+
+// 登入方式。只用 Google 登入，不保存密碼；password 欄位為對齊結構而保留，一律為空。
+export const accounts = pgTable(
+  "account",
+  {
+    id: text().primaryKey(),
+    accountId: text().notNull(),
+    providerId: text().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: timestamp({ withTimezone: true }),
+    refreshTokenExpiresAt: timestamp({ withTimezone: true }),
+    scope: text(),
+    password: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("account_user_idx").on(t.userId),
+    uniqueIndex("account_provider_account_unique").on(t.providerId, t.accountId),
+  ],
+);
+
+export const verifications = pgTable(
+  "verification",
+  {
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
 
 // 只有名單內的信箱可以建立帳號。信箱一律以小寫保存。
 export const invites = pgTable(
