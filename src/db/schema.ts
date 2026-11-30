@@ -1,0 +1,593 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+import type {
+  Actual,
+  Arrival,
+  ItemTime,
+  PlaceCardSection,
+  SensitiveField,
+  TipItem,
+  WeatherSnapshot,
+} from "./json-types";
+import { transitModes } from "./json-types";
+
+// 設計意圖與規則見 docs/data-model.md。
+// 結構變更一律以 `npm run db:generate` 產生遷移檔，不手動改資料庫。
+
+const id = () => uuid().primaryKey().defaultRandom();
+const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+
+// ---------- 列舉 ----------
+
+export const tripRole = pgEnum("trip_role", ["owner", "editor"]);
+export const placeKind = pgEnum("place_kind", [
+  "city",
+  "area",
+  "sight",
+  "restaurant",
+  "cafe",
+  "shop",
+  "market",
+  "hotel",
+  "station",
+  "airport",
+  "activity",
+  "other",
+]);
+export const placeVerification = pgEnum("place_verification", [
+  "verified",
+  "unverified",
+]);
+export const wishStatus = pgEnum("wish_status", ["open", "scheduled", "done"]);
+export const tripStatus = pgEnum("trip_status", [
+  "skeleton",
+  "planning",
+  "planned",
+  "ongoing",
+  "completed",
+]);
+export const transitMode = pgEnum("transit_mode", transitModes);
+export const itemKind = pgEnum("item_kind", [
+  "flight",
+  "lodging",
+  "meal",
+  "sight",
+  "shopping",
+  "transit",
+  "activity",
+  "free",
+  "note",
+]);
+export const lodgingAction = pgEnum("lodging_action", ["check_in", "check_out"]);
+export const contentSource = pgEnum("content_source", ["user", "ai", "parsed"]);
+export const bookingKind = pgEnum("booking_kind", ["flight", "lodging"]);
+export const bookingStatus = pgEnum("booking_status", ["candidate", "booked"]);
+export const proposalScope = pgEnum("proposal_scope", [
+  "trip",
+  "segment",
+  "day",
+  "item",
+]);
+export const proposalStatus = pgEnum("proposal_status", [
+  "pending",
+  "accepted",
+  "partially_accepted",
+  "rejected",
+]);
+export const changeEntity = pgEnum("change_entity", [
+  "trip",
+  "segment",
+  "day",
+  "variant",
+  "item",
+  "trip_place",
+  "booking",
+]);
+export const usageKind = pgEnum("usage_kind", [
+  "ai",
+  "search",
+  "places",
+  "weather",
+  "image",
+  "upload",
+]);
+export const quotaScope = pgEnum("quota_scope", [
+  "user_daily_ai",
+  "trip_search",
+  "trip_places",
+  "trip_images",
+  "trip_storage",
+]);
+
+// ---------- 帳號 ----------
+
+// 欄位對齊 Better Auth 的使用者資料表（id 為文字）。
+// 工作階段、登入方式等資料表於任務 T4 由 Better Auth 的結構補上，屆時需核對本表。
+export const users = pgTable("user", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text().notNull().unique(),
+  emailVerified: boolean().notNull().default(false),
+  image: text(),
+  isAdmin: boolean().notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// 只有名單內的信箱可以建立帳號。信箱一律以小寫保存。
+export const invites = pgTable(
+  "invite",
+  {
+    email: text().primaryKey(),
+    invitedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [check("invite_email_lowercase", sql`${t.email} = lower(${t.email})`)],
+);
+
+// ---------- 地點 ----------
+
+export const places = pgTable(
+  "place",
+  {
+    id: id(),
+    kind: placeKind().notNull(),
+    // 名稱與位置說明由 AI 或使用者撰寫，不取自地圖服務。
+    name: text().notNull(),
+    localName: text(),
+    addressNote: text(),
+    countryCode: text(),
+    cityPlaceId: uuid(),
+    verification: placeVerification().notNull().default("unverified"),
+    provider: text(),
+    providerPlaceId: text(),
+    verifiedAt: timestamp({ withTimezone: true }),
+    // 座標是有期限的快取：取得後 30 天必須清除。
+    geoLat: doublePrecision(),
+    geoLng: doublePrecision(),
+    geoFetchedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("place_provider_id_unique")
+      .on(t.provider, t.providerPlaceId)
+      .where(sql`${t.providerPlaceId} is not null`),
+    index("place_geo_fetched_at_idx").on(t.geoFetchedAt),
+    check(
+      "place_geo_all_or_none",
+      sql`(${t.geoLat} is null and ${t.geoLng} is null and ${t.geoFetchedAt} is null)
+        or (${t.geoLat} is not null and ${t.geoLng} is not null and ${t.geoFetchedAt} is not null)`,
+    ),
+    check(
+      "place_provider_pair",
+      sql`(${t.provider} is null) = (${t.providerPlaceId} is null)`,
+    ),
+    check(
+      "place_verified_has_provider_id",
+      sql`${t.verification} = 'unverified' or ${t.providerPlaceId} is not null`,
+    ),
+  ],
+);
+
+export const placeIllustrations = pgTable(
+  "place_illustration",
+  {
+    id: id(),
+    placeId: uuid()
+      .notNull()
+      .references(() => places.id, { onDelete: "cascade" }),
+    storageKey: text().notNull(),
+    thumbKey: text().notNull(),
+    styleVersion: text().notNull(),
+    generatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("place_illustration_place_style_unique").on(
+      t.placeId,
+      t.styleVersion,
+    ),
+  ],
+);
+
+// ---------- 願望清單 ----------
+
+export const wishItems = pgTable(
+  "wish_item",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    placeId: uuid().references(() => places.id, { onDelete: "set null" }),
+    rawInput: text().notNull(),
+    note: text(),
+    tags: text().array().notNull().default(sql`'{}'::text[]`),
+    status: wishStatus().notNull().default("open"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("wish_item_user_idx").on(t.userId)],
+);
+
+// ---------- 行程 ----------
+
+export const trips = pgTable(
+  "trip",
+  {
+    id: id(),
+    title: text().notNull(),
+    subtitle: text(),
+    theme: text(),
+    startDate: date({ mode: "string" }).notNull(),
+    totalNights: integer().notNull(),
+    timezone: text().notNull(),
+    status: tripStatus().notNull().default("skeleton"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("trip_total_nights_positive", sql`${t.totalNights} >= 1`)],
+);
+
+export const tripMembers = pgTable(
+  "trip_member",
+  {
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: tripRole().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tripId, t.userId] }),
+    index("trip_member_user_idx").on(t.userId),
+  ],
+);
+
+// 城市段：有換住宿才算一段。各段晚數總和須等於 trip.total_nights，
+// 這條規則跨多列，由行程核心邏輯檢查（見 src/db/rules.ts）。
+export const tripSegments = pgTable(
+  "trip_segment",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    order: integer().notNull(),
+    cityPlaceId: uuid()
+      .notNull()
+      .references(() => places.id, { onDelete: "restrict" }),
+    nights: integer().notNull(),
+    suggestedNightsMin: integer(),
+    suggestedNightsMax: integer(),
+    suggestionReason: text(),
+    arrival: jsonb().$type<Arrival>(),
+    note: text(),
+  },
+  (t) => [
+    index("trip_segment_trip_order_idx").on(t.tripId, t.order),
+    check("trip_segment_nights_positive", sql`${t.nights} >= 1`),
+    check(
+      "trip_segment_suggested_range",
+      sql`${t.suggestedNightsMin} is null or ${t.suggestedNightsMax} is null
+        or ${t.suggestedNightsMin} <= ${t.suggestedNightsMax}`,
+    ),
+  ],
+);
+
+export const transitLines = pgTable(
+  "transit_line",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    mode: transitMode().notNull(),
+    color: text(),
+  },
+  (t) => [index("transit_line_trip_idx").on(t.tripId)],
+);
+
+export const tipSections = pgTable(
+  "tip_section",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    order: integer().notNull(),
+    title: text().notNull(),
+    lead: text(),
+    items: jsonb().$type<TipItem[]>().notNull().default([]),
+  },
+  (t) => [index("tip_section_trip_order_idx").on(t.tripId, t.order)],
+);
+
+// ---------- 每日與備案 ----------
+
+// 每日以「城市段內第幾天」定位，日期由此推算，不另存日期。
+export const tripDays = pgTable(
+  "trip_day",
+  {
+    id: id(),
+    segmentId: uuid()
+      .notNull()
+      .references(() => tripSegments.id, { onDelete: "cascade" }),
+    dayIndex: integer().notNull(),
+    weather: jsonb().$type<WeatherSnapshot>(),
+  },
+  (t) => [
+    uniqueIndex("trip_day_segment_index_unique").on(t.segmentId, t.dayIndex),
+    check("trip_day_index_non_negative", sql`${t.dayIndex} >= 0`),
+  ],
+);
+
+export const dayVariants = pgTable(
+  "day_variant",
+  {
+    id: id(),
+    dayId: uuid()
+      .notNull()
+      .references(() => tripDays.id, { onDelete: "cascade" }),
+    isPrimary: boolean().notNull().default(false),
+    label: text().notNull(),
+    title: text(),
+    summary: text(),
+    condition: text(),
+  },
+  (t) => [
+    index("day_variant_day_idx").on(t.dayId),
+    // 每天最多一個主版本；「至少一個」由行程核心邏輯保證。
+    uniqueIndex("day_variant_one_primary_per_day")
+      .on(t.dayId)
+      .where(sql`${t.isPrimary}`),
+  ],
+);
+
+// ---------- 訂位 ----------
+
+export const bookings = pgTable(
+  "booking",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    kind: bookingKind().notNull(),
+    status: bookingStatus().notNull().default("candidate"),
+    source: contentSource().notNull(),
+    // 敏感欄位：分享時預設隱藏。
+    confirmationCode: text(),
+    costAmount: numeric({ precision: 12, scale: 2 }),
+    costCurrency: text(),
+    note: text(),
+    // 航班
+    airline: text(),
+    flightNumber: text(),
+    departAirportPlaceId: uuid().references(() => places.id, {
+      onDelete: "set null",
+    }),
+    arriveAirportPlaceId: uuid().references(() => places.id, {
+      onDelete: "set null",
+    }),
+    departAt: timestamp({ withTimezone: true }),
+    arriveAt: timestamp({ withTimezone: true }),
+    terminal: text(),
+    seat: text(),
+    // 住宿
+    segmentId: uuid().references(() => tripSegments.id, {
+      onDelete: "set null",
+    }),
+    placeId: uuid().references(() => places.id, { onDelete: "restrict" }),
+    roomNumber: text(),
+    recommendReason: text(),
+    priceBand: text(),
+    bookingUrl: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("booking_trip_idx").on(t.tripId),
+    check(
+      "booking_lodging_has_place",
+      sql`${t.kind} <> 'lodging' or ${t.placeId} is not null`,
+    ),
+    check(
+      "booking_cost_has_currency",
+      sql`${t.costAmount} is null or ${t.costCurrency} is not null`,
+    ),
+  ],
+);
+
+// ---------- 行程項目 ----------
+
+export const items = pgTable(
+  "item",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    // 空值代表「未排入」。版本被移除時項目保留並回到未排入。
+    variantId: uuid().references(() => dayVariants.id, {
+      onDelete: "set null",
+    }),
+    order: integer().notNull().default(0),
+    kind: itemKind().notNull(),
+    isKey: boolean().notNull().default(false),
+    time: jsonb().$type<ItemTime>(),
+    title: text().notNull(),
+    description: text(),
+    placeId: uuid().references(() => places.id, { onDelete: "set null" }),
+    choicePlaceIds: uuid().array(),
+    bookingId: uuid().references(() => bookings.id, { onDelete: "set null" }),
+    lodgingAction: lodgingAction(),
+    wishItemId: uuid().references(() => wishItems.id, { onDelete: "set null" }),
+    arrival: jsonb().$type<Arrival>(),
+    source: contentSource().notNull(),
+    actual: jsonb().$type<Actual>(),
+    updatedAt: updatedAt(),
+    updatedBy: text().references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    index("item_trip_idx").on(t.tripId),
+    index("item_variant_order_idx").on(t.variantId, t.order),
+    check(
+      "item_lodging_action_only_for_lodging",
+      sql`${t.lodgingAction} is null or ${t.kind} = 'lodging'`,
+    ),
+  ],
+);
+
+// ---------- 景點介紹卡 ----------
+
+export const tripPlaces = pgTable(
+  "trip_place",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    placeId: uuid()
+      .notNull()
+      .references(() => places.id, { onDelete: "restrict" }),
+    area: text(),
+    isMustSee: boolean().notNull().default(false),
+    isOptional: boolean().notNull().default(false),
+    blurb: text(),
+    sections: jsonb().$type<PlaceCardSection[]>().notNull().default([]),
+    tips: text().array().notNull().default(sql`'{}'::text[]`),
+    // 門票與開放時間由 AI 依搜尋撰寫，必須附取得日期。
+    ticketInfo: text(),
+    hoursInfo: text(),
+    infoFetchedAt: timestamp({ withTimezone: true }),
+    coverPhotoId: uuid(),
+    source: contentSource().notNull(),
+  },
+  (t) => [
+    uniqueIndex("trip_place_trip_place_unique").on(t.tripId, t.placeId),
+    check(
+      "trip_place_info_has_date",
+      sql`(${t.ticketInfo} is null and ${t.hoursInfo} is null)
+        or ${t.infoFetchedAt} is not null`,
+    ),
+  ],
+);
+
+// ---------- 分享與照片 ----------
+
+export const shareLinks = pgTable("share_link", {
+  id: id(),
+  tripId: uuid()
+    .notNull()
+    .references(() => trips.id, { onDelete: "cascade" }),
+  slug: text().notNull().unique(),
+  // 只存雜湊，不存密碼本身。
+  passwordHash: text().notNull(),
+  enabled: boolean().notNull().default(true),
+  revealFields: jsonb().$type<SensitiveField[]>().notNull().default([]),
+  failedAttempts: integer().notNull().default(0),
+  lockedUntil: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const photos = pgTable(
+  "photo",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    itemId: uuid().references(() => items.id, { onDelete: "set null" }),
+    uploaderId: text().references(() => users.id, { onDelete: "set null" }),
+    storageKey: text().notNull(),
+    thumbKey: text().notNull(),
+    width: integer().notNull(),
+    height: integer().notNull(),
+    bytes: integer().notNull(),
+    takenAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("photo_trip_idx").on(t.tripId)],
+);
+
+// ---------- 提案、修改紀錄、用量 ----------
+
+export const proposals = pgTable(
+  "proposal",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    requestedBy: text().references(() => users.id, { onDelete: "set null" }),
+    scope: proposalScope().notNull(),
+    prompt: text().notNull(),
+    summary: text().notNull(),
+    // 操作清單的格式由提案引擎（任務 T12）驗證後才寫入。
+    operations: jsonb().$type<unknown[]>().notNull(),
+    status: proposalStatus().notNull().default("pending"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("proposal_trip_idx").on(t.tripId)],
+);
+
+export const changeLogs = pgTable(
+  "change_log",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    actorId: text().references(() => users.id, { onDelete: "set null" }),
+    proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
+    entity: changeEntity().notNull(),
+    entityId: uuid().notNull(),
+    before: jsonb(),
+    after: jsonb(),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("change_log_trip_at_idx").on(t.tripId, t.at)],
+);
+
+export const usageEvents = pgTable(
+  "usage_event",
+  {
+    id: id(),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    tripId: uuid().references(() => trips.id, { onDelete: "set null" }),
+    kind: usageKind().notNull(),
+    units: integer().notNull(),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("usage_event_user_kind_at_idx").on(t.userId, t.kind, t.at),
+    index("usage_event_trip_kind_idx").on(t.tripId, t.kind),
+    check("usage_event_units_non_negative", sql`${t.units} >= 0`),
+  ],
+);
+
+// 各種上限的預設值。數值待里程碑一實測後訂定。
+export const quotas = pgTable("quota", {
+  scope: quotaScope().primaryKey(),
+  limit: integer().notNull(),
+});

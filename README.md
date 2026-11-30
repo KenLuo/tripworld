@@ -35,6 +35,13 @@ npm run build
 
 Neon 專案已以 `neon.ts` 連結。登入 Neon CLI 後可用 `neon env pull` 取得上述變數。
 
+## 資料庫
+
+- 資料表定義在 `src/db/schema.ts`，輸入驗證規則在 `src/db/validation.ts`，兩者出自同一份定義。
+- 改動結構：修改 `schema.ts` 後執行 `npm run db:generate` 產生遷移檔，連同程式一起提交。
+- 套用遷移：`npm run db:migrate`（使用 `DATABASE_URL_UNPOOLED`）。Vercel 每次建置前會自動執行，預覽部署套用在該分支自己的資料庫分支上。
+- 遷移測試需要 `TEST_DATABASE_URL` 指向一個可建立資料庫的 PostgreSQL；未設定時該組測試略過，CI 會提供。
+
 ## 檢查
 
 - `GET /api/health/db`：資料庫連得上回 200 與伺服器時間，連不上或未設定回 503。不回傳任何連線資訊。
