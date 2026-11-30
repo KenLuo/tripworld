@@ -24,7 +24,7 @@
 | PostgreSQL | Neon 託管，區域新加坡；版本待確認。CI 用 17，開發時用 16 驗證過 |
 | 資料存取 | drizzle-orm ^0.45.4、drizzle-kit ^0.31.11、pg ^8.23.1 |
 | 驗證 | zod ^4.6.7、drizzle-zod ^0.8.3 |
-| 測試 | Vitest ^5.1.2 |
+| 測試 | Vitest ^5.1.2；端對端 @playwright/test 1.63.0（與環境預裝的瀏覽器版本一致） |
 | 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
@@ -34,7 +34,8 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db` |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`trips`（行程列表、建立行程、行程頁的城市段與成員）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db` |
+| `src/app/trips/actions.ts` | 行程畫面的 Server Action：每個都先 `getActor()` 再經權限模組，寫入經核心邏輯 |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
 | `src/db/schema.ts` | 資料表定義（24 張，含登入用的 session、account、verification），唯一的結構來源 |
@@ -42,9 +43,12 @@
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
-| `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡 |
+| `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
+| `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
+| `src/places/cities.ts` | 建立行程時的城市地點（未驗證）；T7 地點服務完成後改由它處理 |
 | `src/seed/` | 舊行程種子資料（廣島、曼谷）與載入程式，說明見 `docs/seed-data.md` |
 | `src/test/db.ts` | 測試用臨時資料庫 |
+| `e2e/`、`playwright.config.ts` | 端對端測試（Playwright，手機尺寸）；`e2e/prepare.ts` 重建測試資料庫並以資料庫直接建立登入狀態 |
 | `drizzle/` | 遷移檔，由 `npm run db:generate` 產生，不手改 |
 | `scripts/migrate.ts` | 套用遷移 |
 | `scripts/seed.ts` | 載入種子資料 |
@@ -52,7 +56,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：地點服務、提案引擎、AI 呼叫、行程畫面元件。
+尚不存在、之後才會建立的模組：地點服務、提案引擎、AI 呼叫、每日畫面。
 
 ## 指令
 
@@ -61,6 +65,7 @@ npm install
 npm run dev          # http://localhost:3000
 npm run check        # 程式碼檢查 + 型別檢查 + 測試
 npm run build
+npm run test:e2e     # 端對端測試，需先 build，並需要 TEST_DATABASE_URL
 npm run db:generate  # 修改 schema.ts 後產生遷移檔
 npm run db:migrate   # 套用遷移，需要 DATABASE_URL_UNPOOLED
 npm run db:seed      # 載入舊行程種子資料（可加 -- hiroshima 或 bangkok），寫入 DATABASE_URL

@@ -20,6 +20,7 @@ npm install
 npm run dev      # http://localhost:3000
 npm run check    # 程式碼檢查、型別檢查、測試
 npm run build
+npm run test:e2e # 端對端測試（需先 build，需要 TEST_DATABASE_URL）
 ```
 
 變更走分支與合併請求；每次推送由 GitHub Actions 執行上述檢查，Vercel 產生預覽網址，Neon 為該分支建立獨立的資料庫分支。
