@@ -122,9 +122,9 @@ export function NewTripForm() {
             <>時區：{detected.timezone}（依「{detected.fromCity}」自動判斷）</>
           ) : hasCity ? (
             <label className="flex flex-col gap-1.5">
-              <span>認不出這些城市的時區，請選擇目的地時區</span>
-              <select className="field" value={manualTimezone} onChange={(e) => setManualTimezone(e.target.value)} required>
-                <option value="">請選擇</option>
+              <span>對照表認不出這些城市；建立時會改用地圖服務判斷，也可以先自己選</span>
+              <select className="field" value={manualTimezone} onChange={(e) => setManualTimezone(e.target.value)}>
+                <option value="">由地圖服務判斷</option>
                 {FALLBACK_TIMEZONES.map((tz) => (
                   <option key={tz} value={tz}>
                     {tz}

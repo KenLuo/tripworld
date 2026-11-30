@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上介面改版與 T9 分支新增與修改的檔案（標示 K）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T7 分支新增與修改的檔案（標示 L）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -19,7 +19,8 @@
 | H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #6 |
 | I | 11/30 | T4：登入與權限（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #7、#8 |
 | J | 11/30 | T8：骨架畫面與端對端測試（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #9 |
-| K | 11/30 | 介面改版、時區自動判斷、T9 每日畫面（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| K | 11/30 | 介面改版、時區自動判斷、T9 每日畫面（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #10 |
+| L | 11/30 | T7 地點服務（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -115,6 +116,19 @@
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
 | `e2e/env.ts`、`e2e/prepare.ts` | 端對端測試的設定與準備（重建資料庫、建立登入狀態） | J |
 | `e2e/trip.spec.ts` | 端對端測試，2 項 | J |
+
+## 4.8 地點服務
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/places/provider.ts` | 地點服務介面與 Google Places (New) 實作 | L |
+| `src/places/links.ts`、`links.test.ts` | 地圖連結解析與測試（4 項） | L |
+| `src/places/service.ts` | 查詢、快取、用量、上限、座標清除、依座標判斷時區 | L |
+| `src/places/service.test.ts` | 地點服務測試，9 項，需要資料庫，以替身代替地圖服務 | L |
+| `src/places/cities.ts` | 城市地點（經地點服務或未驗證） | J 建立，L 修改 |
+| `src/app/api/cron/purge-geo/route.ts` | 每日清除逾期座標 | L |
+| `drizzle/0003_place_lookup.sql`、`drizzle/meta/0003_snapshot.json` | 第四個遷移檔：地點查詢快取 | L |
+| `vercel.json` | 加入每日排程 | A 建立，B、D、L 修改 |
 
 ## 4.7 介面共用元件與每日畫面
 

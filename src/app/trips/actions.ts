@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { assertAdmin, assertCanCreateTrip } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
-import { ensureCityPlace } from "@/places/cities";
+import { resolveCity } from "@/places/cities";
+import { timezoneAt } from "@/places/service";
 import { guessTripTimezone, isValidTimezone } from "@/places/timezones";
 import { loadMissingSeedsFor } from "@/seed/load";
 import {
@@ -42,15 +43,19 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
     assertCanCreateTrip(actor);
     if (!input.title.trim()) throw new TripRuleError("請輸入行程名稱");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new TripRuleError("請選擇出發日期");
-    // 時區依城市自動判斷；判斷不出來才用使用者補選的時區。
-    const timezone = guessTripTimezone(input.segments.map((s) => s.city))?.timezone ?? input.timezone?.trim();
-    if (!timezone) throw new TripRuleError("無法從城市判斷時區，請選擇目的地時區");
-    if (!isValidTimezone(timezone)) throw new TripRuleError("時區格式不正確");
     const db = getDb();
     const segments = [];
+    let fromCoordinates: string | undefined;
     for (const segment of input.segments) {
-      segments.push({ cityPlaceId: await ensureCityPlace(db, segment.city), nights: Number(segment.nights) });
+      const city = await resolveCity(db, segment.city, { userId: actor.userId, tripId: null });
+      if (!fromCoordinates && city.location) fromCoordinates = timezoneAt(city.location);
+      segments.push({ cityPlaceId: city.placeId, nights: Number(segment.nights) });
     }
+    // 時區：優先依城市座標，其次依常見城市對照表，最後才用使用者補選的時區。
+    const timezone =
+      fromCoordinates ?? guessTripTimezone(input.segments.map((s) => s.city))?.timezone ?? input.timezone?.trim();
+    if (!timezone) throw new TripRuleError("無法從城市判斷時區，請選擇目的地時區");
+    if (!isValidTimezone(timezone)) throw new TripRuleError("時區格式不正確");
     tripId = await createTrip(db, actor.userId, {
       title: input.title.trim(),
       startDate: input.startDate,
@@ -90,7 +95,7 @@ export async function addSegmentAction(tripId: string, input: { city: string; ni
   return run(async () => {
     const actor = await authorize(tripId, "trip.edit");
     const db = getDb();
-    const cityPlaceId = await ensureCityPlace(db, input.city);
+    const { placeId: cityPlaceId } = await resolveCity(db, input.city, { userId: actor.userId, tripId });
     await addSegment(db, tripId, actor.userId, { cityPlaceId, nights: Number(input.nights) });
   });
 }

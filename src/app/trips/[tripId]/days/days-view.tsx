@@ -52,6 +52,7 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
   const selectedIndex = Math.max(0, days.findIndex((d) => d.id === selectedId));
   const day = days[selectedIndex];
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
 
   // 記住目前看的那一天（網址帶 ?day=），重新整理或分享連結時回到同一天。
@@ -74,9 +75,11 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
     moveOptions,
     act: (request) => {
       setError(null);
+      setNotice(null);
       startTransition(async () => {
         const result = await request();
         if (result.error) setError(result.error);
+        else if (result.message) setNotice(result.message);
       });
     },
   };
@@ -91,6 +94,11 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
         {error && (
           <p role="alert" className="rounded-2xl bg-danger/10 p-3 text-sm text-danger">
             {error}
+          </p>
+        )}
+        {notice && (
+          <p className="rounded-2xl bg-season-bg p-3 text-sm text-season-deep" data-testid="notice">
+            {notice}
           </p>
         )}
         <DayVariants key={day.id} day={day} ctx={ctx} />
@@ -442,7 +450,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
     return (
       <li>
         <ItemForm
-          initial={{ ...item, kind: item.kind }}
+          initial={{ ...item, kind: item.kind, placeName: place?.name }}
           lines={ctx.lines}
           moveTargets={{ current: variantId, options: ctx.moveOptions }}
           submitLabel="儲存"
@@ -485,12 +493,19 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
           )}
         </div>
         {place && (
-          <p className="mt-0.5 flex items-center gap-1 text-sm text-muted">
-            <PinIcon size={14} />
-            <span className="truncate">
+          <p className="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted">
+            <PinIcon size={14} className="shrink-0" />
+            <a
+              href={mapsLink(place)}
+              target="_blank"
+              rel="noreferrer"
+              className="truncate underline decoration-line underline-offset-2 hover:text-ink"
+              title="在 Google 地圖查看"
+            >
               {place.name}
               {place.localName && place.localName !== place.name && `・${place.localName}`}
-            </span>
+            </a>
+            {!place.verified && <span className="shrink-0 rounded-full bg-paper px-1.5 text-[11px]">未驗證</span>}
           </p>
         )}
         {choices.length > 1 && (
@@ -542,6 +557,17 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
       )}
     </li>
   );
+}
+
+/**
+ * 地點的 Google 地圖連結：已驗證的以識別碼組成，未驗證的以名稱搜尋。
+ * 連結不保存，每次顯示時組成（地圖服務條款）。
+ */
+function mapsLink(place: { name: string; providerPlaceId: string | null; verified: boolean }) {
+  const base = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
+  return place.verified && place.providerPlaceId
+    ? `${base}&query_place_id=${encodeURIComponent(place.providerPlaceId)}`
+    : base;
 }
 
 // ---------- 未排入暫存區 ----------

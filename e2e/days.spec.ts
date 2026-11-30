@@ -86,6 +86,16 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await expect(titles(page)).toHaveText(["尾道拉麵", "貓之細道"]);
   await expect(page.getByTestId("unscheduled")).toContainText("千光寺");
 
+  // 項目加上地點：測試環境沒有地圖服務金鑰，地點建為未驗證並提示原因
+  await page.getByRole("button", { name: "編輯「貓之細道」" }).click();
+  await page.getByLabel("地點").fill("貓之細道");
+  await page.getByRole("button", { name: "儲存" }).click();
+  await saved(page);
+  await expect(dayPanel(page).getByTestId("notice")).toContainText("尚未設定地圖服務");
+  const placeLink = dayPanel(page).getByRole("link", { name: /貓之細道/ });
+  await expect(placeLink).toHaveAttribute("href", /google\.com\/maps\/search/);
+  await expect(dayPanel(page).getByText("未驗證", { exact: true })).toBeVisible();
+
   // 從暫存區排回這一天：鐘點 10:30 會出現在上午
   await page.getByTestId("unscheduled").getByRole("button", { name: /排入/ }).click();
   await saved(page);

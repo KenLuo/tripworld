@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds } from "@/auth/permissions";
@@ -110,7 +110,15 @@ export async function getTripDays(db: Db, actor: Actor, tripId: string) {
   }
   const placeRows = placeIds.size
     ? await db
-        .select({ id: places.id, name: places.name, localName: places.localName })
+        .select({
+          id: places.id,
+          name: places.name,
+          localName: places.localName,
+          verified: sql<boolean>`${places.verification} = 'verified'`,
+          providerPlaceId: places.providerPlaceId,
+          geoLat: places.geoLat,
+          geoLng: places.geoLng,
+        })
         .from(places)
         .where(inArray(places.id, [...placeIds]))
     : [];
@@ -118,7 +126,16 @@ export async function getTripDays(db: Db, actor: Actor, tripId: string) {
     .select({ id: transitLines.id, name: transitLines.name, mode: transitLines.mode, color: transitLines.color })
     .from(transitLines)
     .where(eq(transitLines.tripId, tripId));
-  const placeName = (id: string) => placeRows.find((p) => p.id === id) ?? { id, name: "（未知地點）", localName: null };
+  const placeName = (id: string) =>
+    placeRows.find((p) => p.id === id) ?? {
+      id,
+      name: "（未知地點）",
+      localName: null,
+      verified: false,
+      providerPlaceId: null,
+      geoLat: null,
+      geoLng: null,
+    };
 
   return {
     access: { role: access.role, canEdit: access.can("trip.edit") },

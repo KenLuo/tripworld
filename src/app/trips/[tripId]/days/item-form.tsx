@@ -37,7 +37,7 @@ export function ItemForm({
   onSubmit,
   onCancel,
 }: {
-  initial: Partial<ItemFields> & { kind?: ItemKind };
+  initial: Partial<ItemFields> & { kind?: ItemKind; placeName?: string };
   lines: Record<string, { id: string; name: string }>;
   /** 編輯時可把項目移到其他天或未排入；新增時不提供。 */
   moveTargets?: { current: string; options: MoveTarget[] };
@@ -56,6 +56,7 @@ export function ItemForm({
   const [legs, setLegs] = useState<Leg[]>(initial.arrival?.legs ?? []);
   const [arrivalNote, setArrivalNote] = useState(initial.arrival?.note ?? "");
   const [moveTo, setMoveTo] = useState(moveTargets?.current ?? "");
+  const [place, setPlace] = useState(initial.placeName ?? "");
   const lineList = Object.values(lines);
 
   const updateLeg = (index: number, patch: Partial<Leg>) =>
@@ -82,8 +83,18 @@ export function ItemForm({
       className="flex flex-col gap-4 rounded-2xl bg-paper p-4"
       onSubmit={(event) => {
         event.preventDefault();
+        const placeChanged = place.trim() !== (initial.placeName ?? "").trim();
         onSubmit(
-          { kind, title: title.trim(), description: description.trim() || null, time: buildTime(), isKey, arrival: buildArrival() },
+          {
+            kind,
+            title: title.trim(),
+            description: description.trim() || null,
+            time: buildTime(),
+            isKey,
+            arrival: buildArrival(),
+            // 地點欄位沒改就不送，避免重新查詢。
+            ...(placeChanged ? { place: place.trim() || null } : {}),
+          },
           moveTargets && moveTo !== moveTargets.current ? moveTo : null,
         );
       }}
@@ -144,6 +155,17 @@ export function ItemForm({
           </div>
         )}
       </fieldset>
+
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-muted">地點（名稱或 Google 地圖連結，會自動查詢驗證）</span>
+        <input
+          className="field"
+          value={place}
+          onChange={(e) => setPlace(e.target.value)}
+          placeholder="例如：嚴島神社，或貼上地圖分享連結"
+          aria-label="地點"
+        />
+      </label>
 
       <label className="flex flex-col gap-1">
         <span className="text-xs text-muted">說明</span>

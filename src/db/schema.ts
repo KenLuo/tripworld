@@ -244,6 +244,20 @@ export const places = pgTable(
   ],
 );
 
+// 地點查詢的快取：同一段查詢文字只呼叫外部服務一次。查不到的結果也記下（providerPlaceId 為空）。
+// 只保存地圖服務允許長期保存的識別碼，不保存其回傳的名稱或其他內容。
+export const placeLookups = pgTable(
+  "place_lookup",
+  {
+    id: id(),
+    provider: text().notNull(),
+    query: text().notNull(),
+    providerPlaceId: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("place_lookup_provider_query_unique").on(t.provider, t.query)],
+);
+
 export const placeIllustrations = pgTable(
   "place_illustration",
   {

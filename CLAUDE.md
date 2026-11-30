@@ -28,7 +28,7 @@
 | 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
-已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）。已選定但尚未接入：Cloudflare R2、Claude API（含內建搜尋）、Google Places API（新版）、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
+已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）。已選定但尚未接入：Cloudflare R2、Claude API（含內建搜尋）、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
 
 ## 目錄結構與各模組職責
 
@@ -40,14 +40,17 @@
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（24 張，含登入用的 session、account、verification），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（25 張，含登入用的 3 張與地點查詢快取 `place_lookup`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
-| `src/places/cities.ts` | 建立行程時的城市地點（未驗證）；T7 地點服務完成後改由它處理 |
+| `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |
+| `src/places/provider.ts`、`links.ts` | Google Places 呼叫（只取識別碼與座標）、地圖連結解析 |
+| `src/places/cities.ts` | 建立行程的城市：有金鑰時經地點服務，沒有時建為未驗證 |
+| `src/app/api/cron/purge-geo/` | 每日清除逾期座標（Vercel Cron，`CRON_SECRET`） |
 | `src/places/timezones.ts` | 依城市名稱判斷時區（常見旅遊城市對照表 `timezone-data.ts`） |
 | `src/seed/` | 舊行程種子資料（廣島、曼谷）與載入程式，說明見 `docs/seed-data.md` |
 | `src/test/db.ts` | 測試用臨時資料庫 |
@@ -59,7 +62,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：地點服務、提案引擎、AI 呼叫、景點卡畫面。
+尚不存在、之後才會建立的模組：提案引擎、AI 呼叫、景點卡畫面。
 
 ## 指令
 

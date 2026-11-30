@@ -34,11 +34,11 @@ describe.skipIf(!url)("遷移檔與資料庫限制式", () => {
   const one = async (sql: string, params: unknown[] = []) =>
     (await pool.query(sql, params)).rows[0];
 
-  it("建立全部 24 張資料表（含登入用的 3 張）", async () => {
+  it("建立全部 25 張資料表（含登入用的 3 張與地點查詢快取）", async () => {
     const row = await one(
       "select count(*)::int as n from information_schema.tables where table_schema = 'public'",
     );
-    expect(row.n).toBe(24);
+    expect(row.n).toBe(25);
   });
 
   it("重複執行遷移不會出錯", async () => {
