@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -256,6 +258,16 @@ async function assertTripRefs(
   }
 }
 
+// ---------- 提案 ----------
+
+/** 正在採用的提案。採用期間的每一筆修改紀錄都會記下提案識別碼，以便整批還原。 */
+const proposalContext = new AsyncLocalStorage<string>();
+
+/** 在「採用某個提案」的情境下執行修改（提案引擎使用）。 */
+export function withinProposal<T>(proposalId: string, work: () => Promise<T>) {
+  return proposalContext.run(proposalId, work);
+}
+
 // ---------- 修改的共同流程 ----------
 
 type Action = { action: string } & Record<string, unknown>;
@@ -287,7 +299,7 @@ async function mutate<T>(
     await tx.insert(changeLogs).values({
       tripId,
       actorId,
-      proposalId: options.proposalId,
+      proposalId: options.proposalId ?? proposalContext.getStore(),
       entity: "trip",
       entityId: tripId,
       before,
@@ -942,6 +954,30 @@ export async function undoLast(db: Db, tripId: string): Promise<Action | null> {
     await tx.delete(changeLogs).where(eq(changeLogs.id, last.id));
     return last.after as Action;
   });
+}
+
+/**
+ * 整批還原某個提案帶來的修改。只有在提案之後沒有其他修改時才能還原，
+ * 以免把別人後來的修改一起倒回去。回傳還原的步數。
+ */
+export async function undoProposal(db: Db, tripId: string, proposalId: string) {
+  const recent = await db
+    .select({ proposalId: changeLogs.proposalId, before: changeLogs.before })
+    .from(changeLogs)
+    .where(eq(changeLogs.tripId, tripId))
+    .orderBy(desc(changeLogs.at), desc(changeLogs.id));
+  const steps = recent.findIndex((entry) => entry.proposalId !== proposalId);
+  const count = steps === -1 ? recent.length : steps;
+  if (count === 0) throw new TripRuleError("提案採用後已有其他修改，無法整批還原；可逐步還原");
+  if (recent.slice(0, count).some((entry) => entry.before === null)) {
+    throw new TripRuleError("這個提案的修改已超過可還原的步數");
+  }
+  // 若有更早的同一提案紀錄被其他修改隔開，表示提案之後還有別的修改。
+  if (recent.slice(count).some((entry) => entry.proposalId === proposalId)) {
+    throw new TripRuleError("提案採用後已有其他修改，無法整批還原；可逐步還原");
+  }
+  for (let i = 0; i < count; i++) await undoLast(db, tripId);
+  return count;
 }
 
 // 快照存成 JSON 後，時間會變成字串，還原前轉回來。

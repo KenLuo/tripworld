@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T7、T10 分支新增與修改的檔案（標示 L、M）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T7、T10、T12 分支新增與修改的檔案（標示 L、M、N）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -22,6 +22,7 @@
 | K | 11/30 | 介面改版、時區自動判斷、T9 每日畫面（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #10 |
 | L | 11/30 | T7 地點服務（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
 | M | 11/30 | T10 願望清單（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| N | 11/30 | T12 提案引擎（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -117,6 +118,18 @@
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
 | `e2e/env.ts`、`e2e/prepare.ts` | 端對端測試的設定與準備（重建資料庫、建立登入狀態） | J |
 | `e2e/trip.spec.ts` | 端對端測試，2 項 | J |
+
+## 4.10 提案引擎
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/proposals/operations.ts` | 提案操作的嚴格格式 | N |
+| `src/proposals/engine.ts` | 建立、採用、拒絕、整批還原、列出 | N |
+| `src/proposals/describe.ts` | 差異說明 | N |
+| `src/proposals/engine.test.ts` | 提案引擎測試，7 項，需要資料庫，固定的假提案 | N |
+| `src/app/trips/[tripId]/proposals/` | 「AI 提案」分頁 | N |
+| `e2e/proposals.spec.ts` | 提案端對端測試，1 項 | N |
+| `drizzle/0004_proposal_decision.sql`、`drizzle/meta/0004_snapshot.json` | 第五個遷移檔：提案的採用紀錄欄位 | N |
 
 ## 4.9 願望清單
 

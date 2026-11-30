@@ -47,6 +47,7 @@
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
+| `src/proposals/` | 提案引擎（T12）：操作格式（`operations.ts`）、建立／採用／拒絕／整批還原（`engine.ts`）、差異說明（`describe.ts`） |
 | `src/wishes/wishes.ts` | 願望清單（T10）：加入、修改、刪除、放進行程；歸屬經權限模組檢查 |
 | `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |
 | `src/places/provider.ts`、`links.ts` | Google Places 呼叫（只取識別碼與座標）、地圖連結解析 |
@@ -63,7 +64,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：提案引擎、AI 呼叫、景點卡畫面。
+尚不存在、之後才會建立的模組：AI 呼叫（T13、T14，產出的提案交給 `src/proposals/engine.ts`）、景點卡畫面。
 
 ## 指令
 
@@ -117,7 +118,7 @@ npm run db:seed      # 載入舊行程種子資料（可加 -- hiroshima 或 ban
 
 ### 資料與流程
 
-- 行程資料的修改一律經由 `src/trip/core.ts`；AI 只能產出變更提案，不得直接寫入。
+- 行程資料的修改一律經由 `src/trip/core.ts`；AI 只能產出變更提案（`createProposal`），不得直接寫入。
 - AI 不得編造精確時間，沒有把握一律用時段。
 - 資料庫結構變更一律走遷移檔。應用程式用 `DATABASE_URL`，遷移用 `DATABASE_URL_UNPOOLED`。
 - 變更走分支與合併請求，不直接推送主分支。

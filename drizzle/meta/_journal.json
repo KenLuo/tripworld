@@ -29,6 +29,13 @@
       "when": 1796036021344,
       "tag": "0003_place_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796036696328,
+      "tag": "0004_proposal_decision",
+      "breakpoints": true
     }
   ]
 }

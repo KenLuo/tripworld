@@ -621,6 +621,11 @@ export const proposals = pgTable(
     // 操作清單的格式由提案引擎（任務 T12）驗證後才寫入。
     operations: jsonb().$type<unknown[]>().notNull(),
     status: proposalStatus().notNull().default("pending"),
+    // 採用時記錄採用了第幾項操作（從 0 起算）、誰在何時決定；整批還原後記下時間。
+    acceptedOperations: integer().array(),
+    decidedBy: text().references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    undoneAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("proposal_trip_idx").on(t.tripId)],

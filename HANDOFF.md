@@ -1,7 +1,7 @@
 # TripWorld 進度交接
 
-- 交接日期：2026-11-30（T10 完成後更新）
-- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9、介面改版、T7、T10 由 Claude Code 雲端工作階段完成
+- 交接日期：2026-11-30（T12 完成後更新）
+- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9、介面改版、T7、T10、T12 由 Claude Code 雲端工作階段完成
 - 只記載已確認的事實；不確定處標示「待確認」
 
 ## 程式庫現況
@@ -27,9 +27,10 @@
 | #8 | 登入按鈕在請求被拒絕時顯示原因 | 已合併 |
 | #9 | T8：骨架畫面與端對端測試 | 已合併 |
 | #10 | 介面改版、時區自動判斷、T9 每日畫面 | 已合併 |
-| #11 | T10 願望清單 | 一句話或地圖連結經地點服務整理成條目；狀態與標籤篩選；勾選條目建立行程（放進未排入）；條目排入某一天後狀態自動變更 | `src/wishes/`、`src/app/wishes/`、`src/trip/core.ts`（`syncWishStatuses`） |
+| #11 | T12 提案引擎 | 提案格式驗證、引用檢查、骨架限制；差異說明；逐項採用（同一交易、經核心邏輯與權限）；修改紀錄記下提案；整批還原；「AI 提案」分頁 | `src/proposals/`、`src/app/trips/[tripId]/proposals/`、`drizzle/0004_proposal_decision.sql` |
+| T10 願望清單 | 一句話或地圖連結經地點服務整理成條目；狀態與標籤篩選；勾選條目建立行程（放進未排入）；條目排入某一天後狀態自動變更 | `src/wishes/`、`src/app/wishes/`、`src/trip/core.ts`（`syncWishStatuses`） |
 | T7 地點服務 | 待合併 |
-| 待開 | T10 願望清單 | 本機分支，待 #11 合併後推送 |
+| 待開 | T10 願望清單、T12 提案引擎 | 分支 `claude/upbeat-keller-yoewqg` |
 
 正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。T8 沒有新的遷移。
 
@@ -50,7 +51,7 @@
 | T9 每日畫面 | 依時段分組的項目；新增、編輯、刪除、拖曳；重點；如何抵達；備案切換；擇一；未排入；天氣 | `src/app/trips/[tripId]/days/`、`src/trip/read.ts`（`getTripDays`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-單元與整合測試共 160 項（T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 6 項（`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 2、`e2e/wishes.spec.ts` 1），以 `npm run test:e2e` 執行，CI 會跑。
+單元與整合測試共 167 項（T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 7 項（`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 2、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 1），以 `npm run test:e2e` 執行，CI 會跑。
 
 非程式的產出：
 
@@ -83,12 +84,11 @@
 
 | 順序 | 任務 | 前置 | 備註 |
 |---|---|---|---|
-| 1 | T12 提案引擎 | T5、T9 | `proposal.operations` 目前沒有格式驗證 |
-| 2 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
-| 3 | T14 AI 每日提案 | T13 | |
-| 4 | T11 景點卡編輯 | T9 | 可延後 |
-| 5 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
-| 6 | T16 里程碑驗收 | 全部 | |
+| 1 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
+| 2 | T14 AI 每日提案 | T13 | |
+| 3 | T11 景點卡編輯 | T9 | 可延後 |
+| 4 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
+| 5 | T16 里程碑驗收 | 全部 | |
 
 里程碑二（目標 2027-01-10，底線 01-20）與里程碑三（目標 2027-01-24）尚未拆解任務。
 
@@ -147,6 +147,8 @@ Google Cloud 已設定完成（2026-11-30）。擁有者尚未申請的帳號：
 - 地點的國家代碼沒有寫入（地圖服務回傳的內容不保存）。
 - 願望清單的地點查詢沒有每位使用者的次數上限（規格的 `user_daily_ai` 是 AI 用；地點查詢的個人上限尚未訂）。
 - 願望條目目前只能在建立行程時帶入；既有行程「從願望清單加入」的操作還沒做。
+- 提案目前只能由程式建立（測試與之後的 T13、T14）；畫面上還沒有「請 AI 提案」的入口，要等 Claude API 金鑰與 T13。
+- 提案的操作不含新增訂位；景點卡、行程資訊的操作採用後不能還原。
 - 每日畫面的拖曳只限同一時段內；換時段要改時間。
 - 時區判斷：有地圖服務時以城市座標判斷；查不到座標才用常見城市對照表或請使用者選。
 - 季節配色以北半球月份為準、南半球依時區反轉；熱帶地區（如曼谷）沒有四季之分，仍依月份配色。
@@ -157,7 +159,6 @@ Google Cloud 已設定完成（2026-11-30）。擁有者尚未申請的帳號：
 - 種子地點一律未驗證；T7 完成後可用種子檔裡保留的地圖搜尋字串（曼谷）驗證。
 - `place.city_place_id` 與 `trip_place.cover_photo_id` 沒有外鍵。
 - `quota` 資料表已建立但沒有程式使用，數值待里程碑一實測後訂定。
-- `proposal.operations` 為未驗證的 JSON，待 T12。
 - `change_log` 的 `entity` 一律為 `trip`，逐實體差異未實作。
 - `package.json` 的 `@neon/env` 由 `neon init` 加入，目前沒有程式使用；是否保留：待確認。
 - `neon.ts` 是 `neon init` 產生的預設內容。`neon deploy` 從未執行過（先前的開發環境連不到 Neon API）；是否需要執行：待確認。
