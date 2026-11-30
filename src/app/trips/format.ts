@@ -37,12 +37,23 @@ const MODE_LABELS: Record<string, string> = {
   other: "其他",
 };
 
-/** 抵達方式的一行摘要：飛機 → 巴士（廣島車站）→ 火車（宮島口） */
-export function describeArrival(arrival: Arrival | null | undefined) {
+export const TRANSIT_MODE_LABELS = MODE_LABELS;
+
+/**
+ * 抵達方式的一行摘要：飛機 → 巴士（廣島車站）→ 火車（宮島口）。
+ * 有交通路線時以路線名稱代替交通方式：BTS Sukhumvit 線（N3 Victory Monument）。
+ */
+export function describeArrival(
+  arrival: Arrival | null | undefined,
+  lines: Record<string, { name: string }> = {},
+) {
   if (!arrival) return null;
   const legs = arrival.legs.map((leg) => {
-    const label = MODE_LABELS[leg.mode] ?? leg.mode;
-    return leg.toStation ? `${label}（${leg.toStation}）` : label;
+    const line = leg.lineId ? lines[leg.lineId]?.name : undefined;
+    const mode = MODE_LABELS[leg.mode] ?? leg.mode;
+    const label = line && leg.mode !== "walk" ? line : line ? `${mode}・${line}` : mode;
+    const stations = [leg.fromStation, leg.toStation].filter(Boolean).join(" → ");
+    return stations ? `${label}（${stations}）` : label;
   });
   return [legs.join(" → "), arrival.note].filter(Boolean).join("；");
 }

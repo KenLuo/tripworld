@@ -1,0 +1,94 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { hiroshima } from "../src/seed/hiroshima";
+
+// 里程碑一 T9 的驗收：載入廣島範例行程後，六天內容與舊行程逐項一致；
+// 手機寬度可完成新增與拖曳。
+
+const dayPanel = (page: Page) => page.getByRole("region", { name: "當日行程" });
+// Next 16 會把前一頁隱藏保留（城市與天數頁也有儲存提示），所以限定在每日畫面內。
+const saved = (page: Page) => expect(dayPanel(page).getByTestId("save-status")).toHaveText("");
+const titles = (page: Page) => dayPanel(page).getByTestId("item-title");
+
+test("廣島範例行程：六天的標題與項目和舊行程逐項一致", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page.getByTestId("day-tab")).toHaveCount(6);
+
+  const days = hiroshima.segments.flatMap((s) => s.days);
+  const dates = ["6/4（四）", "6/5（五）", "6/6（六）", "6/7（日）", "6/8（一）", "6/9（二）"];
+  for (const [index, day] of days.entries()) {
+    await page.getByTestId("day-tab").nth(index).click();
+    await expect(page.getByTestId("day-date")).toHaveText(dates[index]);
+    await expect(dayPanel(page).getByTestId("variant-title")).toHaveText(day.primary.title!);
+    await expect(titles(page)).toHaveText(day.primary.items.map((item) => item.title));
+  }
+
+  // 6/6：廣島城與縮景園二擇一
+  await page.getByTestId("day-tab").nth(2).click();
+  await expect(dayPanel(page).getByText("二擇一", { exact: true })).toBeVisible();
+  await expect(dayPanel(page).getByText("縮景園", { exact: true })).toBeVisible();
+
+  // 6/8：兔子島備案只有說明，沒有項目
+  await page.getByTestId("day-tab").nth(4).click();
+  await page.getByRole("tab", { name: "備案：兔子島" }).click();
+  await expect(dayPanel(page).getByTestId("variant-title")).toHaveText("大久野島（兔子島）");
+  await expect(dayPanel(page).getByText("適用：對尾道興趣不大時")).toBeVisible();
+  await expect(titles(page)).toHaveCount(0);
+});
+
+test("手機寬度：新增項目、拖曳排序、移到未排入再排回", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByLabel("行程名稱").fill("尾道小旅");
+  await page.getByLabel("出發日期").fill("2027-04-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("尾道");
+  await page.getByLabel("第 1 個城市的晚數").fill("2");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page.getByTestId("day-tab")).toHaveCount(3);
+
+  for (const title of ["千光寺", "貓之細道", "尾道拉麵"]) {
+    await page.getByRole("button", { name: "下午" }).click();
+    await page.getByLabel("項目名稱").fill(title);
+    await page.getByRole("button", { name: "新增", exact: true }).click();
+    await expect(titles(page).filter({ hasText: title })).toBeVisible();
+    await saved(page);
+  }
+  await expect(titles(page)).toHaveText(["千光寺", "貓之細道", "尾道拉麵"]);
+
+  // 把「尾道拉麵」拖到最前面
+  const handle = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序" });
+  await handle.scrollIntoViewIfNeeded();
+  const from = (await handle.boundingBox())!;
+  const to = (await dayPanel(page).getByTestId("item").first().boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, from.y - 10, { steps: 5 });
+  await page.mouse.move(from.x + from.width / 2, Math.max(to.y - 10, 5), { steps: 20 });
+  await page.mouse.up();
+  await expect(titles(page)).toHaveText(["尾道拉麵", "千光寺", "貓之細道"]);
+  await saved(page);
+  await page.reload();
+  await expect(titles(page)).toHaveText(["尾道拉麵", "千光寺", "貓之細道"]);
+
+  // 編輯：設為重點、改用鐘點，並移到未排入
+  await page.getByRole("button", { name: "編輯「千光寺」" }).click();
+  await page.getByRole("radio", { name: "鐘點" }).click();
+  await page.getByLabel("開始時間").fill("10:30");
+  await page.getByLabel("當日重點").check();
+  await page.getByLabel("排在哪一天").selectOption({ label: "未排入（暫存區）" });
+  await page.getByRole("button", { name: "儲存" }).click();
+  await saved(page);
+  await expect(titles(page)).toHaveText(["尾道拉麵", "貓之細道"]);
+  await expect(page.getByTestId("unscheduled")).toContainText("千光寺");
+
+  // 從暫存區排回這一天：鐘點 10:30 會出現在上午
+  await page.getByTestId("unscheduled").getByRole("button", { name: /排入/ }).click();
+  await saved(page);
+  await expect(dayPanel(page).getByTestId("period-morning")).toContainText("10:30");
+  await expect(dayPanel(page).getByTestId("period-morning")).toContainText("重點");
+});

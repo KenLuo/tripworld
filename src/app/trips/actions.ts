@@ -1,16 +1,8 @@
 "use server";
 
-import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
-import {
-  type Actor,
-  assertAdmin,
-  assertCanCreateTrip,
-  assertCanOnTrip,
-  PermissionError,
-  type TripAction,
-} from "@/auth/permissions";
+import { assertAdmin, assertCanCreateTrip } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { ensureCityPlace } from "@/places/cities";
@@ -28,27 +20,12 @@ import {
   TripRuleError,
 } from "@/trip/core";
 
+import { type ActionResult, authorize, run } from "./action-utils";
+
 // 行程畫面的所有寫入動作。每個動作都重新讀取登入身分並經權限模組檢查，
 // 不信任畫面傳來的任何身分或角色；寫入一律經由行程核心邏輯。
 
-export type ActionResult = { error?: string; message?: string };
-
-async function run(work: () => Promise<string | void>): Promise<ActionResult> {
-  try {
-    const message = await work();
-    refresh();
-    return message ? { message } : {};
-  } catch (error) {
-    if (error instanceof TripRuleError || error instanceof PermissionError) return { error: error.message };
-    throw error;
-  }
-}
-
-async function authorize(tripId: string, action: TripAction): Promise<Actor & { kind: "user" }> {
-  const actor = await getActor();
-  await assertCanOnTrip(getDb(), actor, tripId, action);
-  return actor as Actor & { kind: "user" };
-}
+export type { ActionResult } from "./action-utils";
 
 export type NewTripInput = {
   title: string;
