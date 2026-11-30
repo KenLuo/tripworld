@@ -28,15 +28,16 @@
 | 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
-已選定但尚未接入：Better Auth 加 Google 登入、Cloudflare R2、Claude API（含內建搜尋）、Google Places API（新版）、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
+已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）。已選定但尚未接入：Cloudflare R2、Claude API（含內建搜尋）、Google Places API（新版）、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
 
 ## 目錄結構與各模組職責
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由。目前只有首頁與 `api/health/db` |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db` |
+| `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（21 張），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（24 張，含登入用的 session、account、verification），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
@@ -51,7 +52,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：權限、登入、地點服務、提案引擎、AI 呼叫、畫面元件。
+尚不存在、之後才會建立的模組：地點服務、提案引擎、AI 呼叫、行程畫面元件。
 
 ## 指令
 
@@ -88,7 +89,7 @@ npm run db:seed      # 載入舊行程種子資料（可加 -- hiroshima 或 ban
 ### 資安
 
 - 金鑰只從環境變數讀取，不寫入程式、測試、文件、提交訊息。端點與紀錄不得輸出連線字串。
-- 權限判斷集中於單一模組（尚未建立）。`src/trip/core.ts` 不判斷權限，在權限模組完成前不得為它開對外入口。
+- 權限判斷集中於 `src/auth/permissions.ts`。`src/trip/core.ts` 不判斷權限；為它開對外入口（頁面、Server Action、路由）時，必須先以 `getActor()` 取得身分並經權限模組檢查。
 - 第一版必須做對：登入驗證、分享密碼（伺服器端驗證並限制嘗試次數）、檔案存取權限（儲存桶不公開，限時簽章網址）。
 - 分享時訂位代號、座位、房號、費用、成員姓名預設隱藏。
 

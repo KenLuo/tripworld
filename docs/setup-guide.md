@@ -11,7 +11,7 @@
 | 1 | GitHub | 程式庫 | 完成 |
 | 2 | Vercel | 應用託管 | 完成 |
 | 3 | Neon | 資料庫 | 完成，已與 Vercel 連結 |
-| 4 | Google Cloud | Google 登入、地點驗證 | 待辦，任務 T4 之前 |
+| 4 | Google Cloud | Google 登入、地點驗證 | 完成（2026-11-30）；變數套用在正式與開發環境 |
 | 5 | Claude API | AI 模型與搜尋 | 待辦，第三週 AI 任務之前 |
 | 6 | Cloudflare | 照片與插畫儲存 | 待辦，里程碑三之前 |
 | 7 | Open-Meteo | 天氣 | 免註冊 |
@@ -91,8 +91,11 @@
 | `GOOGLE_CLIENT_SECRET` | OAuth 用戶端密鑰 |
 | `BETTER_AUTH_SECRET` | 32 位元組以上的隨機字串，正式與開發環境各一組 |
 | `BETTER_AUTH_URL` | 網站網址，本機為 `http://localhost:3000` |
+| `ADMIN_EMAILS` | 管理者的 Google 信箱，多個以逗號分隔。不是金鑰，但同樣只放環境變數 |
 
-重新導向網址的確切路徑以 Better Auth 當時的文件為準，任務 T4 實作時會再核對。
+- 重新導向網址的路徑已在 T4 實測確認為 `/api/auth/callback/google`（Better Auth 1.7）。
+- 第一次登入：用 `ADMIN_EMAILS` 裡的信箱登入，即成為管理者；首頁出現「邀請名單」連結，在那裡加入家人的信箱。
+- 預覽環境沒有設定登入變數，預覽網址一律為未登入狀態。要在預覽環境測登入，需把變數也套用到預覽環境，並另外處理重新導向網址（待確認）。
 
 ## 5. Claude API
 
@@ -142,9 +145,10 @@
 - [x] GitHub 私有程式庫已建立
 - [x] Vercel 專案已連結程式庫並可部署
 - [x] Neon 已與 Vercel 連結，`/api/health/db` 回傳正常
-- [ ] Google Cloud 已設預算警示與 Places 每日配額
-- [ ] Places 金鑰已限制為只能呼叫 Places API (New)
-- [ ] OAuth 同意畫面維持測試中，測試使用者已加入
+- [x] Google Cloud 已設預算警示與 Places 每日配額
+- [x] Places 金鑰已限制為只能呼叫 Places API (New)
+- [x] OAuth 同意畫面維持測試中，測試使用者已加入
+- [ ] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] Claude API 已設每月支出上限，開發與正式金鑰分開
 - [ ] R2 儲存桶皆為不公開，權杖權限限定兩個桶
 - [ ] 所有金鑰只存在 `.env.local` 與 Vercel 環境變數，未出現在程式庫或對話中

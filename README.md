@@ -32,6 +32,13 @@ npm run build
 |---|---|
 | `DATABASE_URL` | 有連線池的連線字串，應用程式查詢使用 |
 | `DATABASE_URL_UNPOOLED` | 直連的連線字串，僅供資料庫遷移使用 |
+| `BETTER_AUTH_SECRET` | 登入用的隨機字串，正式與開發環境各一組 |
+| `BETTER_AUTH_URL` | 網站網址，本機為 `http://localhost:3000` |
+| `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | Google 登入的 OAuth 用戶端 |
+| `ADMIN_EMAILS` | 管理者信箱，逗號分隔；不必在邀請名單內，建立帳號時成為管理者 |
+| `GOOGLE_MAPS_API_KEY` | 地點驗證（T7 起使用） |
+
+登入用的變數缺任何一個時，網站視為未登入，登入端點回 503「這個環境尚未設定登入」，不會整頁出錯（目前預覽環境即是如此）。
 
 Neon 專案已以 `neon.ts` 連結。登入 Neon CLI 後可用 `neon env pull` 取得上述變數。
 

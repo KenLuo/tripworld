@@ -1,0 +1,128 @@
+import { and, eq } from "drizzle-orm";
+
+import type { Db } from "@/db/client";
+import type { SensitiveField } from "@/db/json-types";
+import { tripMembers, trips, wishItems } from "@/db/schema";
+
+// 權限判斷的唯一入口：誰能讀寫什麼只在這裡決定，其他程式一律呼叫這裡，不自行比對角色。
+//
+// 角色（docs/product-spec.md 4.9）：
+// - 擁有者：建立行程、使用 AI、管理成員與分享設定，以及編輯者能做的一切。
+// - 同行編輯者：檢視與修改行程、打卡、上傳照片與短文；看得到訂位代號等敏感欄位。
+// - 訪客：憑分享連結唯讀，敏感欄位只看得到擁有者開放的項目。
+// - 非成員：什麼都不能做。管理者身分不會讓人看到別人的行程。
+
+export class PermissionError extends Error {
+  constructor(message = "沒有權限進行這個操作") {
+    super(message);
+    this.name = "PermissionError";
+  }
+}
+
+/** 發出請求的人。訪客只在分享連結的密碼驗證通過後才會成立。 */
+export type Actor =
+  | { kind: "user"; userId: string; isAdmin: boolean }
+  | { kind: "guest"; tripId: string; revealFields: readonly SensitiveField[] }
+  | { kind: "anonymous" };
+
+export const tripActions = [
+  "trip.view",
+  "trip.edit",
+  "trip.viewSensitive",
+  "trip.useAi",
+  "trip.manageMembers",
+  "trip.manageShare",
+  "trip.delete",
+] as const;
+export type TripAction = (typeof tripActions)[number];
+
+export type TripAccessRole = "owner" | "editor" | "guest";
+
+const ROLE_ACTIONS: Record<TripAccessRole, ReadonlySet<TripAction>> = {
+  owner: new Set(tripActions),
+  editor: new Set(["trip.view", "trip.edit", "trip.viewSensitive"]),
+  guest: new Set(["trip.view"]),
+};
+
+const ACTION_MESSAGES: Record<TripAction, string> = {
+  "trip.view": "沒有權限檢視這趟行程",
+  "trip.edit": "沒有權限修改這趟行程",
+  "trip.viewSensitive": "沒有權限檢視訂位與費用資料",
+  "trip.useAi": "只有行程擁有者可以使用 AI",
+  "trip.manageMembers": "只有行程擁有者可以管理成員",
+  "trip.manageShare": "只有行程擁有者可以管理分享設定",
+  "trip.delete": "只有行程擁有者可以刪除行程",
+};
+
+export type TripAccess = {
+  role: TripAccessRole | null;
+  can: (action: TripAction) => boolean;
+  /** 分享時預設隱藏的欄位，此人看不看得到。 */
+  canSee: (field: SensitiveField) => boolean;
+};
+
+/** 查出某人對某趟行程的角色與可做的事。 */
+export async function getTripAccess(db: Db, actor: Actor, tripId: string): Promise<TripAccess> {
+  let role: TripAccessRole | null = null;
+  if (actor.kind === "user") {
+    const [member] = await db
+      .select({ role: tripMembers.role })
+      .from(tripMembers)
+      .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, actor.userId)));
+    role = member?.role ?? null;
+  } else if (actor.kind === "guest" && actor.tripId === tripId) {
+    role = "guest";
+  }
+  const actions = role ? ROLE_ACTIONS[role] : new Set<TripAction>();
+  return {
+    role,
+    can: (action) => actions.has(action),
+    canSee: (field) => {
+      if (actions.has("trip.viewSensitive")) return true;
+      return role === "guest" && actor.kind === "guest" && actor.revealFields.includes(field);
+    },
+  };
+}
+
+export async function canOnTrip(db: Db, actor: Actor, tripId: string, action: TripAction) {
+  return (await getTripAccess(db, actor, tripId)).can(action);
+}
+
+/** 不符合就丟出 PermissionError。行程不存在時與沒有權限的訊息相同，不透露行程是否存在。 */
+export async function assertCanOnTrip(db: Db, actor: Actor, tripId: string, action: TripAction) {
+  if (!(await canOnTrip(db, actor, tripId, action))) {
+    throw new PermissionError(ACTION_MESSAGES[action]);
+  }
+}
+
+/** 登入的使用者（都在邀請名單內）可以建立行程，建立者成為擁有者。 */
+export function assertCanCreateTrip(actor: Actor): asserts actor is Extract<Actor, { kind: "user" }> {
+  if (actor.kind !== "user") throw new PermissionError("請先登入");
+}
+
+/** 管理邀請名單、用量紀錄與額度。 */
+export function assertAdmin(actor: Actor): asserts actor is Extract<Actor, { kind: "user" }> {
+  if (actor.kind !== "user" || !actor.isAdmin) throw new PermissionError("只有管理者可以進行這個操作");
+}
+
+/** 願望清單屬於個人：只有本人可以檢視與修改。 */
+export async function assertCanOnWishItem(db: Db, actor: Actor, wishItemId: string) {
+  if (actor.kind !== "user") throw new PermissionError("請先登入");
+  const [row] = await db
+    .select({ userId: wishItems.userId })
+    .from(wishItems)
+    .where(eq(wishItems.id, wishItemId));
+  if (!row || row.userId !== actor.userId) throw new PermissionError("沒有權限使用這個願望清單條目");
+}
+
+/** 列出某人可以檢視的行程識別碼（行程列表用）。 */
+export async function listViewableTripIds(db: Db, actor: Actor) {
+  if (actor.kind === "guest") return [actor.tripId];
+  if (actor.kind !== "user") return [];
+  const rows = await db
+    .select({ id: trips.id })
+    .from(trips)
+    .innerJoin(tripMembers, eq(tripMembers.tripId, trips.id))
+    .where(eq(tripMembers.userId, actor.userId));
+  return rows.map((r) => r.id);
+}

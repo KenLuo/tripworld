@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #5 已合併），加上 T6 分支新增與修改的檔案（標示 H）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T4 分支新增與修改的檔案（標示 I）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -17,6 +17,7 @@
 | F | 11/30 | 移轉交接 | 分支 `handoff` | #4 |
 | G | 11/30 | 修正測試收尾的偶發錯誤 | 分支 `fix-test-teardown` | #5 |
 | H | 11/30 | T6：舊行程種子資料（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #6 |
+| I | 11/30 | T4：登入與權限（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -24,17 +25,17 @@
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `CLAUDE.md` | 給 Claude Code 長期讀取的專案說明 | F 建立，H 修改 |
-| `HANDOFF.md` | 進度交接 | F 建立，G、H 修改 |
+| `CLAUDE.md` | 給 Claude Code 長期讀取的專案說明 | F 建立，H、I 修改 |
+| `HANDOFF.md` | 進度交接 | F 建立，G、H、I 修改 |
 | `FILES.md` | 本清單 | F |
 | `AGENTS.md` | Next.js 的提醒（由 `next dev` 維護的區塊）加專案工作守則 | A 建立，C 修改 |
-| `README.md` | 專案簡介、指令、環境變數、文件索引 | A 建立，D、H 修改 |
+| `README.md` | 專案簡介、指令、環境變數、文件索引 | A 建立，D、H、I 修改 |
 
 ## 2. 設定檔
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `package.json` | 相依套件與指令 | A 建立，D、H 修改 |
+| `package.json` | 相依套件與指令 | A 建立，D、H、I 修改 |
 | `package-lock.json` | 套件鎖定檔，自動產生 | A 建立，D 修改 |
 | `tsconfig.json` | TypeScript 設定，範本預設 | A |
 | `next.config.ts` | Next.js 設定，範本預設（含 `cacheComponents`） | A |
@@ -51,7 +52,7 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `src/app/layout.tsx` | 根版面，語系 `zh-Hant`，系統字型 | A |
-| `src/app/page.tsx` | 首頁，目前是占位文字 | A |
+| `src/app/page.tsx` | 首頁：登入狀態、管理者的邀請名單連結 | A 建立，I 修改 |
 | `src/app/globals.css` | 全域樣式與字型設定 | A |
 | `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
 | `src/app/favicon.ico` | 範本預設圖示，未更換 | A |
@@ -63,21 +64,39 @@
 |---|---|---|
 | `src/lib/db.ts` | PostgreSQL 連線池（`getPool`） | A |
 | `src/lib/db.test.ts` | 連線池測試，2 項 | C |
-| `src/db/schema.ts` | 21 張資料表、列舉、限制式 | D 建立，H 加入 `localTitle` |
+| `src/db/schema.ts` | 24 張資料表、列舉、限制式 | D 建立，H 加入 `localTitle`，I 加入登入用的 3 張表 |
 | `src/db/json-types.ts` | jsonb 欄位的 zod 定義與型別 | D |
 | `src/db/validation.ts` | 輸入驗證規則 | D 建立，H 加入訂位與交通路線 |
 | `src/db/validation.test.ts` | 驗證規則測試，11 項 | D |
 | `src/db/rules.ts` | 跨列規則與日期推算 | D |
 | `src/db/rules.test.ts` | 規則測試，9 項 | D |
 | `src/db/client.ts` | `getDb`、`createDb` | D 建立，E 修改 |
-| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G 修改 |
+| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G、I 修改 |
 | `drizzle/0000_init.sql` | 第一個遷移檔，自動產生 | D |
 | `drizzle/meta/0000_snapshot.json` | Drizzle 的結構快照，自動產生 | D |
 | `drizzle/0001_local_title.sql` | 第二個遷移檔：版本與行程資訊新增當地語言標題，自動產生 | H |
 | `drizzle/meta/0001_snapshot.json` | 對應的結構快照，自動產生 | H |
+| `drizzle/0002_auth_tables.sql` | 第三個遷移檔：登入用的 session、account、verification，自動產生 | I |
+| `drizzle/meta/0002_snapshot.json` | 對應的結構快照，自動產生 | I |
 | `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D 建立，H 更新 |
 | `scripts/migrate.ts` | 套用遷移的指令 | D |
 | `scripts/seed.ts` | 載入種子資料的指令 | H |
+
+## 4.5 登入與權限
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/auth/auth.ts` | Better Auth 設定、邀請名單檢查的掛鉤、`getAuth()`、`isAuthConfigured()` | I |
+| `src/auth/session.ts` | 伺服器端讀取目前使用者（`getActor`、`getCurrentUser`） | I |
+| `src/auth/client.ts` | 瀏覽器端登入介面 | I |
+| `src/auth/invites.ts` | 邀請名單的查詢與管理 | I |
+| `src/auth/permissions.ts` | 權限判斷的唯一模組 | I |
+| `src/auth/auth.test.ts` | 登入與邀請名單測試，5 項，需要資料庫 | I |
+| `src/auth/permissions.test.ts` | 權限矩陣與邀請名單管理測試，55 項，需要資料庫 | I |
+| `src/app/api/auth/[...all]/route.ts` | 登入端點 | I |
+| `src/app/login/page.tsx`、`sign-in-button.tsx` | 登入頁 | I |
+| `src/app/admin/invites/` | 邀請名單管理頁與 Server Action | I |
+| `src/app/sign-out-button.tsx` | 登出按鈕 | I |
 
 ## 5. 行程核心邏輯
 
@@ -97,11 +116,11 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `docs/product-spec.md` | 產品規格 v0.4.1 | 11/27 規劃對話；C 入庫，D 併入旅行日期，H 加入晚數調配 |
-| `docs/data-model.md` | 資料結構 v0.3.1 | 11/27 規劃對話；C 入庫，E 補充說明，H 加入 `localTitle` |
-| `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E、H 更新 |
+| `docs/data-model.md` | 資料結構 v0.3.1 | 11/27 規劃對話；C 入庫，E 補充說明，H 加入 `localTitle`，I 補登入說明 |
+| `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E、H、I 更新 |
 | `docs/seed-data.md` | 種子資料的用法、對應方式與無法表達的內容 | H |
 | `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |
-| `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正 |
+| `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正，I 更新 Google Cloud 狀態與 `ADMIN_EMAILS` |
 | `docs/claude-code-edition.md` | Claude Code 版外掛的說明 | 另一個工作階段撰寫；C 入庫 |
 | `docs/reference/hiroshima-trip-data.js` | 廣島行程（2026 年）的原始資料，供 T6 使用 | 11/27 自擁有者提供的離線網頁檔解出；F 入庫 |
 | `docs/reference/bangkok-trip-data.js` | 曼谷行程的原始資料，供 T6 使用 | 11/27 讀取的 artifact；F 轉錄入庫 |
@@ -113,7 +132,6 @@
 | `docs/reference/bangkok-trip-data.js` | 人工轉錄自 artifact，可能有誤，以原頁為準。原頁的版面、樣式、天氣顯示邏輯沒有收錄 |
 | `docs/reference/hiroshima-trip-data.js` | 只有行程資料。原網頁的介面程式、手繪地圖、9 張圖片沒有收錄。檔內引用的 `assets/new/*.png` 不在程式庫 |
 | `neon.ts` | 是工具產生的預設內容，尚未依需求調整 |
-| `src/app/page.tsx` | 占位頁，不是實際功能 |
 
 ## 不在程式庫內的產出
 
