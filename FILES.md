@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：分支 `handoff`（建立在 `t5-trip-core` 之上）的全部檔案，即本專案最新版本
+- 範圍：`main` 的全部檔案，即本專案最新版本（#1 至 #4 已合併）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -9,12 +9,13 @@
 
 | 代號 | 日期 | 對話內容 | 提交 | 合併請求 |
 |---|---|---|---|---|
-| A | 11/30 | 建立部署骨架並接上 Neon | `5ce7432` | 已在 `main` |
-| B | 11/30 | 修正 Vercel 整站 404 | `0cf44d0` | 已在 `main` |
+| A | 11/30 | 建立部署骨架並接上 Neon | `5ce7432` | 直接提交 |
+| B | 11/30 | 修正 Vercel 整站 404 | `0cf44d0` | 直接提交 |
 | C | 11/30 | 補完 T2：文件、測試、CI | `7e0dcbb`、`f9e2ede`、`5693ca4` | #1 |
 | D | 11/30 | T3：資料庫結構與遷移 | `09e1fac`、`f497e17`、`ff7cf1e` | #2 |
 | E | 11/30 | T5：行程核心邏輯 | `c8c7c5f` | #3 |
 | F | 11/30 | 移轉交接 | 分支 `handoff` | #4 |
+| G | 11/30 | 修正測試收尾的偶發錯誤 | 分支 `fix-test-teardown` | #5 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -68,7 +69,7 @@
 | `src/db/rules.ts` | 跨列規則與日期推算 | D |
 | `src/db/rules.test.ts` | 規則測試，9 項 | D |
 | `src/db/client.ts` | `getDb`、`createDb` | D 建立，E 修改 |
-| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D |
+| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G 修改 |
 | `drizzle/0000_init.sql` | 第一個遷移檔，自動產生 | D |
 | `drizzle/meta/0000_snapshot.json` | Drizzle 的結構快照，自動產生 | D |
 | `drizzle/meta/_journal.json` | Drizzle 的遷移紀錄，自動產生 | D |
@@ -80,7 +81,7 @@
 |---|---|---|
 | `src/trip/core.ts` | 行程資料唯一的修改入口 | E |
 | `src/trip/core.test.ts` | 核心邏輯測試，18 項，需要資料庫 | E |
-| `src/test/db.ts` | 測試用臨時資料庫 | E |
+| `src/test/db.ts` | 測試用臨時資料庫 | E 建立，G 修改 |
 
 ## 6. 文件
 
