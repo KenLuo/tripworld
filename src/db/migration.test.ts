@@ -3,6 +3,8 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { ignoreTeardownErrors } from "@/test/db";
+
 // 對真正的 PostgreSQL 套用遷移檔並檢查資料庫限制式。
 // 需要 TEST_DATABASE_URL（CI 會提供）；未設定時整組略過。
 const url = process.env.TEST_DATABASE_URL;
@@ -19,6 +21,7 @@ describe.skipIf(!url)("遷移檔與資料庫限制式", () => {
     const testUrl = new URL(url!);
     testUrl.pathname = `/${dbName}`;
     pool = new Pool({ connectionString: testUrl.toString(), max: 1 });
+    ignoreTeardownErrors(pool);
     await migrate(drizzle(pool), { migrationsFolder: "./drizzle" });
   });
 
