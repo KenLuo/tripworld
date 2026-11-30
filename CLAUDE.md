@@ -35,7 +35,9 @@
 | 路徑 | 職責 |
 |---|---|
 | `src/app/` | Next.js 頁面與路由：首頁、`login`、`trips`（行程列表、建立行程、行程頁的城市段與成員）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db` |
-| `src/app/trips/actions.ts` | 行程畫面的 Server Action：每個都先 `getActor()` 再經權限模組，寫入經核心邏輯 |
+| `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
+| `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入 |
+| `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
 | `src/db/schema.ts` | 資料表定義（24 張，含登入用的 session、account、verification），唯一的結構來源 |
@@ -46,6 +48,7 @@
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
 | `src/places/cities.ts` | 建立行程時的城市地點（未驗證）；T7 地點服務完成後改由它處理 |
+| `src/places/timezones.ts` | 依城市名稱判斷時區（常見旅遊城市對照表 `timezone-data.ts`） |
 | `src/seed/` | 舊行程種子資料（廣島、曼谷）與載入程式，說明見 `docs/seed-data.md` |
 | `src/test/db.ts` | 測試用臨時資料庫 |
 | `e2e/`、`playwright.config.ts` | 端對端測試（Playwright，手機尺寸）；`e2e/prepare.ts` 重建測試資料庫並以資料庫直接建立登入狀態 |
@@ -56,7 +59,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：地點服務、提案引擎、AI 呼叫、每日畫面。
+尚不存在、之後才會建立的模組：地點服務、提案引擎、AI 呼叫、景點卡畫面。
 
 ## 指令
 
@@ -88,6 +91,9 @@ npm run db:seed      # 載入舊行程種子資料（可加 -- hiroshima 或 ban
 - ESLint 採 `eslint-config-next`（core-web-vitals 與 typescript）。
 - 提交訊息目前用繁體中文。是否定為規範：待確認。
 - 程式碼格式化工具（如 Prettier）未設定：待確認。
+- 介面色彩用 `globals.css` 的語意色（`bg-paper`、`bg-card`、`text-ink`、`text-muted`、`border-line`、`bg-brand`）與季節色（`season-*` class 搭配 `bg-season-soft` 等），不直接寫灰階色碼；需兼顧深色模式。
+- 表單元件用 `field`、`btn-primary`、`btn-ghost` 共用樣式。
+- Next 16 會把前一頁隱藏保留在畫面中，端對端測試的選取要限定在當前頁面的區塊內。
 
 ## 不可更動的限制
 
