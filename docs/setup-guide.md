@@ -148,7 +148,7 @@
 - [x] Google Cloud 已設預算警示與 Places 每日配額
 - [x] Places 金鑰已限制為只能呼叫 Places API (New)
 - [x] OAuth 同意畫面維持測試中，測試使用者已加入
-- [ ] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
+- [x] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] Claude API 已設每月支出上限，開發與正式金鑰分開
 - [ ] R2 儲存桶皆為不公開，權杖權限限定兩個桶
 - [ ] 所有金鑰只存在 `.env.local` 與 Vercel 環境變數，未出現在程式庫或對話中
