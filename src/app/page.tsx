@@ -1,43 +1,42 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getCurrentUser } from "@/auth/session";
 
-import { SignOutButton } from "./sign-out-button";
-
 export default function Home() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-4 px-6">
-      <h1 className="text-3xl font-bold">TripWorld</h1>
-      <p className="text-base text-neutral-600 dark:text-neutral-300">旅程規劃與記錄。功能開發中。</p>
-      <Suspense fallback={<p className="text-neutral-500">讀取登入狀態…</p>}>
-        <Account />
-      </Suspense>
+    <main className="relative flex flex-1 items-center overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_10%_0%,#f4dcc0_0%,transparent_60%),radial-gradient(50rem_30rem_at_100%_100%,#d3ecec_0%,transparent_60%)] opacity-70 dark:opacity-20"
+      />
+      <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16 sm:px-6 lg:px-8">
+        <p className="text-sm tracking-[0.3em] text-muted">SLOW TRAVEL PLANNER</p>
+        <h1 className="max-w-2xl font-display text-4xl leading-tight sm:text-5xl">
+          把旅程慢慢排好，
+          <br />
+          出發時只管好好玩。
+        </h1>
+        <p className="max-w-xl text-lg text-muted">
+          先決定城市與天數，再安排每一天。規劃、旅途中查看、回來後記錄，都在同一份行程上。
+        </p>
+        <Suspense fallback={null}>
+          <Entry />
+        </Suspense>
+      </div>
     </main>
   );
 }
 
-async function Account() {
+async function Entry() {
   const user = await getCurrentUser();
-  if (!user) {
-    return (
-      <Link href="/login" className="underline">
-        登入
-      </Link>
-    );
-  }
+  if (user) redirect("/trips");
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <span>已登入：{user.name}</span>
-      <Link href="/trips" className="text-sm underline">
-        我的行程
+    <div>
+      <Link href="/login" className="btn-primary inline-block">
+        登入開始規劃
       </Link>
-      {user.isAdmin && (
-        <Link href="/admin/invites" className="text-sm underline">
-          邀請名單
-        </Link>
-      )}
-      <SignOutButton />
     </div>
   );
 }

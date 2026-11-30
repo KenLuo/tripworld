@@ -18,19 +18,19 @@ export function AddInviteForm() {
           type="email"
           required
           autoComplete="off"
-          className="min-w-0 flex-1 rounded-lg border border-neutral-300 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900"
+          className="field min-w-0 flex-1"
         />
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+          className="btn-primary"
         >
           加入
         </button>
       </div>
-      {state.message && <p className="text-sm text-green-700 dark:text-green-400">{state.message}</p>}
+      {state.message && <p className="text-sm text-ok">{state.message}</p>}
       {state.error && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className="text-sm text-danger">
           {state.error}
         </p>
       )}

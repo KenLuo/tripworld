@@ -14,6 +14,7 @@ import {
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { ensureCityPlace } from "@/places/cities";
+import { guessTripTimezone } from "@/places/timezones";
 import { loadMissingSeedsFor } from "@/seed/load";
 import {
   addEditor,
@@ -52,7 +53,8 @@ async function authorize(tripId: string, action: TripAction): Promise<Actor & { 
 export type NewTripInput = {
   title: string;
   startDate: string;
-  timezone: string;
+  /** 只在城市判斷不出時區時，由使用者補選。 */
+  timezone?: string;
   segments: { city: string; nights: number }[];
 };
 
@@ -63,10 +65,10 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
     assertCanCreateTrip(actor);
     if (!input.title.trim()) throw new TripRuleError("請輸入行程名稱");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new TripRuleError("請選擇出發日期");
-    if (!input.timezone.trim()) throw new TripRuleError("請輸入目的地時區");
-    if (!Intl.supportedValuesOf("timeZone").includes(input.timezone.trim())) {
-      throw new TripRuleError("時區格式不正確，例如 Europe/Lisbon");
-    }
+    // 時區依城市自動判斷；判斷不出來才用使用者補選的時區。
+    const timezone = guessTripTimezone(input.segments.map((s) => s.city))?.timezone ?? input.timezone?.trim();
+    if (!timezone) throw new TripRuleError("無法從城市判斷時區，請選擇目的地時區");
+    if (!Intl.supportedValuesOf("timeZone").includes(timezone)) throw new TripRuleError("時區格式不正確");
     const db = getDb();
     const segments = [];
     for (const segment of input.segments) {
@@ -75,7 +77,7 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
     tripId = await createTrip(db, actor.userId, {
       title: input.title.trim(),
       startDate: input.startDate,
-      timezone: input.timezone.trim(),
+      timezone,
       segments,
     });
   });

@@ -6,19 +6,25 @@ import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { listTripSummaries } from "@/trip/read";
 
+import { PlusIcon } from "../_ui/icons";
+import { seasonClass, seasonName, seasonOf } from "../_ui/season";
 import { shortDate } from "./format";
 import { LoadSamplesButton } from "./load-samples-button";
 
 export default function TripsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">我的行程</h1>
-        <Link href="/trips/new" className="rounded-lg bg-neutral-900 px-4 py-2 text-white dark:bg-white dark:text-neutral-900">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm tracking-[0.25em] text-muted">MY TRIPS</p>
+          <h1 className="font-display text-3xl sm:text-4xl">我的行程</h1>
+        </div>
+        <Link href="/trips/new" className="btn-primary flex items-center gap-1.5">
+          <PlusIcon size={16} />
           建立行程
         </Link>
       </div>
-      <Suspense fallback={<p className="text-neutral-500">讀取中…</p>}>
+      <Suspense fallback={<p className="text-muted">讀取中…</p>}>
         <TripList />
       </Suspense>
     </main>
@@ -34,26 +40,36 @@ async function TripList() {
   return (
     <>
       {trips.length === 0 ? (
-        <p className="text-neutral-600 dark:text-neutral-300">還沒有行程。按「建立行程」開始規劃。</p>
+        <div className="rounded-3xl border border-dashed border-line p-10 text-center text-muted">
+          還沒有行程。按「建立行程」開始規劃下一趟旅行。
+        </div>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {trips.map((trip) => (
-            <li key={trip.id}>
-              <Link
-                href={`/trips/${trip.id}`}
-                className="block rounded-xl border border-neutral-200 p-4 hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-lg font-semibold">{trip.title}</span>
-                  <span className="shrink-0 text-xs text-neutral-500">{ROLE_LABELS[trip.role]}</span>
-                </div>
-                <div className="text-sm text-neutral-600 dark:text-neutral-300">
-                  {shortDate(trip.startDate)} 出發・{trip.totalNights} 晚
-                </div>
-                <div className="text-sm text-neutral-500">{trip.cities.join(" → ")}</div>
-              </Link>
-            </li>
-          ))}
+        <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {trips.map((trip) => {
+            const season = seasonOf(trip.startDate, trip.timezone);
+            return (
+              <li key={trip.id}>
+                <Link
+                  href={`/trips/${trip.id}`}
+                  className={`${seasonClass(season)} group flex h-full flex-col overflow-hidden rounded-3xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5`}
+                >
+                  <div className="relative h-28 bg-[linear-gradient(135deg,var(--s-soft),var(--s-bg)_60%,var(--s-accent))]">
+                    <span className="absolute top-4 left-4 rounded-full bg-card/80 px-3 py-1 text-xs text-season-deep backdrop-blur">
+                      {seasonName(season)}・{trip.startDate.slice(0, 4)} 年 {Number(trip.startDate.slice(5, 7))} 月
+                    </span>
+                    <span className="absolute right-4 bottom-3 text-xs text-season-deep/80">{ROLE_LABELS[trip.role]}</span>
+                  </div>
+                  <div className="flex flex-1 flex-col gap-1.5 p-5">
+                    <span className="font-display text-xl group-hover:text-season-deep">{trip.title}</span>
+                    <span className="text-sm text-muted">
+                      {shortDate(trip.startDate)} 出發・{trip.totalNights} 晚
+                    </span>
+                    <span className="mt-auto pt-2 text-sm text-ink/80">{trip.cities.join(" → ")}</span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
       {actor.isAdmin && <LoadSamplesButton />}

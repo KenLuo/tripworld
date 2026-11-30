@@ -1,0 +1,44 @@
+import { CITY_TIMEZONES } from "./timezone-data";
+
+// 由城市名稱判斷時區。地點服務（T7）完成前的做法：常見旅遊城市的對照表。
+// 判斷不出來時回傳 null，畫面才請使用者補選。
+
+const normalize = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
+type Entry = { alias: string; timezone: string };
+
+const ENTRIES: Entry[] = CITY_TIMEZONES.flatMap(([timezone, cities]) =>
+  cities.split("|").flatMap((city) => city.split("/").map((alias) => ({ alias: normalize(alias), timezone }))),
+);
+// 長的別名優先，避免「台中」被較短的別名搶先比對。
+ENTRIES.sort((a, b) => b.alias.length - a.alias.length);
+
+export function guessTimezone(cityName: string): string | null {
+  const name = normalize(cityName);
+  if (!name) return null;
+  const exact = ENTRIES.find((e) => e.alias === name);
+  if (exact) return exact.timezone;
+  // 「里斯本市區」「Porto, Portugal」之類，名稱裡包含已知城市。
+  const partial = ENTRIES.find((e) => e.alias.length >= 2 && name.includes(e.alias));
+  return partial?.timezone ?? null;
+}
+
+/** 依城市順序判斷行程時區：以第一個判斷得出的城市為準。 */
+export function guessTripTimezone(cityNames: readonly string[]) {
+  for (const city of cityNames) {
+    const timezone = guessTimezone(city);
+    if (timezone) return { timezone, fromCity: city };
+  }
+  return null;
+}
+
+/** 建議城市名稱（建立行程時的輸入提示）：每個時區列的中文名稱。 */
+export const CITY_SUGGESTIONS: readonly string[] = CITY_TIMEZONES.flatMap(([, cities]) =>
+  cities.split("|").map((city) => city.split("/")[0]),
+);

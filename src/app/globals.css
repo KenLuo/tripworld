@@ -1,25 +1,145 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * 視覺基調：溫暖、悠閒。米白紙張底色、柔和墨色文字、大量留白與圓角卡片。
+ * 季節配色（.season-*）用在城市段與行程封面，依日期決定。
+ */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+:root {
+  --paper: #f8f4ee;
+  --card: #fffdf9;
+  --ink: #2f2a25;
+  --muted: #7d7368;
+  --line: #e9e1d5;
+  --brand: #2f6f6a;
+  --brand-ink: #ffffff;
+  --danger: #b4443a;
+  --ok: #3f7d4e;
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.04), 0 8px 24px -12px rgb(60 40 20 / 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --paper: #1b1916;
+    --card: #24211d;
+    --ink: #eee7dd;
+    --muted: #a99d8f;
+    --line: #3a352f;
+    --brand: #7cc0b8;
+    --brand-ink: #14211f;
+    --danger: #e98a80;
+    --ok: #8fc79c;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-season-bg: var(--s-bg);
+  --color-season-soft: var(--s-soft);
+  --color-season-accent: var(--s-accent);
+  --color-season-deep: var(--s-deep);
+  --shadow-soft: var(--shadow);
+  --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-display: "Songti TC", "Noto Serif TC", "Source Han Serif TC", "PMingLiU", serif;
+}
+
+/* 季節配色：bg 卡片底色、soft 淡色區塊、accent 強調色、deep 文字與線條 */
+.season-spring {
+  --s-bg: #fdf1f3;
+  --s-soft: #f8dfe4;
+  --s-accent: #e08a9c;
+  --s-deep: #a24c62;
+}
+.season-summer {
+  --s-bg: #ecf6f6;
+  --s-soft: #d3ecec;
+  --s-accent: #3f9fae;
+  --s-deep: #1f6b78;
+}
+.season-autumn {
+  --s-bg: #fbf0e3;
+  --s-soft: #f4dcc0;
+  --s-accent: #d0813f;
+  --s-deep: #8f4f1e;
+}
+.season-winter {
+  --s-bg: #edf1f7;
+  --s-soft: #d9e1ee;
+  --s-accent: #7891b8;
+  --s-deep: #3f5577;
+}
+
+@media (prefers-color-scheme: dark) {
+  .season-spring {
+    --s-bg: #2c2124;
+    --s-soft: #43303a;
+    --s-accent: #e7a2b1;
+    --s-deep: #f3c4ce;
+  }
+  .season-summer {
+    --s-bg: #1c2a2b;
+    --s-soft: #27403f;
+    --s-accent: #6cc0cb;
+    --s-deep: #a9dde2;
+  }
+  .season-autumn {
+    --s-bg: #2d241b;
+    --s-soft: #463424;
+    --s-accent: #e3a066;
+    --s-deep: #f2c79c;
+  }
+  .season-winter {
+    --s-bg: #20252e;
+    --s-soft: #2f3747;
+    --s-accent: #9db1d2;
+    --s-deep: #c9d5ea;
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-sans);
+}
+
+/* 表單元件的共同外觀 */
+.field {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.6rem 0.85rem;
+  color: var(--ink);
+}
+.field:focus {
+  outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
+  outline-offset: 1px;
+}
+.btn-primary {
+  border-radius: 9999px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  padding: 0.6rem 1.25rem;
+  font-weight: 600;
+}
+.btn-primary:disabled {
+  opacity: 0.5;
+}
+.btn-ghost {
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 0.5rem 1rem;
+}
+.btn-ghost:hover {
+  border-color: var(--muted);
 }

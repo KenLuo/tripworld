@@ -13,6 +13,7 @@ export type TripSummary = {
   id: string;
   title: string;
   startDate: string;
+  timezone: string;
   totalNights: number;
   role: "owner" | "editor" | "guest";
   cities: string[];
@@ -41,6 +42,7 @@ export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSumma
       id: trip.id,
       title: trip.title,
       startDate: trip.startDate,
+      timezone: trip.timezone,
       totalNights: trip.totalNights,
       role: roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const),
       cities: segments.filter((s) => s.tripId === trip.id).map((s) => s.city),

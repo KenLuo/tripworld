@@ -32,12 +32,12 @@ export function SignInButton() {
             setPending(false);
           }
         }}
-        className="rounded-lg bg-neutral-900 px-4 py-3 text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+        className="btn-primary py-3"
       >
         {pending ? "前往 Google…" : "使用 Google 登入"}
       </button>
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+        <p role="alert" className="rounded-2xl bg-danger/10 p-3 text-sm text-danger">
           {error}
         </p>
       )}

@@ -11,9 +11,10 @@ export function SignOutButton() {
       type="button"
       onClick={async () => {
         await authClient.signOut();
+        router.push("/");
         router.refresh();
       }}
-      className="text-sm underline"
+      className="rounded-full px-3 py-1.5 text-muted hover:bg-card hover:text-ink"
     >
       登出
     </button>

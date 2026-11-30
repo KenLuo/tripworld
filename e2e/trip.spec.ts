@@ -12,13 +12,13 @@ test("建立兩個城市段的行程，調整晚數後日期立即更新", async
   await page.goto("/trips/new");
   await page.getByLabel("行程名稱").fill("葡萄牙之旅");
   await page.getByLabel("出發日期").fill("2027-02-03");
-  await page.getByLabel("目的地時區").fill("Europe/Lisbon");
   await page.getByLabel("第 1 個城市", { exact: true }).fill("里斯本");
   await page.getByLabel("第 1 個城市的晚數").fill("5");
-  await page.getByRole("button", { name: "＋ 加一個城市" }).click();
+  await page.getByRole("button", { name: "加一個城市" }).click();
   await page.getByLabel("第 2 個城市", { exact: true }).fill("波多");
   await page.getByLabel("第 2 個城市的晚數").fill("4");
-  await expect(page.getByText("共 9 晚，2/12（五） 回程")).toBeVisible();
+  await expect(page.getByTestId("preview-summary")).toHaveText("共 9 晚，2/3（三） 出發，2/12（五） 回程");
+  await expect(page.getByTestId("timezone")).toContainText("Europe/Lisbon");
   await page.getByRole("button", { name: "建立行程" }).click();
 
   await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
@@ -40,8 +40,8 @@ test("建立兩個城市段的行程，調整晚數後日期立即更新", async
   await expect(segment(page, "波多").getByTestId("segment-dates")).toHaveText("2/9（二） – 2/13（六）");
 
   // 總天數不變，從波多調一晚給里斯本：回程日不變。
-  await page.getByLabel("調出晚數的城市").selectOption({ label: "波多" });
-  await page.getByLabel("增加晚數的城市").selectOption({ label: "里斯本" });
+  await page.getByLabel("調出晚數的城市").selectOption({ label: "波多（4 晚）" });
+  await page.getByLabel("增加晚數的城市").selectOption({ label: "里斯本（6 晚）" });
   await page.getByRole("button", { name: "調配" }).click();
   await expect(segment(page, "里斯本").getByTestId("segment-nights")).toHaveText("7 晚");
   await expect(segment(page, "波多").getByTestId("segment-nights")).toHaveText("3 晚");
