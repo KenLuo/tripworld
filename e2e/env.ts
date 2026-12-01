@@ -2,6 +2,7 @@
 export const E2E_PORT = 3100;
 export const E2E_SECRET = "e2e-only-secret-not-used-anywhere-else-0123";
 export const E2E_STORAGE = "e2e/.auth/user.json";
+export const E2E_CRON_SECRET = "e2e-only-cron-secret";
 
 /** 由 TEST_DATABASE_URL（可建立資料庫的帳號）推出端對端測試專用的資料庫。 */
 export function e2eDatabaseUrl() {
@@ -20,5 +21,6 @@ export function serverEnv() {
     GOOGLE_CLIENT_ID: "e2e-fake-client",
     GOOGLE_CLIENT_SECRET: "e2e-fake-secret",
     ADMIN_EMAILS: "e2e-owner@example.com",
+    CRON_SECRET: E2E_CRON_SECRET,
   };
 }

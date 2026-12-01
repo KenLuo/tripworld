@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { E2E_CRON_SECRET } from "./env";
+
 // 里程碑一 T8 的驗收：在手機寬度建立一趟兩個城市段的行程，
 // 調整晚數後日期立即更新，並可調配晚數、拖曳排序。
 
@@ -79,4 +81,12 @@ test("未登入時看不到行程列表", async ({ browser }) => {
   await page.goto("/trips");
   await expect(page).toHaveURL(/\/login$/);
   await context.close();
+});
+
+test("清除逾期座標的排程端點需要密鑰", async ({ request }) => {
+  expect((await request.get("/api/cron/purge-geo")).status()).toBe(401);
+  expect((await request.get("/api/cron/purge-geo", { headers: { authorization: "Bearer wrong" } })).status()).toBe(401);
+  const ok = await request.get("/api/cron/purge-geo", { headers: { authorization: `Bearer ${E2E_CRON_SECRET}` } });
+  expect(ok.status()).toBe(200);
+  expect(await ok.json()).toMatchObject({ ok: true, cleared: 0 });
 });

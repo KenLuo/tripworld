@@ -11,7 +11,7 @@ import { segmentDates, shortDate } from "../format";
 
 const FALLBACK_TIMEZONES = Intl.supportedValuesOf("timeZone");
 
-export function NewTripForm() {
+export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: string }[] }) {
   const [title, setTitle] = useState("");
   const [startDate, setStartDate] = useState("");
   const [manualTimezone, setManualTimezone] = useState("");
@@ -40,6 +40,7 @@ export function NewTripForm() {
             startDate,
             timezone: detected ? undefined : manualTimezone,
             segments,
+            wishIds: wishes.map((w) => w.id),
           });
           if (result?.error) setError(result.error);
         });
@@ -122,9 +123,9 @@ export function NewTripForm() {
             <>時區：{detected.timezone}（依「{detected.fromCity}」自動判斷）</>
           ) : hasCity ? (
             <label className="flex flex-col gap-1.5">
-              <span>認不出這些城市的時區，請選擇目的地時區</span>
-              <select className="field" value={manualTimezone} onChange={(e) => setManualTimezone(e.target.value)} required>
-                <option value="">請選擇</option>
+              <span>對照表認不出這些城市；建立時會改用地圖服務判斷，也可以先自己選</span>
+              <select className="field" value={manualTimezone} onChange={(e) => setManualTimezone(e.target.value)}>
+                <option value="">由地圖服務判斷</option>
                 {FALLBACK_TIMEZONES.map((tz) => (
                   <option key={tz} value={tz}>
                     {tz}
@@ -136,6 +137,19 @@ export function NewTripForm() {
             <>輸入城市後會自動判斷時區</>
           )}
         </div>
+
+        {wishes.length > 0 && (
+          <div className="rounded-2xl bg-paper p-4 text-sm" data-testid="chosen-wishes">
+            <p className="mb-2 text-muted">從願望清單帶入 {wishes.length} 個地方，建立後放在「未排入」，再慢慢排進每一天：</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {wishes.map((w) => (
+                <li key={w.id} className="rounded-full bg-card px-3 py-1">
+                  {w.title}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {error && (
           <p role="alert" className="rounded-2xl bg-danger/10 p-3 text-sm text-danger">

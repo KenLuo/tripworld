@@ -9,7 +9,7 @@ import { segmentDates, shortDate } from "./format";
 type HeroProps = {
   trip: { id: string; title: string; subtitle: string | null; theme: string | null; startDate: string; timezone: string };
   segments: { nights: number; city: { name: string } }[];
-  active: "segments" | "days";
+  active: "segments" | "days" | "proposals";
 };
 
 export function TripHero({ trip, segments, active }: HeroProps) {
@@ -65,6 +65,9 @@ export function TripHero({ trip, segments, active }: HeroProps) {
         </Tab>
         <Tab href={`/trips/${trip.id}/days`} current={active === "days"}>
           每日行程
+        </Tab>
+        <Tab href={`/trips/${trip.id}/proposals`} current={active === "proposals"}>
+          AI 提案
         </Tab>
       </nav>
     </section>

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -17,6 +19,7 @@ import {
   trips,
   tripSegments,
   users,
+  wishItems,
 } from "@/db/schema";
 import {
   bookingInput,
@@ -255,6 +258,16 @@ async function assertTripRefs(
   }
 }
 
+// ---------- 提案 ----------
+
+/** 正在採用的提案。採用期間的每一筆修改紀錄都會記下提案識別碼，以便整批還原。 */
+const proposalContext = new AsyncLocalStorage<string>();
+
+/** 在「採用某個提案」的情境下執行修改（提案引擎使用）。 */
+export function withinProposal<T>(proposalId: string, work: () => Promise<T>) {
+  return proposalContext.run(proposalId, work);
+}
+
 // ---------- 修改的共同流程 ----------
 
 type Action = { action: string } & Record<string, unknown>;
@@ -281,11 +294,12 @@ async function mutate<T>(
 
     await syncStructure(tx, tripId, previousLast);
     await assertInvariants(tx, tripId);
+    await syncWishStatuses(tx, tripId, before.items);
 
     await tx.insert(changeLogs).values({
       tripId,
       actorId,
-      proposalId: options.proposalId,
+      proposalId: options.proposalId ?? proposalContext.getStore(),
       entity: "trip",
       entityId: tripId,
       before,
@@ -296,6 +310,32 @@ async function mutate<T>(
     await pruneUndoHistory(tx, tripId);
     return result;
   });
+}
+
+/**
+ * 願望清單條目的狀態跟著行程走：有任何項目排在某一天，就是「已排入」；
+ * 都沒有（被移到未排入或刪除）就回到「想去」。「去過」由使用者標記，不自動改。
+ */
+async function syncWishStatuses(tx: Tx, tripId: string, previousItems: { wishItemId: string | null }[]) {
+  const current = await tx
+    .select({ wishItemId: items.wishItemId })
+    .from(items)
+    .where(and(eq(items.tripId, tripId), sql`${items.wishItemId} is not null`));
+  const wishIds = [
+    ...new Set([...previousItems, ...current].flatMap((i) => (i.wishItemId ? [i.wishItemId] : []))),
+  ];
+  if (wishIds.length === 0) return;
+  const scheduled = await tx
+    .selectDistinct({ wishItemId: items.wishItemId })
+    .from(items)
+    .where(and(inArray(items.wishItemId, wishIds), sql`${items.variantId} is not null`));
+  const scheduledIds = new Set(scheduled.map((r) => r.wishItemId));
+  for (const wishId of wishIds) {
+    await tx
+      .update(wishItems)
+      .set({ status: scheduledIds.has(wishId) ? "scheduled" : "open" })
+      .where(and(eq(wishItems.id, wishId), sql`${wishItems.status} <> 'done'`));
+  }
 }
 
 async function pruneUndoHistory(tx: Tx, tripId: string) {
@@ -907,11 +947,37 @@ export async function undoLast(db: Db, tripId: string): Promise<Action | null> {
       .limit(1);
     if (!last || last.before === null) return null;
 
+    const beforeUndo = await takeSnapshot(tx, tripId);
     await restoreSnapshot(tx, tripId, reviveSnapshot(last.before as Snapshot));
     await assertInvariants(tx, tripId);
+    await syncWishStatuses(tx, tripId, beforeUndo.items);
     await tx.delete(changeLogs).where(eq(changeLogs.id, last.id));
     return last.after as Action;
   });
+}
+
+/**
+ * 整批還原某個提案帶來的修改。只有在提案之後沒有其他修改時才能還原，
+ * 以免把別人後來的修改一起倒回去。回傳還原的步數。
+ */
+export async function undoProposal(db: Db, tripId: string, proposalId: string) {
+  const recent = await db
+    .select({ proposalId: changeLogs.proposalId, before: changeLogs.before })
+    .from(changeLogs)
+    .where(eq(changeLogs.tripId, tripId))
+    .orderBy(desc(changeLogs.at), desc(changeLogs.id));
+  const steps = recent.findIndex((entry) => entry.proposalId !== proposalId);
+  const count = steps === -1 ? recent.length : steps;
+  if (count === 0) throw new TripRuleError("提案採用後已有其他修改，無法整批還原；可逐步還原");
+  if (recent.slice(0, count).some((entry) => entry.before === null)) {
+    throw new TripRuleError("這個提案的修改已超過可還原的步數");
+  }
+  // 若有更早的同一提案紀錄被其他修改隔開，表示提案之後還有別的修改。
+  if (recent.slice(count).some((entry) => entry.proposalId === proposalId)) {
+    throw new TripRuleError("提案採用後已有其他修改，無法整批還原；可逐步還原");
+  }
+  for (let i = 0; i < count; i++) await undoLast(db, tripId);
+  return count;
 }
 
 // 快照存成 JSON 後，時間會變成字串，還原前轉回來。

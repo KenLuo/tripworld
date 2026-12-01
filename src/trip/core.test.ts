@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Db } from "@/db/client";
-import { changeLogs, places, tipSections, tripMembers, tripPlaces, users } from "@/db/schema";
+import { changeLogs, places, tipSections, tripMembers, tripPlaces, users, wishItems } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
 
 import {
@@ -436,6 +436,31 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
         summary: "搭 JR 到尾道",
       });
       expect(after.segments[1].days[3].weather).toMatchObject({ highC: 27, provider: "Open-Meteo" });
+    });
+  });
+
+  describe("願望清單條目的狀態", () => {
+    it("排進某一天就是已排入；移回未排入或刪除就回到想去；還原也跟著變", async () => {
+      const tripId = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const [wish] = await db.insert(wishItems).values({ userId: ACTOR, rawInput: "尾道貓之細道" }).returning();
+      const status = async () => (await db.select().from(wishItems).where(eq(wishItems.id, wish.id)))[0].status;
+
+      const itemId = await addItem(db, tripId, ACTOR, { ...sight("貓之細道"), wishItemId: wish.id });
+      expect(await status()).toBe("open");
+      await moveItem(db, tripId, ACTOR, itemId, primaryOf(view, 1, 3).id);
+      expect(await status()).toBe("scheduled");
+      await moveItem(db, tripId, ACTOR, itemId, null);
+      expect(await status()).toBe("open");
+      await undoLast(db, tripId);
+      expect(await status()).toBe("scheduled");
+      await removeItem(db, tripId, ACTOR, itemId);
+      expect(await status()).toBe("open");
+
+      // 使用者標記為去過的，不會被自動改掉。
+      await db.update(wishItems).set({ status: "done" }).where(eq(wishItems.id, wish.id));
+      await undoLast(db, tripId);
+      expect(await status()).toBe("done");
     });
   });
 

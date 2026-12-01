@@ -21,6 +21,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@neon/config": "^1.14.8",
     "@neon/env": "^2.1.11",
+    "@photostructure/tz-lookup": "^11.8.0",
     "@vercel/functions": "^3.12.0",
     "better-auth": "^1.7.29",
     "drizzle-orm": "^0.45.4",

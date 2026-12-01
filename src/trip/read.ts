@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds } from "@/auth/permissions";
@@ -110,7 +110,15 @@ export async function getTripDays(db: Db, actor: Actor, tripId: string) {
   }
   const placeRows = placeIds.size
     ? await db
-        .select({ id: places.id, name: places.name, localName: places.localName })
+        .select({
+          id: places.id,
+          name: places.name,
+          localName: places.localName,
+          verified: sql<boolean>`${places.verification} = 'verified'`,
+          providerPlaceId: places.providerPlaceId,
+          geoLat: places.geoLat,
+          geoLng: places.geoLng,
+        })
         .from(places)
         .where(inArray(places.id, [...placeIds]))
     : [];
@@ -118,7 +126,16 @@ export async function getTripDays(db: Db, actor: Actor, tripId: string) {
     .select({ id: transitLines.id, name: transitLines.name, mode: transitLines.mode, color: transitLines.color })
     .from(transitLines)
     .where(eq(transitLines.tripId, tripId));
-  const placeName = (id: string) => placeRows.find((p) => p.id === id) ?? { id, name: "（未知地點）", localName: null };
+  const placeName = (id: string) =>
+    placeRows.find((p) => p.id === id) ?? {
+      id,
+      name: "（未知地點）",
+      localName: null,
+      verified: false,
+      providerPlaceId: null,
+      geoLat: null,
+      geoLng: null,
+    };
 
   return {
     access: { role: access.role, canEdit: access.can("trip.edit") },
@@ -153,3 +170,41 @@ export async function getTripDays(db: Db, actor: Actor, tripId: string) {
 
 export type TripDays = NonNullable<Awaited<ReturnType<typeof getTripDays>>>;
 export type DayItem = TripDays["unscheduled"][number];
+
+/** 提案頁的差異說明需要的對照資料：每個識別碼對應的名稱與所在日期。 */
+export async function getDescribeContext(db: Db, tripId: string) {
+  const view = await getTripView(db, tripId);
+  const segmentPlaces = await db
+    .select({ id: places.id, name: places.name })
+    .from(places)
+    .where(inArray(places.id, view.segments.map((s) => s.cityPlaceId)));
+  const cityName = (id: string) => segmentPlaces.find((p) => p.id === id)?.name ?? "城市";
+  const dayLabel = (date: string) => {
+    const [, m, d] = date.split("-").map(Number);
+    return `${m}/${d}`;
+  };
+  const context = {
+    segments: {} as Record<string, { city: string; nights: number }>,
+    days: {} as Record<string, { label: string }>,
+    variants: {} as Record<string, { label: string; dayLabel: string }>,
+    items: {} as Record<string, { title: string; where: string }>,
+    places: {} as Record<string, { name: string }>,
+  };
+  const placeIds = new Set<string>(view.segments.map((s) => s.cityPlaceId));
+  for (const segment of view.segments) {
+    context.segments[segment.id] = { city: cityName(segment.cityPlaceId), nights: segment.nights };
+    for (const day of segment.days) {
+      const label = `${dayLabel(day.date)}（${cityName(segment.cityPlaceId)}）`;
+      context.days[day.id] = { label };
+      for (const variant of day.variants) {
+        context.variants[variant.id] = { label: variant.label, dayLabel: label };
+        for (const item of variant.items) {
+          context.items[item.id] = { title: item.title, where: label };
+          if (item.placeId) placeIds.add(item.placeId);
+        }
+      }
+    }
+  }
+  for (const item of view.unscheduled) context.items[item.id] = { title: item.title, where: "未排入" };
+  return { view, context, placeIds };
+}

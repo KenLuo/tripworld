@@ -13,7 +13,45 @@ import {
   updateVariant,
 } from "@/trip/core";
 
+import { placesProviderFromEnv } from "@/places/provider";
+import { resolvePlace } from "@/places/service";
+
 import { authorize, run } from "../../action-utils";
+
+/** 依項目類型推測地點類型（只影響地點分類，不影響項目）。 */
+const PLACE_KIND = {
+  meal: "restaurant",
+  shopping: "shop",
+  lodging: "hotel",
+  flight: "airport",
+  transit: "station",
+  activity: "activity",
+} as const;
+
+/**
+ * 把使用者輸入的地點（名稱或 Google 地圖連結）交給地點服務，回傳地點識別碼與提示。
+ * 回傳 undefined 表示不更動地點；null 表示清除地點。
+ */
+async function placeFor(
+  tripId: string,
+  userId: string,
+  kind: ItemFields["kind"],
+  input: string | null | undefined,
+): Promise<{ placeId: string | null | undefined; notice?: string }> {
+  if (input === undefined) return { placeId: undefined };
+  if (input === null || !input.trim()) return { placeId: null };
+  const result = await resolvePlace(
+    getDb(),
+    { provider: placesProviderFromEnv() },
+    {
+      input,
+      kind: PLACE_KIND[kind as keyof typeof PLACE_KIND] ?? "sight",
+      tripId,
+      userId,
+    },
+  );
+  return { placeId: result.placeId, notice: result.notice };
+}
 
 // 每日畫面的寫入動作：一律先經權限模組（trip.edit），再經行程核心邏輯。
 
@@ -24,6 +62,8 @@ export type ItemFields = {
   time?: ItemTime | null;
   isKey?: boolean;
   arrival?: Arrival | null;
+  /** 地點：名稱或 Google 地圖連結。未提供表示不更動，空字串表示清除。 */
+  place?: string | null;
 };
 
 /** 畫面送來的欄位只取允許修改的部分，其餘（地點、訂位、來源）不接受。 */
@@ -47,20 +87,28 @@ export async function addItemAction(tripId: string, variantId: string | null, fi
   return run(async () => {
     const actor = await authorize(tripId, "trip.edit");
     const data = nullsToUndefined(pick(fields));
+    const place = await placeFor(tripId, actor.userId, fields.kind, fields.place);
     await addItem(getDb(), tripId, actor.userId, {
       ...data,
       kind: fields.kind,
       title: fields.title,
+      placeId: place.placeId ?? undefined,
       variantId: variantId ?? undefined,
       source: "user",
     });
+    return place.notice;
   });
 }
 
 export async function updateItemAction(tripId: string, itemId: string, fields: Partial<ItemFields>) {
   return run(async () => {
     const actor = await authorize(tripId, "trip.edit");
-    await updateItem(getDb(), tripId, actor.userId, itemId, pick(fields));
+    const place = await placeFor(tripId, actor.userId, fields.kind ?? "sight", fields.place);
+    await updateItem(getDb(), tripId, actor.userId, itemId, {
+      ...pick(fields),
+      ...(place.placeId !== undefined ? { placeId: place.placeId } : {}),
+    });
+    return place.notice;
   });
 }
 

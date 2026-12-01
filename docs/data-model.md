@@ -107,6 +107,14 @@ type PlaceIllustration = {   // 每個地點生成一次，跨行程共用
 };
 ```
 
+```ts
+type PlaceLookup = {         // 查詢快取：同一段查詢文字只呼叫地圖服務一次
+  provider: "google";
+  query: string;             // 正規化後的查詢文字
+  providerPlaceId?: string;  // 查不到時為空，同樣快取
+};
+```
+
 規則（來自地圖服務條款，詳見 `vendors.md` 第 3 節）：
 
 - 地圖服務只用來確認地點存在並取得識別碼；其回傳的名稱、營業時間、評價、照片一律不寫入資料庫。

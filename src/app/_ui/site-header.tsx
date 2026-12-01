@@ -33,8 +33,13 @@ async function UserNav() {
   }
   return (
     <nav className="flex items-center gap-1 text-sm sm:gap-3">
-      <Link href="/trips" className="rounded-full px-3 py-1.5 hover:bg-card">
-        我的行程
+      <Link href="/trips" className="rounded-full px-2.5 py-1.5 hover:bg-card sm:px-3">
+        <span className="sm:hidden">行程</span>
+        <span className="hidden sm:inline">我的行程</span>
+      </Link>
+      <Link href="/wishes" className="rounded-full px-2.5 py-1.5 hover:bg-card sm:px-3">
+        <span className="sm:hidden">願望</span>
+        <span className="hidden sm:inline">願望清單</span>
       </Link>
       {user.isAdmin && (
         <Link href="/admin/invites" className="hidden rounded-full px-3 py-1.5 hover:bg-card sm:inline">
