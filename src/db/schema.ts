@@ -716,6 +716,25 @@ export const usageEvents = pgTable(
   ],
 );
 
+// AI 的住宿建議（T15）：依城市段建議住宿區域與候選飯店。只是參考資料，不是行程內容；
+// 每次請 AI 重新建議就新增一筆，畫面顯示最新的一筆。候選飯店的地點經地點服務對應（只存識別碼）。
+export const lodgingAdvice = pgTable(
+  "lodging_advice",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    segmentId: uuid()
+      .notNull()
+      .references(() => tripSegments.id, { onDelete: "cascade" }),
+    content: jsonb().$type<unknown>().notNull(),
+    requestedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("lodging_advice_segment_idx").on(t.segmentId, t.createdAt)],
+);
+
 // 每一次 AI 呼叫的用量與預估費用（美元）。草案階段沒有行程，建立行程後補上 tripId。
 export const aiCalls = pgTable(
   "ai_call",
@@ -726,12 +745,13 @@ export const aiCalls = pgTable(
     draftId: uuid().references(() => tripDrafts.id, { onDelete: "set null" }),
     draftVersion: integer(),
     proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
-    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult" | "daily">().notNull(),
+    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging">().notNull(),
     model: text().notNull(),
     inputTokens: integer().notNull(),
     outputTokens: integer().notNull(),
     cacheWriteTokens: integer().notNull().default(0),
     cacheReadTokens: integer().notNull().default(0),
+    webSearches: integer().notNull().default(0),
     costUsd: doublePrecision().notNull(),
     at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

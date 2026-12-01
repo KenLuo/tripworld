@@ -3,7 +3,7 @@ import { asc, eq, inArray, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { places, transitLines, tripMembers, trips, tripSegments, users } from "@/db/schema";
+import { places, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { getTripView } from "./core";
 
@@ -209,3 +209,87 @@ export async function getDescribeContext(db: Db, tripId: string) {
   for (const item of view.unscheduled) context.items[item.id] = { title: item.title, where: "未排入" };
   return { view, context, placeIds };
 }
+
+const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
+
+/**
+ * 景點頁：這趟行程用到的地點（景點、活動、餐廳、購物）與它們的景點卡。
+ * 已有景點卡但不再出現在行程裡的地點也列出。沒有檢視權限時回傳 null。
+ */
+export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
+  const access = await getTripAccess(db, actor, tripId);
+  if (!access.can("trip.view")) return null;
+  const view = await getTripView(db, tripId);
+  const uses = new Map<string, { dates: string[]; cityPlaceId: string | null; kinds: Set<string> }>();
+  const note = (placeId: string, kind: string, date: string | null, cityPlaceId: string | null) => {
+    const entry = uses.get(placeId) ?? { dates: [], cityPlaceId, kinds: new Set<string>() };
+    if (date && !entry.dates.includes(date)) entry.dates.push(date);
+    entry.cityPlaceId ??= cityPlaceId;
+    entry.kinds.add(kind);
+    uses.set(placeId, entry);
+  };
+  for (const segment of view.segments) {
+    for (const day of segment.days) {
+      for (const variant of day.variants) {
+        for (const item of variant.items) {
+          if (item.placeId && CARD_KINDS.has(item.kind)) note(item.placeId, item.kind, day.date, segment.cityPlaceId);
+        }
+      }
+    }
+  }
+  for (const item of view.unscheduled) {
+    if (item.placeId && CARD_KINDS.has(item.kind)) note(item.placeId, item.kind, null, null);
+  }
+  const cards = await db.select().from(tripPlaces).where(eq(tripPlaces.tripId, tripId));
+  for (const card of cards) if (!uses.has(card.placeId)) uses.set(card.placeId, { dates: [], cityPlaceId: null, kinds: new Set() });
+
+  const ids = [...uses.keys(), ...view.segments.map((s) => s.cityPlaceId)];
+  const placeRows = ids.length
+    ? await db
+        .select({
+          id: places.id,
+          name: places.name,
+          localName: places.localName,
+          verification: places.verification,
+          provider: places.provider,
+          providerPlaceId: places.providerPlaceId,
+        })
+        .from(places)
+        .where(inArray(places.id, ids))
+    : [];
+  const placeOf = (id: string) => placeRows.find((p) => p.id === id);
+  const list = [...uses.entries()].map(([placeId, use]) => {
+    const place = placeOf(placeId);
+    const card = cards.find((c) => c.placeId === placeId) ?? null;
+    return {
+      placeId,
+      name: place?.name ?? "（未知地點）",
+      localName: place?.localName ?? null,
+      verified: place?.verification === "verified",
+      providerPlaceId: place?.provider === "google" ? (place.providerPlaceId ?? null) : null,
+      city: use.cityPlaceId ? (placeOf(use.cityPlaceId)?.name ?? null) : null,
+      dates: use.dates.sort(),
+      card: card && {
+        area: card.area,
+        isMustSee: card.isMustSee,
+        isOptional: card.isOptional,
+        blurb: card.blurb,
+        sections: card.sections,
+        tips: card.tips,
+        ticketInfo: card.ticketInfo,
+        hoursInfo: card.hoursInfo,
+        infoFetchedAt: card.infoFetchedAt?.toISOString() ?? null,
+        source: card.source,
+      },
+    };
+  });
+  // 依第一次出現的日期排序，沒排進日子的放最後。
+  list.sort((a, b) => (a.dates[0] ?? "9999").localeCompare(b.dates[0] ?? "9999") || a.name.localeCompare(b.name));
+  return {
+    access: { canEdit: access.can("trip.edit"), canUseAi: access.can("trip.useAi") },
+    places: list,
+  };
+}
+
+export type TripPlaceCards = NonNullable<Awaited<ReturnType<typeof getTripPlaceCards>>>;
+export type TripPlaceCard = TripPlaceCards["places"][number];

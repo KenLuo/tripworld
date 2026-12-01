@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { z } from "zod";
+import { toJSONSchema, type z } from "zod";
 
 import type { AiUsage } from "./pricing";
 
@@ -29,6 +29,7 @@ export function usageOf(response: Anthropic.Beta.BetaMessage): AiUsage {
     outputTokens: response.usage.output_tokens,
     cacheWriteTokens: response.usage.cache_creation_input_tokens ?? 0,
     cacheReadTokens: response.usage.cache_read_input_tokens ?? 0,
+    webSearches: response.usage.server_tool_use?.web_search_requests ?? 0,
   };
 }
 
@@ -69,6 +70,86 @@ export async function structuredCall<T extends z.ZodType>(
     if (error instanceof Anthropic.RateLimitError) throw new AiUnavailableError("AI 服務忙碌中，請稍後再試");
     if (error instanceof Anthropic.AuthenticationError) throw new AiUnavailableError("AI 服務的金鑰無效，請聯絡管理者");
     if (error instanceof Anthropic.APIError) throw new AiUnavailableError("AI 服務暫時無法使用，請稍後再試");
+    throw error;
+  }
+}
+
+/** 把 zod 格式轉成嚴格的 JSON Schema（工具輸入用）：不帶 $schema，所有物件都不允許額外欄位。 */
+function strictJsonSchema(schema: z.ZodType) {
+  // 嚴格模式不支援數值與長度限制；拿掉後由 zod 在取回時驗證。
+  const UNSUPPORTED = new Set(["$schema", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength", "maxLength", "minItems", "maxItems", "pattern"]);
+  const clean = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(clean);
+    if (!node || typeof node !== "object") return node;
+    return Object.fromEntries(Object.entries(node).filter(([key]) => !UNSUPPORTED.has(key)).map(([key, value]) => [key, clean(value)]));
+  };
+  return clean(toJSONSchema(schema)) as Anthropic.Beta.BetaTool.InputSchema;
+}
+
+const addUsage = (a: AiUsage | null, b: AiUsage): AiUsage =>
+  a
+    ? {
+        model: b.model,
+        inputTokens: a.inputTokens + b.inputTokens,
+        outputTokens: a.outputTokens + b.outputTokens,
+        cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+        cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+        webSearches: (a.webSearches ?? 0) + (b.webSearches ?? 0),
+      }
+    : b;
+
+/**
+ * 先用網路搜尋查資料，再以固定格式的工具回報結果（門票、開放時間等需要最新資料時使用）。
+ * 搜尋由 Anthropic 伺服器執行；結果以工具輸入的形式取回並經 zod 驗證，不另外回傳工具結果。
+ * 搜尋次數上限 maxSearches；伺服器暫停（pause_turn）時接著送回去讓它繼續。
+ */
+export async function searchThenReport<T extends z.ZodType>(
+  client: Anthropic,
+  schema: T,
+  input: AiRequest & { toolName: string; toolDescription: string; maxSearches: number; maxTokens?: number },
+): Promise<AiResult<z.infer<T>>> {
+  const tools: Anthropic.Beta.BetaToolUnion[] = [
+    { type: "web_search_20260209", name: "web_search", max_uses: input.maxSearches },
+    { name: input.toolName, description: input.toolDescription, strict: true, input_schema: strictJsonSchema(schema) },
+  ];
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: input.request }];
+  let usage: AiUsage | null = null;
+  let reminded = false;
+  try {
+    for (let round = 0; round < 6; round++) {
+      const stream = client.beta.messages.stream({
+        model: AI_MODEL,
+        max_tokens: input.maxTokens ?? 32000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "medium" },
+        system: [{ type: "text", text: input.instructions, cache_control: { type: "ephemeral" } }],
+        tools,
+        messages,
+      });
+      const response = await stream.finalMessage();
+      usage = addUsage(usage, usageOf(response));
+      if (response.stop_reason === "refusal") throw new AiUnavailableError("AI 這次無法回答，請換個說法再試", usage);
+      if (response.stop_reason === "max_tokens") throw new AiUnavailableError("AI 的回答太長被截斷，請縮小範圍再試", usage);
+      const report = response.content.find((b) => b.type === "tool_use" && b.name === input.toolName);
+      if (report && report.type === "tool_use") {
+        const parsed = schema.safeParse(report.input);
+        if (!parsed.success) throw new AiUnavailableError("AI 的回答格式不正確，請再試一次", usage);
+        return { output: parsed.data, usage };
+      }
+      messages.push({ role: "assistant", content: response.content });
+      if (response.stop_reason === "pause_turn") continue;
+      // 查完資料卻沒有回報：提醒一次用工具回報。
+      if (reminded) break;
+      reminded = true;
+      messages.push({ role: "user", content: `請用 ${input.toolName} 工具回報結果。` });
+    }
+    throw new AiUnavailableError("AI 沒有回報結果，請再試一次", usage);
+  } catch (error) {
+    if (error instanceof AiUnavailableError) throw error;
+    if (error instanceof Anthropic.RateLimitError) throw new AiUnavailableError("AI 服務忙碌中，請稍後再試", usage);
+    if (error instanceof Anthropic.AuthenticationError) throw new AiUnavailableError("AI 服務的金鑰無效，請聯絡管理者", usage);
+    if (error instanceof Anthropic.APIError) throw new AiUnavailableError("AI 服務暫時無法使用，請稍後再試", usage);
     throw error;
   }
 }
