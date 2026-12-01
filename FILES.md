@@ -185,6 +185,7 @@
 | `src/app/_ui/site-header.tsx` | 全站頂端列 | K |
 | `src/app/_ui/icons.tsx` | 線條圖示 | K |
 | `src/app/_ui/season.ts` | 依日期與時區判斷季節 | K |
+| `src/app/_ui/number-field.tsx` | 數字欄位：清空時維持空白，不會變成 0 | K |
 | `src/app/trips/trip-hero.tsx` | 行程封面與分頁 | K |
 | `src/app/trips/action-utils.ts` | Server Action 共用的權限檢查與錯誤處理 | K |
 | `src/places/timezone-data.ts`、`timezones.ts` | 城市與時區對照、判斷 | K |
