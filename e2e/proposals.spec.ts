@@ -75,3 +75,16 @@ test("提案：看差異、只採用部分項目、整批還原", async ({ page 
   await page.getByRole("link", { name: "城市與天數" }).click();
   await expect(segmentNights(page)).toHaveText(["5 晚", "4 晚"]);
 });
+
+test("AI 骨架提案：沒有設定 AI 服務時說明原因，不建立提案", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByLabel("行程名稱").fill("AI 測試");
+  await page.getByLabel("出發日期").fill("2027-02-03");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("雅典");
+  await page.getByLabel("第 1 個城市的晚數").fill("4");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await expect(page.getByLabel("AI 提案的總晚數")).toHaveValue("4");
+  await page.getByRole("button", { name: "請 AI 提案" }).click();
+  await expect(page.getByText("尚未設定 AI 服務")).toBeVisible();
+});

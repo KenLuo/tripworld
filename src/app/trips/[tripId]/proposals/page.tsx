@@ -69,7 +69,12 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
     <>
       <TripHero trip={page.trip} segments={page.segments} active="proposals" />
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-        <ProposalList proposals={proposals} canDecide={access.can("trip.edit")} />
+        <ProposalList
+          tripId={tripId}
+          proposals={proposals}
+          canDecide={access.can("trip.edit")}
+          canAskAlternative={access.can("trip.useAi") && rows.some((r) => r.scope === "trip")}
+        />
       </div>
     </>
   );

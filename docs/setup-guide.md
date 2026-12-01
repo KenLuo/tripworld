@@ -12,7 +12,7 @@
 | 2 | Vercel | 應用託管 | 完成 |
 | 3 | Neon | 資料庫 | 完成，已與 Vercel 連結 |
 | 4 | Google Cloud | Google 登入、地點驗證 | 完成（2026-11-30）；變數套用在正式與開發環境 |
-| 5 | Claude API | AI 模型與搜尋 | 待辦，第三週 AI 任務之前 |
+| 5 | Claude API | AI 模型與搜尋 | 完成（2026-12-01）；`ANTHROPIC_API_KEY` 已加入正式環境 |
 | 6 | Cloudflare | 照片與插畫儲存 | 待辦，里程碑三之前 |
 | 7 | Open-Meteo | 天氣 | 免註冊 |
 

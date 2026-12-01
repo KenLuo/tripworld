@@ -28,7 +28,7 @@
 | 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
-已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）。已選定但尚未接入：Cloudflare R2、Claude API（含內建搜尋）、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
+已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）、Claude API（`@anthropic-ai/sdk` 1.15.0，模型 `claude-opus-5-5`，`src/ai/`）。已選定但尚未接入：Cloudflare R2、Claude API 內建搜尋、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
 
 ## 目錄結構與各模組職責
 
@@ -47,6 +47,7 @@
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
+| `src/ai/` | AI 呼叫（T13）：骨架提案（`skeleton.ts` 檢查與轉成提案、`skeleton-model.ts` 呼叫 Claude）、每日次數上限（`quota.ts`） |
 | `src/proposals/` | 提案引擎（T12）：操作格式（`operations.ts`）、建立／採用／拒絕／整批還原（`engine.ts`）、差異說明（`describe.ts`） |
 | `src/wishes/wishes.ts` | 願望清單（T10）：加入、修改、刪除、放進行程；歸屬經權限模組檢查 |
 | `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |
@@ -64,7 +65,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：AI 呼叫（T13、T14，產出的提案交給 `src/proposals/engine.ts`）、景點卡畫面。
+尚不存在、之後才會建立的模組：AI 每日提案（T14）、景點卡畫面。
 
 ## 指令
 
