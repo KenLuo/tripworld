@@ -29,6 +29,11 @@ export const tripInput = createInsertSchema(trips, {
   startDate: z.iso.date(),
   totalNights: z.number().int().min(1),
   timezone: nonEmpty,
+  originAirport: z.string().trim().regex(/^[A-Za-z]{3}$/, "機場代碼是三個英文字母").transform((v) => v.toUpperCase()).nullable().optional(),
+  arriveOffsetDays: z.number().int().min(0).max(3).optional(),
+  homeOffsetDays: z.number().int().min(0).max(3).optional(),
+  outboundNote: z.string().trim().max(300).nullable().optional(),
+  returnNote: z.string().trim().max(300).nullable().optional(),
 }).omit({ id: true, createdAt: true, updatedAt: true });
 
 export const tripSegmentInput = createInsertSchema(tripSegments, {

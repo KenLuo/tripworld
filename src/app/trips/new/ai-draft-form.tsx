@@ -2,19 +2,22 @@
 
 import { useState, useTransition } from "react";
 
+import { AirportSelect } from "../../_ui/airport-select";
 import { NumberField } from "../../_ui/number-field";
 import { startDraftAction } from "../drafts/actions";
 
-// 建立行程的第一步：給 AI 條件，請它擬一份草案（旅遊期間、城市與晚數、推薦景點）。
-export function AiDraftForm() {
+// 建立行程的第一步：給 AI 條件，請它擬一份草案（往返日期、城市與晚數、推薦景點）。
+// 日期以「從出發地出發」到「回到出發地」為準；長途航班的跨日由 AI 依航程判斷。
+export function AiDraftForm({ defaultAirport }: { defaultAirport: string }) {
   const [destination, setDestination] = useState("");
+  const [origin, setOrigin] = useState(defaultAirport);
   const [mode, setMode] = useState<"flexible" | "fixed">("flexible");
-  const [startDate, setStartDate] = useState("");
-  const [nights, setNights] = useState(9);
+  const [departDate, setDepartDate] = useState("");
+  const [homeDate, setHomeDate] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [nightsMin, setNightsMin] = useState(7);
-  const [nightsMax, setNightsMax] = useState(12);
+  const [daysMin, setDaysMin] = useState(9);
+  const [daysMax, setDaysMax] = useState(14);
   const [travelers, setTravelers] = useState("");
   const [preferences, setPreferences] = useState("");
   const [useWishes, setUseWishes] = useState(true);
@@ -30,7 +33,8 @@ export function AiDraftForm() {
         startTransition(async () => {
           const result = await startDraftAction({
             destination,
-            dates: mode === "fixed" ? { mode, startDate, nights } : { mode, from, to, nightsMin, nightsMax },
+            originAirport: origin,
+            dates: mode === "fixed" ? { mode, departDate, homeDate } : { mode, from, to, daysMin, daysMax },
             travelers: travelers || undefined,
             preferences: preferences || undefined,
             useWishes,
@@ -42,7 +46,7 @@ export function AiDraftForm() {
       <div>
         <h2 className="font-display text-2xl">請 AI 擬一份草案</h2>
         <p className="mt-1 text-sm text-muted">
-          AI 會建議旅遊期間、城市與晚數，以及每個城市值得去的地方。你可以勾選、增減，或直接跟 AI 說要怎麼改，滿意了再建立行程。
+          AI 會建議往返日期（含長途航班的跨日）、城市與晚數，以及每個城市值得去的地方。你可以勾選、增減，或直接跟 AI 說要怎麼改，滿意了再建立行程。
         </p>
       </div>
 
@@ -58,8 +62,12 @@ export function AiDraftForm() {
         />
       </label>
 
+      <div className="sm:max-w-md">
+        <AirportSelect value={origin} onChange={setOrigin} />
+      </div>
+
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 text-sm text-muted">日期</legend>
+        <legend className="mb-2 text-sm text-muted">日期（從出發地出發，到回到出發地）</legend>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="日期方式">
           {(
             [
@@ -83,11 +91,11 @@ export function AiDraftForm() {
           <div className="grid grid-cols-2 gap-3 sm:max-w-md">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">出發日</span>
-              <input className="field" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required aria-label="出發日" />
+              <input className="field" type="date" value={departDate} onChange={(e) => setDepartDate(e.target.value)} required aria-label="出發日" />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted">總晚數</span>
-              <NumberField className="field" min={1} max={90} value={nights} onValueChange={setNights} required aria-label="總晚數" />
+              <span className="text-xs text-muted">回到家的日期</span>
+              <input className="field" type="date" value={homeDate} onChange={(e) => setHomeDate(e.target.value)} required aria-label="回到家的日期" />
             </label>
           </div>
         ) : (
@@ -101,15 +109,16 @@ export function AiDraftForm() {
               <input className="field" type="date" value={to} onChange={(e) => setTo(e.target.value)} required aria-label="最晚回到家" />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted">至少幾晚</span>
-              <NumberField className="field" min={1} max={90} value={nightsMin} onValueChange={setNightsMin} required aria-label="至少幾晚" />
+              <span className="text-xs text-muted">至少幾天</span>
+              <NumberField className="field" min={2} max={120} value={daysMin} onValueChange={setDaysMin} required aria-label="至少幾天" />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted">最多幾晚</span>
-              <NumberField className="field" min={1} max={90} value={nightsMax} onValueChange={setNightsMax} required aria-label="最多幾晚" />
+              <span className="text-xs text-muted">最多幾天</span>
+              <NumberField className="field" min={2} max={120} value={daysMax} onValueChange={setDaysMax} required aria-label="最多幾天" />
             </label>
           </div>
         )}
+        <p className="text-xs text-muted">天數從出發當天算到回到家當天。去程或回程要跨日時，AI 會算進去。</p>
       </fieldset>
 
       <label className="flex flex-col gap-1.5">

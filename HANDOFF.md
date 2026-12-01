@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #12 已合併進 `main`（#11、#12 於 2026-12-01）。AI 草案、背景、卡片諮詢在分支 `claude/upbeat-keller-yoewqg`。
+#1 至 #13 已合併進 `main`（#11 至 #13 於 2026-12-01）。AI 用量、往返日期、城市名稱在分支 `claude/upbeat-keller-yoewqg`。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -29,9 +29,10 @@
 | #10 | 介面改版、時區自動判斷、T9 每日畫面 | 已合併 |
 | #11 | T7 地點服務、T10 願望清單、T12 提案引擎 | 已合併（2026-12-01） |
 | #12 | T13 AI 骨架提案 | 已合併（2026-12-01） |
-| 待開 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢、每日上限 50 次 | 分支 `claude/upbeat-keller-yoewqg` |
+| #13 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢、每日上限 50 次 | 已合併（2026-12-01） |
+| 待開 | AI 用量與費用、出發地與往返日期、城市的當地與英文名稱、草案列表醒目化 | 分支 `claude/upbeat-keller-yoewqg` |
 
-正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案新增第六個遷移 `0005_trip_draft`（兩張表），隨下一個合併請求部署時套用。
+正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案的第六個遷移 `0005_trip_draft` 隨 #13 合併。第七個遷移 `0006_ai_usage_travel`（`ai_call` 表、行程的往返欄位、地點的英文名稱）隨下一個合併請求部署時套用。
 
 合併 #4 後 `main` 上的自動檢查失敗過一次：測試本身全數通過，但刪除臨時資料庫時連線被強制中斷，產生未處理的錯誤。這是時序造成的偶發問題，已由 #5 修正。
 
@@ -53,7 +54,7 @@
 | T9 每日畫面 | 依時段分組的項目；新增、編輯、刪除、拖曳；重點；如何抵達；備案切換；擇一；未排入；天氣 | `src/app/trips/[tripId]/days/`、`src/trip/read.ts`（`getTripDays`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-單元與整合測試共 186 項（AI 草案新增 `src/ai/draft.test.ts` 7、卡片諮詢新增 `src/ai/consult.test.ts` 4、骨架背景 1；T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 11 項（`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 2、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2、`e2e/drafts.spec.ts` 3），以 `npm run test:e2e` 執行，CI 會跑。
+單元與整合測試共 193 項（AI 用量與往返新增 `src/places/airports.test.ts` 3、`src/ai/pricing.test.ts` 2，草案測試改寫為 9 項；AI 草案新增 `src/ai/draft.test.ts` 7、卡片諮詢新增 `src/ai/consult.test.ts` 4、骨架背景 1；T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 11 項（`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 2、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2、`e2e/drafts.spec.ts` 3，草案測試另檢查往返日期、城市名稱、用量），以 `npm run test:e2e` 執行，CI 會跑。
 
 非程式的產出：
 
@@ -108,6 +109,9 @@ Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `AN
 | 草案的景點建立後放進未排入 | 擁有者選擇；每天排什麼之後再決定 |
 | 卡片的 AI 諮詢：天數不變只改一項，天數改變才通盤調整 | 擁有者要求；避免一個小修改牽動整趟行程 |
 | 每日 AI 次數上限 50 次 | 擁有者選擇；草案與卡片諮詢會用得比較多 |
+| AI 費用只顯示美元 | 擁有者選擇；與官方帳單一致 |
+| 日期以離家日與回到家日為準，跨日由 AI 依航程判斷 | 擁有者要求；長途航班常隔天抵達，機票日期才是使用者手上確定的日期 |
+| 出發地依連線位置預設，台灣為桃園 | 擁有者要求；位置只在當下推定，不保存 |
 | 第一版記錄只做輕量版，遊記網站留到第二版 | 記錄的素材只能在旅途中收集，先累積資料再設計遊記 |
 | 時間以時段為主 | 舊行程多數項目沒有鐘點；避免 AI 編造精確時間 |
 | 備案分兩種：整天替換、項目內擇一 | 兩趟舊行程各用了一種 |

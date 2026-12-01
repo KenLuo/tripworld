@@ -43,6 +43,13 @@
       "when": 1796108474739,
       "tag": "0005_trip_draft",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796118034085,
+      "tag": "0006_ai_usage_travel",
+      "breakpoints": true
     }
   ]
 }

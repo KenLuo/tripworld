@@ -52,3 +52,16 @@ export function guessTripTimezone(cityNames: readonly string[]) {
 export const CITY_SUGGESTIONS: readonly string[] = CITY_TIMEZONES.flatMap(([, cities]) =>
   cities.split("|").map((city) => city.split("/")[0]),
 );
+
+/** 依對照表找城市的英文名稱（同一城市第一個拉丁字母的別名）；查不到回傳 null。 */
+export function englishCityName(cityName: string): string | null {
+  const name = normalize(cityName);
+  if (!name) return null;
+  for (const [, cities] of CITY_TIMEZONES) {
+    for (const city of cities.split("|")) {
+      const aliases = city.split("/");
+      if (aliases.some((alias) => normalize(alias) === name)) return aliases.find((alias) => /^[A-Za-z]/.test(alias)) ?? null;
+    }
+  }
+  return null;
+}

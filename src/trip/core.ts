@@ -369,6 +369,8 @@ export type NewTrip = {
   subtitle?: string;
   theme?: string;
   segments: { cityPlaceId: string; nights: number }[];
+  /** 出發地機場與往返移動天數（見資料表說明）。 */
+  travel?: { originAirport?: string | null; arriveOffsetDays?: number; homeOffsetDays?: number; outboundNote?: string | null; returnNote?: string | null };
 };
 
 export async function createTrip(db: Db, actorId: string, input: NewTrip) {
@@ -387,6 +389,7 @@ export async function createTrip(db: Db, actorId: string, input: NewTrip) {
         startDate: input.startDate,
         timezone: input.timezone,
         totalNights,
+        ...travelColumns(input.travel),
       })
       .returning();
     await tx.insert(tripMembers).values({ tripId: trip.id, userId: actorId, role: "owner" });
@@ -411,7 +414,28 @@ const tripChanges = tripInput.pick({
   startDate: true,
   timezone: true,
   status: true,
+  originAirport: true,
+  arriveOffsetDays: true,
+  homeOffsetDays: true,
+  outboundNote: true,
+  returnNote: true,
 }).partial();
+
+function travelColumns(travel: NewTrip["travel"]) {
+  if (!travel) return {};
+  const offset = (value: number | undefined) => {
+    if (value === undefined) return undefined;
+    if (!Number.isInteger(value) || value < 0 || value > 3) throw new TripRuleError("往返的移動天數必須是 0 到 3 天");
+    return value;
+  };
+  return {
+    originAirport: travel.originAirport?.trim().toUpperCase() || null,
+    arriveOffsetDays: offset(travel.arriveOffsetDays),
+    homeOffsetDays: offset(travel.homeOffsetDays),
+    outboundNote: travel.outboundNote?.trim().slice(0, 300) || null,
+    returnNote: travel.returnNote?.trim().slice(0, 300) || null,
+  };
+}
 
 export type TripChanges = z.input<typeof tripChanges>;
 

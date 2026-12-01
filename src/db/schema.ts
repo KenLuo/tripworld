@@ -210,6 +210,7 @@ export const places = pgTable(
     // 名稱與位置說明由 AI 或使用者撰寫，不取自地圖服務。
     name: text().notNull(),
     localName: text(),
+    englishName: text(),
     addressNote: text(),
     countryCode: text(),
     cityPlaceId: uuid(),
@@ -349,10 +350,20 @@ export const trips = pgTable(
     totalNights: integer().notNull(),
     timezone: text().notNull(),
     status: tripStatus().notNull().default("skeleton"),
+    // 出發地機場（IATA 代碼）與往返的移動天數：離家日 = startDate − arriveOffsetDays；
+    // 回到家日 = 最後一晚的隔天 + homeOffsetDays。長途航班常要隔天才抵達。
+    originAirport: text(),
+    arriveOffsetDays: integer().notNull().default(0),
+    homeOffsetDays: integer().notNull().default(0),
+    outboundNote: text(),
+    returnNote: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [check("trip_total_nights_positive", sql`${t.totalNights} >= 1`)],
+  (t) => [
+    check("trip_total_nights_positive", sql`${t.totalNights} >= 1`),
+    check("trip_travel_offsets", sql`${t.arriveOffsetDays} between 0 and 3 and ${t.homeOffsetDays} between 0 and 3`),
+  ],
 );
 
 export const tripMembers = pgTable(
@@ -703,6 +714,28 @@ export const usageEvents = pgTable(
     index("usage_event_trip_kind_idx").on(t.tripId, t.kind),
     check("usage_event_units_non_negative", sql`${t.units} >= 0`),
   ],
+);
+
+// 每一次 AI 呼叫的用量與預估費用（美元）。草案階段沒有行程，建立行程後補上 tripId。
+export const aiCalls = pgTable(
+  "ai_call",
+  {
+    id: id(),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    tripId: uuid().references(() => trips.id, { onDelete: "set null" }),
+    draftId: uuid().references(() => tripDrafts.id, { onDelete: "set null" }),
+    draftVersion: integer(),
+    proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
+    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult">().notNull(),
+    model: text().notNull(),
+    inputTokens: integer().notNull(),
+    outputTokens: integer().notNull(),
+    cacheWriteTokens: integer().notNull().default(0),
+    cacheReadTokens: integer().notNull().default(0),
+    costUsd: doublePrecision().notNull(),
+    at: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ai_call_trip_idx").on(t.tripId), index("ai_call_draft_idx").on(t.draftId), index("ai_call_proposal_idx").on(t.proposalId)],
 );
 
 // 各種上限的預設值。數值待里程碑一實測後訂定。

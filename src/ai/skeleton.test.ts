@@ -13,6 +13,8 @@ import { AiQuotaError } from "./quota";
 import { checkSkeleton, requestSkeletonProposal } from "./skeleton";
 import { AiUnavailableError, type SkeletonModel, type SkeletonOutput, type SkeletonRequest } from "./skeleton-model";
 
+const FAKE_USAGE = { model: "claude-opus-5-5", inputTokens: 1000, outputTokens: 500, cacheWriteTokens: 0, cacheReadTokens: 2000 };
+
 // 全部以替身模型與固定的回答測試，不呼叫 AI。
 
 function fakeModel(answers: SkeletonOutput[]) {
@@ -22,7 +24,7 @@ function fakeModel(answers: SkeletonOutput[]) {
       requests.push(input);
       const next = answers.shift();
       if (!next) throw new Error("替身沒有更多回答");
-      return next;
+      return { output: next, usage: FAKE_USAGE };
     },
   };
   return { model, requests };
@@ -30,6 +32,8 @@ function fakeModel(answers: SkeletonOutput[]) {
 
 const seg = (city: string, nights: number, arrival: SkeletonOutput["segments"][number]["arrival"] = null) => ({
   city,
+  localName: city,
+  englishName: city,
   nights,
   suggestedNightsMin: Math.max(1, nights - 1),
   suggestedNightsMax: nights + 1,

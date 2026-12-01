@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-12-01
-- 範圍：`main` 的全部檔案（#1 至 #12 已合併），加上分支新增與修改的檔案（標示 P）
+- 範圍：`main` 的全部檔案（#1 至 #13 已合併），加上分支新增與修改的檔案（標示 Q）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -24,7 +24,8 @@
 | M | 11/30 | T10 願望清單（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
 | N | 11/30 | T12 提案引擎（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
 | O | 12/01 | T13 AI 骨架提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #12 |
-| P | 12/01 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| P | 12/01 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #13 |
+| Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -135,7 +136,16 @@
 | `src/ai/draft-model.ts`、`src/ai/draft.ts` | 建立行程的 AI 草案：格式、檢查、修改與版本、建立行程 | P |
 | `src/ai/draft.test.ts` | 草案測試，7 項（4 項需要資料庫），替身模型 | P |
 | `src/ai/consult-model.ts`、`src/ai/consult.ts` | 卡片的 AI 諮詢：格式、檢查、轉成提案 | P |
-| `src/ai/consult.test.ts` | 卡片諮詢測試，4 項，需要資料庫，替身模型 | P |
+| `src/ai/consult.test.ts` | 卡片諮詢測試，4 項，需要資料庫，替身模型 | P 建立，Q 修改 |
+| `src/ai/usage.ts`、`src/ai/usage-types.ts` | AI 呼叫的用量紀錄與彙總（草案版本、提案、行程） | Q |
+| `src/ai/pricing.ts`、`src/ai/pricing.test.ts` | 公開價格與費用估算、顯示格式；測試 2 項 | Q |
+| `src/ai/draft-dates.ts` | 草案的往返日期推算（畫面與伺服器共用） | Q |
+| `src/places/airports.ts`、`src/places/airports.test.ts` | 出發地機場對照表、依連線位置推定預設機場；測試 3 項 | Q |
+| `src/trip/travel.ts` | 行程的往返日期推算 | Q |
+| `src/app/_ui/airport-select.tsx` | 出發地機場與往返天數的選單 | Q |
+| `src/app/trips/[tripId]/travel-editor.tsx` | 行程頁的往返資訊與修改 | Q |
+| `src/app/trips/[tripId]/ai-usage/` | 行程的 AI 用量總表分頁 | Q |
+| `drizzle/0006_ai_usage_travel.sql`、`drizzle/meta/0006_snapshot.json` | 第七個遷移檔：AI 用量、行程往返欄位、地點英文名稱 | Q |
 | `src/app/trips/[tripId]/days/ai-consult.tsx` | 卡片上的「問 AI」 | P |
 | `e2e/drafts.spec.ts` | AI 草案與卡片諮詢的端對端測試，3 項 | P |
 | `drizzle/0005_trip_draft.sql`、`drizzle/meta/0005_snapshot.json` | 第六個遷移檔：行程草案與版本 | P |

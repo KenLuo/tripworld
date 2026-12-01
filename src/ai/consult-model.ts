@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { timeSlots } from "@/db/json-types";
 
-import { structuredCall } from "./claude";
+import { type AiRequest, type AiResult, structuredCall } from "./claude";
 
 // 單一項目的 AI 諮詢：使用者對某張卡片說想怎麼改，AI 回傳要做的變更。
 // 天數不變時只改這一項（必要時連帶同一天的少數項目）；天數改變時連城市段一起通盤調整。
@@ -18,6 +18,8 @@ export const consultOutputSchema = z.object({
       z.object({
         segmentId: z.string().nullable().describe("既有城市段的識別碼（方括號內）；新城市為 null"),
         city: z.string().describe("城市名稱，繁體中文"),
+        localName: z.string().describe("城市的當地文字名稱"),
+        englishName: z.string().describe("城市的英文名稱"),
         nights: z.number().int(),
         reason: z.string().describe("為什麼這樣安排"),
       }),
@@ -44,10 +46,10 @@ export const consultOutputSchema = z.object({
 });
 export type ConsultOutput = z.infer<typeof consultOutputSchema>;
 
-export type ConsultRequest = { instructions: string; request: string };
+export type ConsultRequest = AiRequest;
 
 export interface ConsultModel {
-  propose(input: ConsultRequest): Promise<ConsultOutput>;
+  propose(input: ConsultRequest): Promise<AiResult<ConsultOutput>>;
 }
 
 export function claudeConsultModel(client = new Anthropic()): ConsultModel {

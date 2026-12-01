@@ -3,9 +3,9 @@ import { z } from "zod";
 
 import { transitModes } from "@/db/json-types";
 
-import { structuredCall } from "./claude";
+import { type AiRequest, type AiResult, structuredCall } from "./claude";
 
-// 建立行程前的 AI 草案：旅遊期間、城市與晚數、每個城市的推薦景點。
+// 建立行程前的 AI 草案：從出發地往返的日期、城市與晚數、每個城市的推薦景點。
 
 const arrival = z
   .object({ mode: z.enum(transitModes), note: z.string().describe("交通方式與大約時間，例如「火車約 3 小時」") })
@@ -17,14 +17,21 @@ export const draftOutputSchema = z.object({
   title: z.string().describe("行程名稱，繁體中文，簡短有味道，例如「葡萄牙慢旅」"),
   summary: z.string().describe("兩三句說明這個草案的想法"),
   period: z.object({
-    startDate: z.string().describe("建議出發日，YYYY-MM-DD"),
-    nights: z.number().int().describe("總晚數，等於各城市晚數加總"),
+    departDate: z.string().describe("從出發地機場出發的日期（當地時間），YYYY-MM-DD"),
+    arriveDate: z.string().describe("抵達第一個城市的日期（目的地當地時間），長途航班常是隔天，YYYY-MM-DD"),
+    returnDate: z.string().describe("離開最後一個城市、搭回程的日期，等於抵達日加總晚數，YYYY-MM-DD"),
+    homeDate: z.string().describe("回到出發地機場的日期（出發地當地時間），常是隔天，YYYY-MM-DD"),
+    nights: z.number().int().describe("在目的地的總晚數，等於各城市晚數加總"),
     reason: z.string().describe("為什麼建議這段期間（季節、天氣、節慶、人潮），繁體中文"),
+    outboundNote: z.string().describe("去程的大致方式與時間，例如「經伊斯坦堡轉機，約 17 小時，隔天上午抵達」；不要編造班次"),
+    returnNote: z.string().describe("回程的大致方式與時間；不要編造班次"),
   }),
   cities: z
     .array(
       z.object({
         city: z.string().describe("城市名稱，繁體中文（台灣用語）"),
+        localName: z.string().describe("城市的當地文字名稱，例如 Lisboa、Αθήνα、広島"),
+        englishName: z.string().describe("城市的英文名稱，例如 Lisbon、Athens、Hiroshima"),
         nights: z.number().int(),
         reason: z.string().describe("為什麼住這裡、住這麼久，含可當日來回的周邊"),
         arrival,
@@ -42,14 +49,28 @@ export const draftOutputSchema = z.object({
 });
 export type DraftOutput = z.infer<typeof draftOutputSchema>;
 
-/** 存在資料庫的草案：AI 的內容加上使用者的勾選與自己加的景點。 */
+/**
+ * 存在資料庫的草案：AI 的內容加上使用者的勾選與自己加的景點。
+ * period.startDate 是抵達第一個城市（第一晚）的日期；離家日與回到家日以相差天數記錄，
+ * 使用者改晚數或出發日時一起移動。早期的草案沒有這些欄位，以預設值補上。
+ */
 export const draftContentSchema = z.object({
   title: z.string(),
   summary: z.string(),
-  period: z.object({ startDate: z.iso.date(), nights: z.number().int().min(1), reason: z.string() }),
+  period: z.object({
+    startDate: z.iso.date(),
+    nights: z.number().int().min(1),
+    reason: z.string(),
+    arriveOffset: z.number().int().min(0).max(3).default(0),
+    homeOffset: z.number().int().min(0).max(3).default(0),
+    outboundNote: z.string().default(""),
+    returnNote: z.string().default(""),
+  }),
   cities: z.array(
     z.object({
       city: z.string().min(1),
+      localName: z.string().default(""),
+      englishName: z.string().default(""),
       nights: z.number().int().min(1),
       reason: z.string(),
       arrival: z.object({ mode: z.enum(transitModes), note: z.string() }).nullable(),
@@ -65,11 +86,12 @@ export const draftContentSchema = z.object({
   ),
 });
 export type DraftContent = z.infer<typeof draftContentSchema>;
+export type DraftContentInput = z.input<typeof draftContentSchema>;
 
-export type DraftRequest = { instructions: string; request: string };
+export type DraftRequest = AiRequest;
 
 export interface DraftModel {
-  propose(input: DraftRequest): Promise<DraftOutput>;
+  propose(input: DraftRequest): Promise<AiResult<DraftOutput>>;
 }
 
 export function claudeDraftModel(client = new Anthropic()): DraftModel {

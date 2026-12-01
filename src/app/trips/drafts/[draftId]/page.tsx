@@ -6,6 +6,7 @@ import { getDraft } from "@/ai/draft";
 import { PermissionError } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
+import { airportLabel } from "@/places/airports";
 
 import { DraftEditor } from "./draft-editor";
 
@@ -45,7 +46,9 @@ async function Draft({ params }: { params: PageProps<"/trips/drafts/[draftId]">[
     <DraftEditor
       draftId={draft.id}
       initial={draft.content}
-      versions={draft.versions.map((v) => ({ version: v.version, instruction: v.instruction, createdAt: v.createdAt.toISOString() }))}
+      versions={draft.versions.map((v) => ({ version: v.version, instruction: v.instruction, createdAt: v.createdAt.toISOString(), usage: v.usage }))}
+      origin={airportLabel(draft.input.originAirport)}
+      usage={draft.usage}
     />
   );
 }
