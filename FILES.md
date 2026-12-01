@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T7、T10、T12 分支新增與修改的檔案（標示 L、M、N）
+- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T13 分支新增與修改的檔案（標示 O）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -21,8 +21,9 @@
 | J | 11/30 | T8：骨架畫面與端對端測試（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #9 |
 | K | 11/30 | 介面改版、時區自動判斷、T9 每日畫面（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #10 |
 | L | 11/30 | T7 地點服務（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
-| M | 11/30 | T10 願望清單（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
-| N | 11/30 | T12 提案引擎（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| M | 11/30 | T10 願望清單（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
+| N | 11/30 | T12 提案引擎（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
+| O | 12/01 | T13 AI 骨架提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -118,6 +119,17 @@
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
 | `e2e/env.ts`、`e2e/prepare.ts` | 端對端測試的設定與準備（重建資料庫、建立登入狀態） | J |
 | `e2e/trip.spec.ts` | 端對端測試，2 項 | J |
+
+## 4.11 AI
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/ai/skeleton-model.ts` | 呼叫 Claude 取得骨架分配（結構化輸出） | O |
+| `src/ai/skeleton.ts` | 骨架提案：組請求、檢查、重試、城市對應、轉成提案 | O |
+| `src/ai/quota.ts` | 每位使用者每日 AI 次數上限 | O |
+| `src/ai/skeleton.test.ts` | 骨架提案測試，7 項（6 項需要資料庫），替身模型 | O |
+| `src/app/trips/ai-actions.ts` | 請 AI 提案的 Server Action | O |
+| `src/app/trips/[tripId]/ai-skeleton-form.tsx` | 行程頁的「請 AI 建議城市與天數」 | O |
 
 ## 4.10 提案引擎
 
