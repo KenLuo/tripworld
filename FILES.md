@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
-- 日期：2026-11-30
-- 範圍：`main` 的全部檔案（#1 至 #6 已合併），加上 T13 分支新增與修改的檔案（標示 O）
+- 日期：2026-12-01
+- 範圍：`main` 的全部檔案（#1 至 #12 已合併），加上分支新增與修改的檔案（標示 P）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -23,7 +23,8 @@
 | L | 11/30 | T7 地點服務（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
 | M | 11/30 | T10 願望清單（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
 | N | 11/30 | T12 提案引擎（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
-| O | 12/01 | T13 AI 骨架提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| O | 12/01 | T13 AI 骨架提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #12 |
+| P | 12/01 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -77,7 +78,7 @@
 | `src/db/rules.ts` | 跨列規則與日期推算 | D |
 | `src/db/rules.test.ts` | 規則測試，9 項 | D |
 | `src/db/client.ts` | `getDb`、`createDb` | D 建立，E 修改 |
-| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G、I 修改 |
+| `src/db/migration.test.ts` | 套用遷移並檢查資料庫限制式，8 項，需要資料庫 | D 建立，G、I、P 修改 |
 | `drizzle/0000_init.sql` | 第一個遷移檔，自動產生 | D |
 | `drizzle/meta/0000_snapshot.json` | Drizzle 的結構快照，自動產生 | D |
 | `drizzle/0001_local_title.sql` | 第二個遷移檔：版本與行程資訊新增當地語言標題，自動產生 | H |
@@ -109,7 +110,8 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `src/app/trips/page.tsx`、`load-samples-button.tsx` | 行程列表、管理者加入範例行程 | J |
-| `src/app/trips/new/` | 建立行程 | J |
+| `src/app/trips/new/` | 建立行程：AI 草案（預設）或自己安排、還沒完成的草案 | J 建立，P 修改 |
+| `src/app/trips/drafts/` | 行程草案頁（卡片編輯、請 AI 修改、版本、建立行程）與其 Server Action | P |
 | `src/app/trips/[tripId]/` | 行程頁：城市段編輯（`segment-editor.tsx`）、成員（`members.tsx`） | J |
 | `src/app/trips/actions.ts` | 行程畫面的 Server Action | J |
 | `src/app/trips/format.ts` | 日期與交通的顯示格式 | J |
@@ -125,10 +127,19 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `src/ai/skeleton-model.ts` | 呼叫 Claude 取得骨架分配（結構化輸出） | O |
-| `src/ai/skeleton.ts` | 骨架提案：組請求、檢查、重試、城市對應、轉成提案 | O |
-| `src/ai/quota.ts` | 每位使用者每日 AI 次數上限 | O |
-| `src/ai/skeleton.test.ts` | 骨架提案測試，7 項（6 項需要資料庫），替身模型 | O |
-| `src/app/trips/ai-actions.ts` | 請 AI 提案的 Server Action | O |
+| `src/ai/skeleton.ts` | 骨架提案：組請求（含已規劃內容的背景）、檢查、重試、城市對應、轉成提案 | O 建立，P 修改 |
+| `src/ai/quota.ts` | 每位使用者每日 AI 次數上限（預設 50） | O 建立，P 修改 |
+| `src/ai/skeleton.test.ts` | 骨架提案測試，8 項（7 項需要資料庫），替身模型 | O 建立，P 修改 |
+| `src/ai/context.ts` | 把整趟行程整理成給 AI 的文字背景（可附識別碼），不含敏感欄位 | P |
+| `src/ai/claude.ts` | 共用的 Claude 結構化呼叫（串流、錯誤轉換） | P |
+| `src/ai/draft-model.ts`、`src/ai/draft.ts` | 建立行程的 AI 草案：格式、檢查、修改與版本、建立行程 | P |
+| `src/ai/draft.test.ts` | 草案測試，7 項（4 項需要資料庫），替身模型 | P |
+| `src/ai/consult-model.ts`、`src/ai/consult.ts` | 卡片的 AI 諮詢：格式、檢查、轉成提案 | P |
+| `src/ai/consult.test.ts` | 卡片諮詢測試，4 項，需要資料庫，替身模型 | P |
+| `src/app/trips/[tripId]/days/ai-consult.tsx` | 卡片上的「問 AI」 | P |
+| `e2e/drafts.spec.ts` | AI 草案與卡片諮詢的端對端測試，3 項 | P |
+| `drizzle/0005_trip_draft.sql`、`drizzle/meta/0005_snapshot.json` | 第六個遷移檔：行程草案與版本 | P |
+| `src/app/trips/ai-actions.ts` | 請 AI 提案的 Server Action（骨架、卡片諮詢） | O 建立，P 修改 |
 | `src/app/trips/[tripId]/ai-skeleton-form.tsx` | 行程頁的「請 AI 建議城市與天數」 | O |
 
 ## 4.10 提案引擎

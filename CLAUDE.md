@@ -40,14 +40,15 @@
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（25 張，含登入用的 3 張與地點查詢快取 `place_lookup`），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（27 張，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
-| `src/ai/` | AI 呼叫（T13）：骨架提案（`skeleton.ts` 檢查與轉成提案、`skeleton-model.ts` 呼叫 Claude）、每日次數上限（`quota.ts`） |
+| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、行程背景整理（`context.ts`）、共用呼叫（`claude.ts`）、每日次數上限（`quota.ts`，預設 50） |
+| `src/app/trips/drafts/` | 行程草案頁與其 Server Action；草案只屬於建立者 |
 | `src/proposals/` | 提案引擎（T12）：操作格式（`operations.ts`）、建立／採用／拒絕／整批還原（`engine.ts`）、差異說明（`describe.ts`） |
 | `src/wishes/wishes.ts` | 願望清單（T10）：加入、修改、刪除、放進行程；歸屬經權限模組檢查 |
 | `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |
@@ -65,7 +66,7 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：AI 每日提案（T14）、景點卡畫面。
+尚不存在、之後才會建立的模組：依城市段整批產生每日項目的 AI 提案（T14 的另一半）、景點卡畫面。
 
 ## 指令
 

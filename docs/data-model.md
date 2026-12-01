@@ -1,6 +1,6 @@
-# TripWorld 資料結構 v0.3.1
+# TripWorld 資料結構 v0.3.2
 
-- 日期：2026-11-27
+- 日期：2026-12-01
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
 - 狀態：資料表以 `src/db/schema.ts` 與遷移檔為準；本文件說明設計意圖與規則，兩者有出入時應修正其中之一並在版本紀錄註明
 - 表示法：TypeScript 型別。`?` 代表可省略
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.2 | 2026-12-01：新增 `TripDraft` 與 `TripDraftVersion`（建立行程前的 AI 草案，遷移檔 `0005_trip_draft`）；卡片的 AI 諮詢提案使用 `item`、`segment` 範圍 |
 | v0.3.1 | 2026-11-30：`DayVariant` 與 `TipSection` 新增 `localTitle`（當地語言標題），保留舊行程的日文副標（遷移檔 `0001_local_title`） |
 | v0.3 | 依地圖服務條款調整 `Place`：座標改為 30 天期限的快取、名稱不取自地圖服務、連結由識別碼組成；登入相關資料表改由 Better Auth 管理 |
 | v0.2 | 新增 `TripSegment`（城市段）、`TripPlace`（景點介紹卡）、`PlaceIllustration`（示意插畫）、`TipSection`；`TripDay` 改以城市段內序號定位；`Item` 新增提醒類型、住宿動作、擇一選項、未排入狀態；時段新增全天；提案操作新增城市段與景點卡 |
@@ -439,6 +440,25 @@ type Operation =
 - 骨架階段的提案只能包含城市段操作；骨架確定前不產生每日項目。
 - 提案中引用的地點必須先建立 `Place`，未驗證者帶 `unverified` 標示。
 - 使用者可逐項採用。
+- 提案範圍：`trip` 為骨架（只含城市段操作）；卡片的 AI 諮詢在天數不變時用 `item`，需要調整晚數時用 `segment`（城市段與項目操作並存）。
+
+### 行程草案（建立行程前）
+
+```ts
+type TripDraft = {
+  id: string;
+  userId: string;          // 只屬於建立者
+  input: DraftInput;       // 目的地、日期（固定或彈性）、同行者、興趣、是否參考願望清單
+  content: DraftContent;   // 目前內容：title、summary、period{startDate,nights,reason}、cities[{city,nights,reason,arrival,sights[{name,why,selected,addedBy}]}]
+  tripId?: string;         // 建立行程後記下
+  createdAt: Date; updatedAt: Date;
+};
+type TripDraftVersion = { id: string; draftId: string; version: number; instruction?: string; content: DraftContent; createdAt: Date };
+```
+
+- 草案不是行程，不經行程核心邏輯；確定後才以 `createTrip` 等核心函式建立行程，勾選的景點放進未排入。
+- 每次 AI 產生內容（第一版與每次修改）新增一個版本；使用者自己的修改只更新 `content`。
+- 景點名稱由 AI 或使用者撰寫，不保存地圖服務回傳的名稱；建立行程時才經地點服務對應。
 
 ## 13. 修改紀錄與用量
 
