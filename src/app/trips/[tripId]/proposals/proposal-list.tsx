@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from "react";
 
+import type { UsageTotals } from "@/ai/usage-types";
 import type { Change } from "@/proposals/describe";
 
 import type { ActionResult } from "../../action-utils";
+import { usageText } from "../../format";
 import { requestSkeletonAction } from "../../ai-actions";
 import { acceptProposalAction, rejectProposalAction, undoProposalAction } from "./actions";
 
@@ -19,6 +21,8 @@ type ProposalView = {
   undoneAt: string | null;
   acceptedOperations: number[];
   changes: (Change & { undoable: boolean })[];
+  /** 產生這份提案的 AI 用量；只有擁有者看得到，其他人為 null。 */
+  usage: UsageTotals | null;
 };
 
 const ACTION_STYLE: Record<Change["action"], { label: string; className: string }> = {
@@ -104,6 +108,11 @@ export function ProposalList({
                   {proposal.undoneAt && "・已整批還原"}
                 </span>
               </div>
+              {proposal.usage && (
+                <p className="mt-1 text-xs text-muted" data-testid="proposal-usage">
+                  AI 用量：{usageText(proposal.usage)}
+                </p>
+              )}
               <ul className="mt-3 flex flex-col gap-1.5 text-sm">
                 {proposal.changes.map((change, index) => (
                   <li key={index} className={proposal.acceptedOperations.includes(index) ? "" : "text-muted line-through"}>
@@ -154,6 +163,11 @@ function PendingProposal({
           {proposal.prompt && `・你問：「${proposal.prompt}」`}
         </p>
         <h3 className="mt-1 font-display text-xl">{proposal.summary}</h3>
+        {proposal.usage && (
+          <p className="mt-1 text-xs text-muted" data-testid="proposal-usage">
+            AI 用量：{usageText(proposal.usage)}
+          </p>
+        )}
       </div>
       <ol className="flex flex-col gap-2">
         {proposal.changes.map((change, index) => (

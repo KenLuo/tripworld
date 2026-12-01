@@ -3,10 +3,11 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { createTripFromDraft, type DraftInput, editDraft, getDraft, reviseDraft, revertDraft, startDraft } from "@/ai/draft";
+import { createTripFromDraft, type DraftInputValues, editDraft, getDraft, reviseDraft, revertDraft, startDraft } from "@/ai/draft";
 import type { DraftContent } from "@/ai/draft-model";
 import { draftModelFromEnv } from "@/ai/draft-model";
 import { AiQuotaError } from "@/ai/quota";
+import type { UsageTotals } from "@/ai/usage-types";
 import { AiUnavailableError } from "@/ai/skeleton-model";
 import { PermissionError } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
@@ -16,7 +17,7 @@ import { TripRuleError } from "@/trip/core";
 
 // 行程草案的 Server Action。草案只屬於建立者；歸屬由 ai/draft 以登入身分檢查，不信任畫面傳來的身分。
 
-export type DraftResult = { error?: string; content?: DraftContent };
+export type DraftResult = { error?: string; content?: DraftContent; usage?: UsageTotals | null };
 
 function shown(error: unknown) {
   if (
@@ -31,7 +32,7 @@ function shown(error: unknown) {
   throw error;
 }
 
-export async function startDraftAction(input: DraftInput): Promise<DraftResult> {
+export async function startDraftAction(input: DraftInputValues): Promise<DraftResult> {
   let draftId: string;
   try {
     draftId = await startDraft(getDb(), { model: draftModelFromEnv(), places: null }, await getActor(), input);
@@ -45,9 +46,9 @@ export async function reviseDraftAction(draftId: string, instruction: string): P
   try {
     const actor = await getActor();
     await reviseDraft(getDb(), { model: draftModelFromEnv(), places: null }, actor, draftId, instruction);
-    const { content } = await getDraft(getDb(), actor, draftId);
+    const { content, versions } = await getDraft(getDb(), actor, draftId);
     refresh();
-    return { content };
+    return { content, usage: versions[versions.length - 1]?.usage ?? null };
   } catch (error) {
     return { error: shown(error) };
   }

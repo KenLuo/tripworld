@@ -249,9 +249,7 @@ function SegmentCard({
                 <h3 className="truncate font-display text-2xl" data-testid="segment-city">
                   {segment.city.name}
                 </h3>
-                {segment.city.localName && segment.city.localName !== segment.city.name && (
-                  <span className="truncate text-sm text-muted">{segment.city.localName}</span>
-                )}
+                <CityOtherNames city={segment.city} />
               </div>
               <p className="text-sm text-ink/80" data-testid="segment-dates">
                 {shortDate(checkIn)} – {shortDate(checkOut)}
@@ -409,5 +407,16 @@ function AddSegmentForm({ tripId, onError }: { tripId: string; onError: (message
         加入
       </button>
     </form>
+  );
+}
+
+/** 城市的當地文字與英文名稱（相同時只顯示一次，與中文相同時不顯示）。 */
+function CityOtherNames({ city }: { city: { name: string; localName: string | null; englishName: string | null } }) {
+  const names = [...new Set([city.localName, city.englishName].filter((n): n is string => !!n && n !== city.name))];
+  if (names.length === 0) return null;
+  return (
+    <span className="truncate text-sm text-muted" data-testid="segment-city-names">
+      {names.join("・")}
+    </span>
   );
 }

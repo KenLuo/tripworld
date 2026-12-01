@@ -6,7 +6,15 @@ import { AiDraftForm } from "./ai-draft-form";
 import { NewTripForm } from "./new-trip-form";
 
 // 建立行程的兩種方式：先請 AI 擬草案（預設），或自己直接排城市與晚數。
-export function NewTripTabs({ wishes, defaultTab }: { wishes: { id: string; title: string }[]; defaultTab: "ai" | "manual" }) {
+export function NewTripTabs({
+  wishes,
+  defaultTab,
+  defaultAirport,
+}: {
+  wishes: { id: string; title: string }[];
+  defaultTab: "ai" | "manual";
+  defaultAirport: string;
+}) {
   const [tab, setTab] = useState(defaultTab);
   return (
     <div className="flex flex-col gap-6">
@@ -29,7 +37,7 @@ export function NewTripTabs({ wishes, defaultTab }: { wishes: { id: string; titl
           </button>
         ))}
       </div>
-      {tab === "ai" ? <AiDraftForm /> : <NewTripForm wishes={wishes} />}
+      {tab === "ai" ? <AiDraftForm defaultAirport={defaultAirport} /> : <NewTripForm wishes={wishes} defaultAirport={defaultAirport} />}
     </div>
   );
 }

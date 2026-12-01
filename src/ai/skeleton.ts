@@ -4,6 +4,7 @@ import { type Actor, assertCanOnTrip } from "@/auth/permissions";
 import type { Db } from "@/db/client";
 import { places, proposals, wishItems } from "@/db/schema";
 import type { PlacesProvider } from "@/places/provider";
+import { fillCityNames } from "@/places/cities";
 import { resolvePlace } from "@/places/service";
 import { createProposal, ProposalError } from "@/proposals/engine";
 import type { Operation } from "@/proposals/operations";
@@ -11,6 +12,7 @@ import { getTripView } from "@/trip/core";
 
 import { describeTripForAi } from "./context";
 import { chargeAi } from "./quota";
+import { attachCalls, type CallContext, runModel } from "./usage";
 import { AiUnavailableError, type SkeletonModel, type SkeletonOutput } from "./skeleton-model";
 
 // AI 骨架提案（T13）：依總晚數、想去的城市、願望清單與偏好，請 AI 分配城市段與晚數，
@@ -153,7 +155,8 @@ export function skeletonOperations(
 export async function requestSkeletonProposal(db: Db, deps: SkeletonDeps, actor: Actor, tripId: string, input: SkeletonInput) {
   await assertCanOnTrip(db, actor, tripId, "trip.useAi");
   const user = actor as User;
-  if (!deps.model) throw new AiUnavailableError("尚未設定 AI 服務（ANTHROPIC_API_KEY），請聯絡管理者");
+  const model = deps.model;
+  if (!model) throw new AiUnavailableError("尚未設定 AI 服務（ANTHROPIC_API_KEY），請聯絡管理者");
   const now = deps.now ?? (() => new Date());
 
   const view = await getTripView(db, tripId);
@@ -199,15 +202,23 @@ export async function requestSkeletonProposal(db: Db, deps: SkeletonDeps, actor:
   });
 
   // 呼叫 AI；不合格時附上問題再試一次（兩次都計入每日次數）。
+  const context: CallContext = { userId: user.userId, tripId, feature: "skeleton" };
+  const callIds: (string | null)[] = [];
   await chargeAi(db, user.userId, tripId, now());
-  let output = await deps.model.propose({ instructions: SKELETON_INSTRUCTIONS, request });
+  let result = await runModel(db, context, () => model.propose({ instructions: SKELETON_INSTRUCTIONS, request }));
+  callIds.push(result.callId);
+  let output = result.output;
   let problems = checkSkeleton(output, totalNights);
   if (problems.length) {
     await chargeAi(db, user.userId, tripId, now());
-    output = await deps.model.propose({
-      instructions: SKELETON_INSTRUCTIONS,
-      request: `${request}\n\n上一次的分配有這些問題，請修正後重新給一次完整的分配：\n${problems.map((p) => `- ${p}`).join("\n")}`,
-    });
+    result = await runModel(db, context, () =>
+      model.propose({
+        instructions: SKELETON_INSTRUCTIONS,
+        request: `${request}\n\n上一次的分配有這些問題，請修正後重新給一次完整的分配：\n${problems.map((p) => `- ${p}`).join("\n")}`,
+      }),
+    );
+    callIds.push(result.callId);
+    output = result.output;
     problems = checkSkeleton(output, totalNights);
     if (problems.length) throw new AiUnavailableError(`AI 的分配仍不符合規則（${problems[0]}），請再試一次`);
   }
@@ -220,6 +231,7 @@ export async function requestSkeletonProposal(db: Db, deps: SkeletonDeps, actor:
     const cityPlaceId =
       same?.cityPlaceId ??
       (await resolvePlace(db, { provider: deps.places }, { input: name, name, kind: "city", tripId, userId: user.userId })).placeId;
+    await fillCityNames(db, cityPlaceId, { localName: segment.localName, englishName: segment.englishName });
     plan.push({
       cityPlaceId,
       nights: segment.nights,
@@ -232,10 +244,12 @@ export async function requestSkeletonProposal(db: Db, deps: SkeletonDeps, actor:
 
   const operations = skeletonOperations(current, plan);
   const allocation = output.segments.map((s) => `${s.city.trim()} ${s.nights} 晚`).join("、");
-  return createProposal(db, actor, tripId, {
+  const proposalId = await createProposal(db, actor, tripId, {
     scope: "trip",
     prompt: [input.alternative ? "換一種分配" : "", input.preferences?.trim() ?? ""].filter(Boolean).join("：") || "請 AI 建議城市與天數",
     summary: `${output.summary.trim()}（${allocation}）`,
     operations,
   });
+  await attachCalls(db, callIds, { proposalId });
+  return proposalId;
 }

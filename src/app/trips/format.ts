@@ -1,3 +1,5 @@
+import { formatTokens, formatUsd, totalTokens } from "@/ai/pricing";
+
 import type { Arrival } from "@/db/json-types";
 import { dateOfDay } from "@/db/rules";
 
@@ -56,4 +58,9 @@ export function describeArrival(
     return stations ? `${label}（${stations}）` : label;
   });
   return [legs.join(" → "), arrival.note].filter(Boolean).join("；");
+}
+
+/** AI 用量的顯示文字：「12,345 tokens・約 $0.0123」。 */
+export function usageText(usage: { inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; costUsd: number }) {
+  return `${formatTokens(totalTokens(usage))} tokens・約 ${formatUsd(usage.costUsd)}`;
 }

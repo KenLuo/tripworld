@@ -1,15 +1,28 @@
 import Link from "next/link";
 
-import { seasonClass, seasonName, seasonOf } from "../_ui/season";
+import { airportLabel } from "@/places/airports";
+import { tripTravelDates } from "@/trip/travel";
+
 import { CalendarIcon, MoonIcon } from "../_ui/icons";
+import { seasonClass, seasonName, seasonOf } from "../_ui/season";
 import { segmentDates, shortDate } from "./format";
 
 // 行程頁上方的封面：依各城市段的季節做漸層，下方是分頁（城市與天數、每日行程）。
 
 type HeroProps = {
-  trip: { id: string; title: string; subtitle: string | null; theme: string | null; startDate: string; timezone: string };
+  trip: {
+    id: string;
+    title: string;
+    subtitle: string | null;
+    theme: string | null;
+    startDate: string;
+    timezone: string;
+    originAirport: string | null;
+    arriveOffsetDays: number;
+    homeOffsetDays: number;
+  };
   segments: { nights: number; city: { name: string } }[];
-  active: "segments" | "days" | "proposals";
+  active: "segments" | "days" | "proposals" | "usage";
 };
 
 export function TripHero({ trip, segments, active }: HeroProps) {
@@ -17,7 +30,7 @@ export function TripHero({ trip, segments, active }: HeroProps) {
   const seasons = dates.map((d) => seasonOf(d.checkIn, trip.timezone));
   const first = seasons[0] ?? seasonOf(trip.startDate, trip.timezone);
   const totalNights = segments.reduce((sum, s) => sum + s.nights, 0);
-  const end = dates[dates.length - 1]?.checkOut ?? trip.startDate;
+  const travel = tripTravelDates({ ...trip, totalNights });
 
   return (
     <section className="border-b border-line/70">
@@ -30,12 +43,13 @@ export function TripHero({ trip, segments, active }: HeroProps) {
           {trip.subtitle && <p className="font-display text-lg text-muted">{trip.subtitle}</p>}
           {trip.theme && <p className="max-w-2xl text-ink/80">{trip.theme}</p>}
           <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink/80">
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5" data-testid="hero-dates">
               <CalendarIcon size={16} />
-              {shortDate(trip.startDate)} – {shortDate(end)}
+              {shortDate(travel.departDate)}
+              {trip.originAirport && ` 從${airportLabel(trip.originAirport)}`}出發 – {shortDate(travel.homeDate)} 回到家
             </span>
             <span className="flex items-center gap-1.5">
-              <MoonIcon size={16} />共 {totalNights} 晚
+              <MoonIcon size={16} />在當地 {totalNights} 晚
             </span>
           </div>
           {/* 季節色帶：每段依晚數佔比，顏色是入住當時的季節 */}
@@ -59,7 +73,7 @@ export function TripHero({ trip, segments, active }: HeroProps) {
           </div>
         </div>
       </div>
-      <nav className="mx-auto flex max-w-6xl gap-1 px-4 sm:px-6 lg:px-8" aria-label="行程分頁">
+      <nav className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 whitespace-nowrap sm:px-6 lg:px-8" aria-label="行程分頁">
         <Tab href={`/trips/${trip.id}`} current={active === "segments"}>
           城市與天數
         </Tab>
@@ -68,6 +82,9 @@ export function TripHero({ trip, segments, active }: HeroProps) {
         </Tab>
         <Tab href={`/trips/${trip.id}/proposals`} current={active === "proposals"}>
           AI 提案
+        </Tab>
+        <Tab href={`/trips/${trip.id}/ai-usage`} current={active === "usage"}>
+          AI 用量
         </Tab>
       </nav>
     </section>

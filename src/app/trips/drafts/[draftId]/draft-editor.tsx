@@ -2,21 +2,37 @@
 
 import { useRef, useState, useTransition } from "react";
 
+import { draftDates } from "@/ai/draft-dates";
 import type { DraftContent } from "@/ai/draft-model";
+import type { UsageTotals } from "@/ai/usage-types";
 
 import { MinusIcon, PlusIcon } from "../../../_ui/icons";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
-import { segmentDates, shortDate, TRANSIT_MODE_LABELS } from "../../format";
+import { OffsetSelect } from "../../../_ui/airport-select";
+import { segmentDates, shortDate, TRANSIT_MODE_LABELS, usageText } from "../../format";
 import { createTripFromDraftAction, editDraftAction, reviseDraftAction, revertDraftAction } from "../actions";
 
 type City = DraftContent["cities"][number];
-type Version = { version: number; instruction: string | null; createdAt: string };
+type Version = { version: number; instruction: string | null; createdAt: string; usage: UsageTotals | null };
 
 const IDEAS = ["少一個城市，步調再慢一點", "加一個海邊的地方", "多推薦在地市場與小吃", "改成十天就好"];
 
 // 草案編輯：卡片式呈現，自己的修改自動儲存；跟 AI 說要怎麼改會產生新版本，可以回到先前的版本。
-export function DraftEditor({ draftId, initial, versions }: { draftId: string; initial: DraftContent; versions: Version[] }) {
+export function DraftEditor({
+  draftId,
+  initial,
+  versions,
+  origin,
+  usage,
+}: {
+  draftId: string;
+  initial: DraftContent;
+  versions: Version[];
+  origin: string;
+  usage: UsageTotals;
+}) {
   const [content, setContent] = useState(initial);
+  const [notice, setNotice] = useState<string | null>(null);
   const [instruction, setInstruction] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"" | "saving" | "saved">("");
@@ -27,6 +43,7 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
   const nights = content.cities.map((c) => c.nights);
   const total = nights.reduce((a, n) => a + n, 0);
   const dates = segmentDates(content.period.startDate, nights);
+  const travel = draftDates({ ...content.period, nights: total });
   const selected = content.cities.reduce((a, c) => a + c.sights.filter((s) => s.selected).length, 0);
   const busy = aiPending || createPending;
 
@@ -66,21 +83,55 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
             aria-label="行程名稱"
           />
           <p className="mt-2 text-muted">{content.summary}</p>
-          <div className="mt-5 flex flex-wrap items-end gap-4">
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted">出發日</span>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_120px_120px]">
+            <label className="col-span-2 flex flex-col gap-1 sm:col-span-1">
+              <span className="text-xs text-muted">從{origin}出發</span>
               <input
                 className="field"
                 type="date"
-                value={content.period.startDate}
-                onChange={(e) => e.target.value && commit({ ...content, period: { ...content.period, startDate: e.target.value } })}
+                value={travel.departDate}
+                onChange={(e) =>
+                  e.target.value &&
+                  commit({ ...content, period: { ...content.period, startDate: shiftDate(e.target.value, content.period.arriveOffset) } })
+                }
                 aria-label="草案出發日"
               />
             </label>
-            <p className="pb-2 text-sm" data-testid="draft-period">
-              共 {total} 晚・{shortDate(content.period.startDate)} 出發，{shortDate(dates[dates.length - 1]?.checkOut ?? content.period.startDate)} 回程
-            </p>
+            <OffsetSelect
+              value={content.period.arriveOffset}
+              onChange={(days) =>
+                commit({ ...content, period: { ...content.period, arriveOffset: days, startDate: shiftDate(travel.departDate, days) } })
+              }
+              label="抵達目的地"
+            />
+            <OffsetSelect
+              value={content.period.homeOffset}
+              onChange={(days) => commit({ ...content, period: { ...content.period, homeOffset: days } })}
+              label="回程回到家"
+            />
           </div>
+          <ol className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4" data-testid="draft-travel">
+            {[
+              ["出發", travel.departDate],
+              ["抵達", travel.arriveDate],
+              ["搭回程", travel.returnDate],
+              ["回到家", travel.homeDate],
+            ].map(([label, date]) => (
+              <li key={label} className="rounded-2xl bg-paper px-3 py-2">
+                <span className="block text-xs text-muted">{label}</span>
+                {shortDate(date)}
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-sm" data-testid="draft-period">
+            在當地共 {total} 晚・從出發到回到家共 {daysBetween(travel.departDate, travel.homeDate) + 1} 天
+          </p>
+          {(content.period.outboundNote || content.period.returnNote) && (
+            <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
+              {content.period.outboundNote && <li>去程：{content.period.outboundNote}</li>}
+              {content.period.returnNote && <li>回程：{content.period.returnNote}</li>}
+            </ul>
+          )}
           {content.period.reason && <p className="mt-3 rounded-2xl bg-paper p-3 text-sm text-muted">{content.period.reason}</p>}
         </section>
 
@@ -98,12 +149,30 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
                   )}
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-season-soft text-sm text-season-deep">{index + 1}</span>
-                    <input
-                      className="min-w-0 flex-1 bg-transparent font-display text-xl outline-none"
-                      value={city.city}
-                      onChange={(e) => updateCity(index, { city: e.target.value })}
-                      aria-label={`第 ${index + 1} 個城市名稱`}
-                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <input
+                        className="min-w-0 bg-transparent font-display text-xl outline-none"
+                        value={city.city}
+                        onChange={(e) => updateCity(index, { city: e.target.value })}
+                        aria-label={`第 ${index + 1} 個城市名稱`}
+                      />
+                      <span className="flex min-w-0 gap-1 text-sm text-muted" data-testid="city-other-names">
+                        <input
+                          className="w-1/2 min-w-0 bg-transparent outline-none placeholder:text-muted/60"
+                          value={city.localName}
+                          onChange={(e) => updateCity(index, { localName: e.target.value })}
+                          placeholder="當地名稱"
+                          aria-label={`第 ${index + 1} 個城市的當地名稱`}
+                        />
+                        <input
+                          className="w-1/2 min-w-0 bg-transparent outline-none placeholder:text-muted/60"
+                          value={city.englishName}
+                          onChange={(e) => updateCity(index, { englishName: e.target.value })}
+                          placeholder="English"
+                          aria-label={`第 ${index + 1} 個城市的英文名稱`}
+                        />
+                      </span>
+                    </span>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -186,7 +255,7 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
           onClick={() =>
             commit({
               ...content,
-              cities: [...content.cities, { city: "新的城市", nights: 2, reason: "", arrival: null, sights: [] }],
+              cities: [...content.cities, { city: "新的城市", localName: "", englishName: "", nights: 2, reason: "", arrival: null, sights: [] }],
             })
           }
         >
@@ -200,6 +269,7 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
           onSubmit={(event) => {
             event.preventDefault();
             setError(null);
+            setNotice(null);
             startAi(async () => {
               await flushSave();
               const result = await reviseDraftAction(draftId, instruction);
@@ -207,6 +277,7 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
               else if (result.content) {
                 setContent(result.content);
                 setInstruction("");
+                setNotice(result.usage ? `AI 已修改：這次用了 ${usageText(result.usage)}` : "AI 已修改");
               }
             });
           }}
@@ -230,10 +301,15 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
           <button type="submit" disabled={busy} className="btn-ghost text-sm">
             {aiPending ? "AI 修改中，約需一分鐘…" : "請 AI 修改"}
           </button>
-          <p className="text-xs text-muted">你取消勾選的地方 AI 不會再推薦回來，自己加的地方會保留。</p>
+          {notice && (
+            <p className="rounded-2xl bg-paper p-2 text-xs" role="status" data-testid="ai-usage-notice">
+              {notice}
+            </p>
+          )}
+          <p className="text-xs text-muted">你取消勾選的地方 AI 不會再推薦回來，自己加的地方會保留。每次請 AI 修改都會花費 token。</p>
         </form>
 
-        {versions.length > 1 && (
+        {versions.length > 0 && (
           <section className="rounded-3xl border border-line bg-card p-5" aria-label="版本">
             <h2 className="mb-2 text-sm font-semibold">AI 版本</h2>
             <ol className="flex flex-col gap-2 text-sm">
@@ -241,7 +317,13 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
                 <li key={v.version} className="flex items-start justify-between gap-2">
                   <span className="min-w-0 text-muted">
                     第 {v.version} 版：{v.instruction ?? "第一份草案"}
+                    {v.usage && (
+                      <span className="block text-xs" data-testid="version-usage">
+                        {usageText(v.usage)}
+                      </span>
+                    )}
                   </span>
+                  {versions.length > 1 && (
                   <button
                     type="button"
                     disabled={busy}
@@ -258,9 +340,13 @@ export function DraftEditor({ draftId, initial, versions }: { draftId: string; i
                   >
                     回到這版
                   </button>
+                  )}
                 </li>
               ))}
             </ol>
+            <p className="mt-3 border-t border-line pt-2 text-xs text-muted" data-testid="draft-usage-total">
+              這份草案的 AI 用量：{usage.calls} 次・{usageText(usage)}
+            </p>
           </section>
         )}
 
@@ -328,4 +414,13 @@ function AddSight({ city, onAdd }: { city: string; onAdd: (name: string) => void
       </button>
     </div>
   );
+}
+
+function shiftDate(date: string, days: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }

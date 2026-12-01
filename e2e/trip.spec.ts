@@ -20,7 +20,7 @@ test("建立兩個城市段的行程，調整晚數後日期立即更新", async
   await page.getByRole("button", { name: "加一個城市" }).click();
   await page.getByLabel("第 2 個城市", { exact: true }).fill("波多");
   await page.getByLabel("第 2 個城市的晚數").fill("4");
-  await expect(page.getByTestId("preview-summary")).toHaveText("共 9 晚，2/3（三） 出發，2/12（五） 回程");
+  await expect(page.getByTestId("preview-summary")).toHaveText("共 9 晚，2/3（三） 出發，2/12（五） 回程，2/12（五） 回到家");
   await expect(page.getByTestId("timezone")).toContainText("Europe/Lisbon");
   await page.getByRole("button", { name: "建立行程" }).click();
 
