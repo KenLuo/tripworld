@@ -4,11 +4,13 @@ import { Suspense } from "react";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { getTripPage } from "@/trip/read";
+import { tripTravelDates } from "@/trip/travel";
 
 import { TripHero } from "../trip-hero";
 import { AiSkeletonForm } from "./ai-skeleton-form";
 import { Members } from "./members";
 import { SegmentEditor } from "./segment-editor";
+import { TravelEditor } from "./travel-editor";
 
 export default function TripPage({ params }: PageProps<"/trips/[tripId]">) {
   return (
@@ -43,6 +45,18 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
           unscheduledCount={page.unscheduledCount}
           sidebar={
             <>
+              <TravelEditor
+                tripId={page.trip.id}
+                travel={{
+                  originAirport: page.trip.originAirport,
+                  arriveOffsetDays: page.trip.arriveOffsetDays,
+                  homeOffsetDays: page.trip.homeOffsetDays,
+                  outboundNote: page.trip.outboundNote,
+                  returnNote: page.trip.returnNote,
+                }}
+                dates={tripTravelDates(page.trip)}
+                canEdit={page.access.canEdit}
+              />
               {page.access.canUseAi && (
                 <AiSkeletonForm
                   tripId={page.trip.id}

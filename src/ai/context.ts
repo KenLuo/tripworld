@@ -3,7 +3,9 @@ import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import type { ItemTime } from "@/db/json-types";
 import { bookings, places } from "@/db/schema";
+import { airportLabel } from "@/places/airports";
 import { getTripView } from "@/trip/core";
+import { tripTravelDates } from "@/trip/travel";
 
 // 把整趟行程整理成給 AI 看的文字背景：城市與日期、每天已排的項目、航班與住宿、未排入。
 // withIds 為真時附上識別碼，讓 AI 能在提案中指名要改哪一項（每日與單一項目的提案使用）。
@@ -40,7 +42,13 @@ export async function describeTripForAi(db: Db, tripId: string, options: { withI
   const id = (value: string) => (options.withIds ? ` [${value}]` : "");
 
   const lines: string[] = [];
-  lines.push(`行程「${view.trip.title}」，${md(view.trip.startDate)} 出發，共 ${view.trip.totalNights} 晚，時區 ${view.trip.timezone}。`);
+  lines.push(`行程「${view.trip.title}」，${md(view.trip.startDate)} 抵達第一個城市，在目的地共 ${view.trip.totalNights} 晚，時區 ${view.trip.timezone}。`);
+  const travel = tripTravelDates(view.trip);
+  lines.push(
+    `往返：${view.trip.originAirport ? `從 ${airportLabel(view.trip.originAirport)} ` : ""}${md(travel.departDate)} 出發、${md(travel.arriveDate)} 抵達` +
+      `${view.trip.outboundNote ? `（${view.trip.outboundNote}）` : ""}；${md(travel.returnDate)} 搭回程、${md(travel.homeDate)} 回到出發地` +
+      `${view.trip.returnNote ? `（${view.trip.returnNote}）` : ""}。改變總晚數時，回到家的日期會跟著移動。`,
+  );
 
   const flights = tripBookings.filter((b) => b.kind === "flight");
   if (flights.length) {

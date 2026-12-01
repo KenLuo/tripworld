@@ -1,13 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 
 import { transitModes } from "@/db/json-types";
 
+import { AI_MODEL, type AiResult, AiUnavailableError, structuredCall } from "./claude";
+
 // 骨架提案的 AI 呼叫（T13）。這個檔案只負責「問 AI、拿回結構化結果」；
 // 檢查、地點對應、轉成提案都在 skeleton.ts，測試時以替身取代本檔的實作。
 
-export const AI_MODEL = "claude-opus-5-5";
+export { AI_MODEL, AiUnavailableError };
 
 /** AI 必須回傳的格式。數值範圍等限制由 skeleton.ts 在程式裡檢查。 */
 export const skeletonOutputSchema = z.object({
@@ -16,6 +17,8 @@ export const skeletonOutputSchema = z.object({
     .array(
       z.object({
         city: z.string().describe("城市名稱，繁體中文（台灣用語），例如 里斯本、波多"),
+        localName: z.string().describe("城市的當地文字名稱，例如 Lisboa、Αθήνα、広島"),
+        englishName: z.string().describe("城市的英文名稱，例如 Lisbon、Athens、Hiroshima"),
         nights: z.number().int().describe("住幾晚"),
         suggestedNightsMin: z.number().int().describe("建議晚數的下限"),
         suggestedNightsMax: z.number().int().describe("建議晚數的上限"),
@@ -42,43 +45,11 @@ export type SkeletonRequest = {
 };
 
 export interface SkeletonModel {
-  propose(input: SkeletonRequest): Promise<SkeletonOutput>;
-}
-
-export class AiUnavailableError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "AiUnavailableError";
-  }
+  propose(input: SkeletonRequest): Promise<AiResult<SkeletonOutput>>;
 }
 
 export function claudeSkeletonModel(client = new Anthropic()): SkeletonModel {
-  return {
-    async propose({ instructions, request }) {
-      try {
-        const response = await client.beta.messages.parse({
-          model: AI_MODEL,
-          max_tokens: 16000,
-          // 遇到安全分類拒絕時，由伺服器自動改用合適的模型重試。
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          output_config: { effort: "medium", format: betaZodOutputFormat(skeletonOutputSchema) },
-          system: [{ type: "text", text: instructions, cache_control: { type: "ephemeral" } }],
-          messages: [{ role: "user", content: request }],
-        });
-        if (response.stop_reason === "refusal") throw new AiUnavailableError("AI 這次無法回答，請換個說法再試");
-        if (response.stop_reason === "max_tokens") throw new AiUnavailableError("AI 的回答太長被截斷，請減少城市數再試");
-        if (!response.parsed_output) throw new AiUnavailableError("AI 的回答格式不正確，請再試一次");
-        return response.parsed_output;
-      } catch (error) {
-        if (error instanceof AiUnavailableError) throw error;
-        if (error instanceof Anthropic.RateLimitError) throw new AiUnavailableError("AI 服務忙碌中，請稍後再試");
-        if (error instanceof Anthropic.AuthenticationError) throw new AiUnavailableError("AI 服務的金鑰無效，請聯絡管理者");
-        if (error instanceof Anthropic.APIError) throw new AiUnavailableError("AI 服務暫時無法使用，請稍後再試");
-        throw error;
-      }
-    },
-  };
+  return { propose: (input) => structuredCall(client, skeletonOutputSchema, { ...input, maxTokens: 16000 }) };
 }
 
 /** 依環境變數建立；沒有金鑰時回傳 null。 */

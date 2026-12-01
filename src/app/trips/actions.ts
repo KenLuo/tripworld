@@ -14,12 +14,14 @@ import {
   addEditor,
   addSegment,
   createTrip,
+  getTripView,
   moveSegment,
   removeEditor,
   removeSegment,
   setSegmentNights,
   transferNights,
   TripRuleError,
+  updateTrip,
 } from "@/trip/core";
 
 import { type ActionResult, authorize, run } from "./action-utils";
@@ -31,7 +33,10 @@ export type { ActionResult } from "./action-utils";
 
 export type NewTripInput = {
   title: string;
+  /** 從出發地出發（離家）的日期。 */
   startDate: string;
+  /** 出發地機場與往返所需天數（長途航班常隔天才抵達、隔天才回到家）。 */
+  travel?: { originAirport?: string; arriveOffsetDays?: number; homeOffsetDays?: number };
   /** 只在城市判斷不出時區時，由使用者補選。 */
   timezone?: string;
   segments: { city: string; nights: number }[];
@@ -59,11 +64,18 @@ export async function createTripAction(input: NewTripInput): Promise<ActionResul
       fromCoordinates ?? guessTripTimezone(input.segments.map((s) => s.city))?.timezone ?? input.timezone?.trim();
     if (!timezone) throw new TripRuleError("無法從城市判斷時區，請選擇目的地時區");
     if (!isValidTimezone(timezone)) throw new TripRuleError("時區格式不正確");
+    const arriveOffsetDays = Number(input.travel?.arriveOffsetDays ?? 0);
     tripId = await createTrip(db, actor.userId, {
       title: input.title.trim(),
-      startDate: input.startDate,
+      // 第一晚是抵達日：離家日加上去程所需天數。
+      startDate: shiftDate(input.startDate, Number.isInteger(arriveOffsetDays) ? arriveOffsetDays : 0),
       timezone,
       segments,
+      travel: {
+        originAirport: input.travel?.originAirport,
+        arriveOffsetDays,
+        homeOffsetDays: Number(input.travel?.homeOffsetDays ?? 0),
+      },
     });
     if (input.wishIds?.length) await addWishesToTrip(db, actor, tripId, input.wishIds);
   });
@@ -133,5 +145,32 @@ export async function loadSamplesAction(): Promise<ActionResult> {
     assertAdmin(actor);
     const loaded = await loadMissingSeedsFor(getDb(), actor.userId);
     return loaded.length ? `已加入 ${loaded.length} 趟範例行程` : "範例行程已經在你的列表裡";
+  });
+}
+
+function shiftDate(date: string, days: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+export async function updateTravelAction(
+  tripId: string,
+  travel: { originAirport: string | null; arriveOffsetDays: number; homeOffsetDays: number; outboundNote: string | null; returnNote: string | null },
+) {
+  return run(async () => {
+    const actor = await authorize(tripId, "trip.edit");
+    const db = getDb();
+    const view = await getTripView(db, tripId);
+    // 離家日不變：抵達所需天數改變時，第一晚跟著移動。
+    const departDate = shiftDate(view.trip.startDate, -view.trip.arriveOffsetDays);
+    await updateTrip(db, tripId, actor.userId, {
+      originAirport: travel.originAirport,
+      arriveOffsetDays: travel.arriveOffsetDays,
+      homeOffsetDays: travel.homeOffsetDays,
+      outboundNote: travel.outboundNote?.trim() || null,
+      returnNote: travel.returnNote?.trim() || null,
+      ...(travel.arriveOffsetDays !== view.trip.arriveOffsetDays ? { startDate: shiftDate(departDate, travel.arriveOffsetDays) } : {}),
+    });
+    return "已更新往返資訊";
   });
 }

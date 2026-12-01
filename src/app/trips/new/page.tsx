@@ -1,12 +1,14 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
+import { airportFromHeaders } from "@/places/airports";
 import { listWishes } from "@/wishes/wishes";
 
-import { listOpenDrafts } from "@/ai/draft";
+import { draftDates, listOpenDrafts } from "@/ai/draft";
 
 import { shortDate } from "../format";
 import { NewTripTabs } from "./new-trip-tabs";
@@ -43,26 +45,41 @@ async function RequireLogin({ searchParams }: { searchParams: PageProps<"/trips/
         .map((w) => ({ id: w.id, title: w.place?.name ?? w.rawInput }))
     : [];
   const drafts = await listOpenDrafts(getDb(), actor);
+  const defaultAirport = airportFromHeaders(await headers());
   return (
     <div className="flex flex-col gap-8">
       {drafts.length > 0 && (
-        <section aria-label="還沒完成的草案" className="flex flex-col gap-2">
-          <p className="text-sm text-muted">還沒完成的草案</p>
-          <ul className="flex flex-wrap gap-2">
-            {drafts.map((d) => (
-              <li key={d.id}>
-                <Link href={`/trips/drafts/${d.id}`} className="block rounded-2xl border border-line bg-card px-4 py-2 text-sm hover:border-brand">
-                  <span className="font-medium">{d.title || "未命名的草案"}</span>
-                  <span className="ml-2 text-muted">
-                    {shortDate(d.period.startDate)} 起 {d.period.nights} 晚・{d.cities.join("、")}
-                  </span>
-                </Link>
-              </li>
-            ))}
+        <section
+          aria-label="還沒完成的草案"
+          className="flex flex-col gap-4 rounded-3xl border-2 border-brand/60 bg-brand/10 p-5 shadow-soft sm:p-6"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-xl sm:text-2xl">還沒完成的草案（{drafts.length}）</h2>
+            <p className="text-sm text-muted">接著改，或用草案建立行程</p>
+          </div>
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {drafts.map((d) => {
+              const dates = draftDates(d.period);
+              return (
+                <li key={d.id}>
+                  <Link
+                    href={`/trips/drafts/${d.id}`}
+                    className="flex h-full flex-col gap-1.5 rounded-2xl border border-line bg-card p-4 transition hover:-translate-y-0.5 hover:border-brand hover:shadow-soft"
+                  >
+                    <span className="font-display text-lg">{d.title || "未命名的草案"}</span>
+                    <span className="text-sm text-muted">
+                      {shortDate(dates.departDate)} 出發・{shortDate(dates.homeDate)} 回到家・在當地 {d.period.nights} 晚
+                    </span>
+                    <span className="truncate text-sm">{d.cities.join(" → ")}</span>
+                    <span className="mt-auto pt-2 text-sm font-medium text-brand">繼續編輯 →</span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
-      <NewTripTabs wishes={chosen} defaultTab={chosen.length ? "manual" : "ai"} />
+      <NewTripTabs wishes={chosen} defaultTab={chosen.length ? "manual" : "ai"} defaultAirport={defaultAirport} />
     </div>
   );
 }

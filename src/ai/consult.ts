@@ -4,6 +4,7 @@ import { type Actor, assertCanOnTrip } from "@/auth/permissions";
 import type { Db } from "@/db/client";
 import { places } from "@/db/schema";
 import type { PlacesProvider } from "@/places/provider";
+import { fillCityNames } from "@/places/cities";
 import { resolvePlace } from "@/places/service";
 import { createProposal, ProposalError } from "@/proposals/engine";
 import type { Operation } from "@/proposals/operations";
@@ -12,6 +13,7 @@ import type { TripView } from "@/trip/core";
 import { describeTripForAi, timeText } from "./context";
 import type { ConsultModel, ConsultOutput } from "./consult-model";
 import { chargeAi } from "./quota";
+import { attachCalls, type CallContext, runModel } from "./usage";
 import { AiUnavailableError } from "./skeleton-model";
 
 // 每張卡片的 AI 諮詢（T14 的核心）：使用者對某一項說想怎麼改，AI 以整趟行程為背景提出變更。
@@ -129,6 +131,7 @@ async function toOperations(db: Db, deps: ConsultDeps, user: User, tripId: strin
       } else {
         const name = segment.city.trim();
         const city = await resolvePlace(db, { provider: deps.places }, { input: name, name, kind: "city", tripId, userId: user.userId });
+        await fillCityNames(db, city.placeId, { localName: segment.localName, englishName: segment.englishName });
         ops.push({ op: "add_segment", cityPlaceId: city.placeId, nights: segment.nights, atOrder: index, ...(reason ? { suggestionReason: reason } : {}) });
       }
     }
@@ -189,7 +192,8 @@ export async function requestItemConsult(
   const user = actor as User;
   const text = instruction.trim().slice(0, 1000);
   if (!text) throw new ProposalError("請說明想怎麼改");
-  if (!deps.model) throw new AiUnavailableError("尚未設定 AI 服務（ANTHROPIC_API_KEY），請聯絡管理者");
+  const model = deps.model;
+  if (!model) throw new AiUnavailableError("尚未設定 AI 服務（ANTHROPIC_API_KEY），請聯絡管理者");
   const now = deps.now ?? (() => new Date());
 
   const { text: background, view } = await describeTripForAi(db, tripId, { withIds: true });
@@ -212,25 +216,35 @@ export async function requestItemConsult(
     .filter((line) => line !== "")
     .join("\n");
 
+  const context: CallContext = { userId: user.userId, tripId, feature: "consult" };
+  const callIds: (string | null)[] = [];
   await chargeAi(db, user.userId, tripId, now());
-  let output = await deps.model.propose({ instructions: CONSULT_INSTRUCTIONS, request });
+  let result = await runModel(db, context, () => model.propose({ instructions: CONSULT_INSTRUCTIONS, request }));
+  callIds.push(result.callId);
+  let output = result.output;
   let problems = checkConsult(output, view);
   if (problems.length) {
     await chargeAi(db, user.userId, tripId, now());
-    output = await deps.model.propose({
-      instructions: CONSULT_INSTRUCTIONS,
-      request: `${request}\n\n上一次的回答有這些問題，請修正後重新給一次完整的回答：\n${problems.map((p) => `- ${p}`).join("\n")}`,
-    });
+    result = await runModel(db, context, () =>
+      model.propose({
+        instructions: CONSULT_INSTRUCTIONS,
+        request: `${request}\n\n上一次的回答有這些問題，請修正後重新給一次完整的回答：\n${problems.map((p) => `- ${p}`).join("\n")}`,
+      }),
+    );
+    callIds.push(result.callId);
+    output = result.output;
     problems = checkConsult(output, view);
     if (problems.length) throw new AiUnavailableError(`AI 的建議仍不符合規則（${problems[0]}），請換個說法再試`);
   }
 
   const operations = await toOperations(db, deps, user, tripId, view, output);
   if (operations.length === 0) throw new AiUnavailableError("AI 認為這一項不需要調整，請換個說法再試");
-  return createProposal(db, actor, tripId, {
+  const proposalId = await createProposal(db, actor, tripId, {
     scope: output.changesNights ? "segment" : "item",
     prompt: `「${found.item.title}」：${text}`,
     summary: output.summary.trim() || "調整行程",
     operations,
   });
+  await attachCalls(db, callIds, { proposalId });
+  return proposalId;
 }

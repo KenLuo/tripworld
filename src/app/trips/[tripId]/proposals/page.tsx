@@ -2,6 +2,7 @@ import { inArray } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { usageByProposal } from "@/ai/usage";
 import { getTripAccess } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
@@ -52,6 +53,8 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
     for (const p of named) context.places[p.id] = { name: p.name };
   }
 
+  // AI 用量只給擁有者（可使用 AI 的人）看。
+  const usage = access.can("trip.useAi") ? await usageByProposal(db, rows.map((r) => r.id)) : new Map();
   const proposals = rows.map((row) => ({
     id: row.id,
     scope: row.scope,
@@ -63,6 +66,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
     undoneAt: row.undoneAt?.toISOString() ?? null,
     acceptedOperations: row.acceptedOperations ?? [],
     changes: row.operations.map((op) => ({ ...describeOperation(op, context), undoable: !NOT_UNDOABLE.has(op.op) })),
+    usage: usage.get(row.id) ?? null,
   }));
 
   return (

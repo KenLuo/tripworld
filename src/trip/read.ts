@@ -57,7 +57,7 @@ export async function getTripPage(db: Db, actor: Actor, tripId: string) {
   const view = await getTripView(db, tripId);
   const cityIds = view.segments.map((s) => s.cityPlaceId);
   const cities = await db
-    .select({ id: places.id, name: places.name, localName: places.localName })
+    .select({ id: places.id, name: places.name, localName: places.localName, englishName: places.englishName })
     .from(places)
     .where(inArray(places.id, cityIds));
   const members = access.can("trip.manageMembers") || access.canSee("memberNames")
@@ -79,7 +79,7 @@ export async function getTripPage(db: Db, actor: Actor, tripId: string) {
     segments: view.segments.map((segment) => ({
       id: segment.id,
       nights: segment.nights,
-      city: cities.find((c) => c.id === segment.cityPlaceId) ?? { id: segment.cityPlaceId, name: "（未知城市）", localName: null },
+      city: cities.find((c) => c.id === segment.cityPlaceId) ?? { id: segment.cityPlaceId, name: "（未知城市）", localName: null, englishName: null },
       suggestedNightsMin: segment.suggestedNightsMin,
       suggestedNightsMax: segment.suggestedNightsMax,
       suggestionReason: segment.suggestionReason,

@@ -10,6 +10,9 @@ import { addItem, createTrip, getTripView } from "@/trip/core";
 import { requestItemConsult } from "./consult";
 import type { ConsultModel, ConsultOutput, ConsultRequest } from "./consult-model";
 import { AiUnavailableError } from "./skeleton-model";
+import { tripAiUsage, usageByProposal } from "./usage";
+
+const FAKE_USAGE = { model: "claude-opus-5-5", inputTokens: 1000, outputTokens: 500, cacheWriteTokens: 0, cacheReadTokens: 2000 };
 
 // 以替身模型測試，不呼叫 AI。
 
@@ -20,7 +23,7 @@ function fakeModel(answers: ConsultOutput[]) {
       requests.push(input);
       const next = answers.shift();
       if (!next) throw new Error("替身沒有更多回答");
-      return next;
+      return { output: next, usage: FAKE_USAGE };
     },
   };
   return { model, requests };
@@ -102,6 +105,9 @@ describe.skipIf(!testDatabaseUrl)("卡片的 AI 諮詢", () => {
     expect(proposal.operations).toEqual([
       { op: "update_item", itemId: tower, changes: { description: "下午光線好、人較少", time: { type: "slot", slot: "afternoon" } } },
     ]);
+    // 這次呼叫的用量連到提案，也計入行程的用量總表。
+    expect((await usageByProposal(db, [proposalId])).get(proposalId)).toMatchObject({ calls: 1, inputTokens: 1000, outputTokens: 500 });
+    expect((await tripAiUsage(db, tripId)).byFeature).toEqual([expect.objectContaining({ feature: "consult", calls: 1 })]);
     await acceptProposal(db, owner, proposalId, [0]);
     const view = await getTripView(db, tripId);
     expect(view.segments[0].days[1].variants[0].items.find((i) => i.id === tower)?.time).toEqual({ type: "slot", slot: "afternoon" });
@@ -112,8 +118,8 @@ describe.skipIf(!testDatabaseUrl)("卡片的 AI 諮詢", () => {
     const day1 = view.segments[0].days[0].variants[0].id;
     const day5 = view.segments[0].days[4].variants[0].id;
     const segments = [
-      { segmentId: view.segments[0].id, city: "里斯本", nights: 4, reason: "里斯本四晚就夠" },
-      { segmentId: view.segments[1].id, city: "波多", nights: 5, reason: "波多多一晚去杜羅河谷" },
+      { segmentId: view.segments[0].id, city: "里斯本", localName: "Lisboa", englishName: "Lisbon", nights: 4, reason: "里斯本四晚就夠" },
+      { segmentId: view.segments[1].id, city: "波多", localName: "Porto", englishName: "Porto", nights: 5, reason: "波多多一晚去杜羅河谷" },
     ];
     const fake = fakeModel([
       // 第一次：把法朵移到第 5 天（縮短後不存在）。

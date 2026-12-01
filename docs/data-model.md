@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.2
+# TripWorld 資料結構 v0.3.3
 
 - 日期：2026-12-01
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.3 | 2026-12-01：`Trip` 新增出發地機場與往返所需天數（`originAirport`、`arriveOffsetDays`、`homeOffsetDays`、去回程備註）；`Place` 新增 `englishName`；新增 `AiCall`（每次 AI 呼叫的 token 與預估費用）；遷移檔 `0006_ai_usage_travel` |
 | v0.3.2 | 2026-12-01：新增 `TripDraft` 與 `TripDraftVersion`（建立行程前的 AI 草案，遷移檔 `0005_trip_draft`）；卡片的 AI 諮詢提案使用 `item`、`segment` 範圍 |
 | v0.3.1 | 2026-11-30：`DayVariant` 與 `TipSection` 新增 `localTitle`（當地語言標題），保留舊行程的日文副標（遷移檔 `0001_local_title`） |
 | v0.3 | 依地圖服務條款調整 `Place`：座標改為 30 天期限的快取、名稱不取自地圖服務、連結由識別碼組成；登入相關資料表改由 Better Auth 管理 |
@@ -459,6 +460,36 @@ type TripDraftVersion = { id: string; draftId: string; version: number; instruct
 - 草案不是行程，不經行程核心邏輯；確定後才以 `createTrip` 等核心函式建立行程，勾選的景點放進未排入。
 - 每次 AI 產生內容（第一版與每次修改）新增一個版本；使用者自己的修改只更新 `content`。
 - 景點名稱由 AI 或使用者撰寫，不保存地圖服務回傳的名稱；建立行程時才經地點服務對應。
+- 草案的 `period.startDate` 是抵達第一個城市（第一晚）的日期；`arriveOffset`、`homeOffset` 記錄去程與回程各需幾天，離家日與回到家日由此推算。
+
+### 往返日期與出發地
+
+```ts
+// Trip 的欄位（節錄）
+originAirport?: string;    // IATA 代碼，例如 TPE
+arriveOffsetDays: number;  // 0–3：離家日 = startDate − arriveOffsetDays
+homeOffsetDays: number;    // 0–3：回到家日 = startDate + totalNights + homeOffsetDays
+outboundNote?: string; returnNote?: string;
+```
+
+- 以相差天數記錄，城市段的晚數改變時，回到家日自動跟著移動。
+- 出發地預設依連線位置推定（部署平台提供的國家與座標標頭），台灣一律桃園；位置只在當下推定，不保存。
+
+### AI 用量
+
+```ts
+type AiCall = {
+  id: string; userId?: string; tripId?: string; draftId?: string; draftVersion?: number; proposalId?: string;
+  feature: "draft" | "draft_revise" | "skeleton" | "consult";
+  model: string;            // 實際回答的模型（伺服器端改用其他模型時以此計價）
+  inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number;
+  costUsd: number;          // 依公開價格估算
+  at: Date;
+};
+```
+
+- 呼叫失敗但已計費（拒答、截斷、格式錯誤）也照記。草案建立成行程時，草案的呼叫補上 `tripId`。
+- `usage_event` 仍用於每日次數上限；`ai_call` 只記用量與費用。
 
 ## 13. 修改紀錄與用量
 

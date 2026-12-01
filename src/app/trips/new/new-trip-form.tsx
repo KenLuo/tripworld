@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { CITY_SUGGESTIONS, guessTripTimezone } from "@/places/timezones";
 
+import { AirportSelect, OffsetSelect } from "../../_ui/airport-select";
 import { MinusIcon, PlusIcon } from "../../_ui/icons";
 import { seasonClass, seasonName, seasonOf } from "../../_ui/season";
 import { createTripAction } from "../actions";
@@ -11,9 +12,12 @@ import { segmentDates, shortDate } from "../format";
 
 const FALLBACK_TIMEZONES = Intl.supportedValuesOf("timeZone");
 
-export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: string }[] }) {
+export function NewTripForm({ wishes = [], defaultAirport }: { wishes?: { id: string; title: string }[]; defaultAirport: string }) {
   const [title, setTitle] = useState("");
   const [startDate, setStartDate] = useState("");
+  const [origin, setOrigin] = useState(defaultAirport);
+  const [arriveOffset, setArriveOffset] = useState(0);
+  const [homeOffset, setHomeOffset] = useState(0);
   const [manualTimezone, setManualTimezone] = useState("");
   const [segments, setSegments] = useState([{ city: "", nights: 3 }]);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +25,10 @@ export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: str
 
   const nights = segments.map((s) => Math.max(0, Number(s.nights) || 0));
   const total = nights.reduce((sum, n) => sum + n, 0);
-  const dates = startDate ? segmentDates(startDate, nights) : null;
+  // 出發日期是離家日；第一晚是抵達日。
+  const arriveDate = startDate ? shiftDate(startDate, arriveOffset) : "";
+  const dates = arriveDate ? segmentDates(arriveDate, nights) : null;
+  const homeDate = dates && dates.length ? shiftDate(dates[dates.length - 1].checkOut, homeOffset) : "";
   const detected = guessTripTimezone(segments.map((s) => s.city));
   const hasCity = segments.some((s) => s.city.trim());
   const timezone = detected?.timezone ?? (manualTimezone || null);
@@ -38,6 +45,7 @@ export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: str
           const result = await createTripAction({
             title,
             startDate,
+            travel: { originAirport: origin, arriveOffsetDays: arriveOffset, homeOffsetDays: homeOffset },
             timezone: detected ? undefined : manualTimezone,
             segments,
             wishIds: wishes.map((w) => w.id),
@@ -56,6 +64,12 @@ export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: str
             <span className="text-sm text-muted">出發日期</span>
             <input className="field" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
           </label>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_120px_120px]">
+          <AirportSelect value={origin} onChange={setOrigin} />
+          <OffsetSelect value={arriveOffset} onChange={setArriveOffset} label="抵達目的地" />
+          <OffsetSelect value={homeOffset} onChange={setHomeOffset} label="回程回到家" />
         </div>
 
         <fieldset className="flex flex-col gap-3">
@@ -167,7 +181,7 @@ export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: str
           <p className="font-display text-xl">{title || "未命名的行程"}</p>
           <p className="text-sm text-muted" data-testid="preview-summary">
             共 {total} 晚
-            {dates && dates.length > 0 && `，${shortDate(startDate)} 出發，${shortDate(dates[dates.length - 1].checkOut)} 回程`}
+            {dates && dates.length > 0 && `，${shortDate(startDate)} 出發，${shortDate(dates[dates.length - 1].checkOut)} 回程，${shortDate(homeDate)} 回到家`}
           </p>
           <ol className="mt-4 flex flex-col gap-2">
             {segments.map((segment, index) => {
@@ -196,4 +210,9 @@ export function NewTripForm({ wishes = [] }: { wishes?: { id: string; title: str
       </aside>
     </form>
   );
+}
+
+function shiftDate(date: string, days: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
