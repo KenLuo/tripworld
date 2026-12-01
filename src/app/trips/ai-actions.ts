@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 
 import { requestItemConsult } from "@/ai/consult";
 import { consultModelFromEnv } from "@/ai/consult-model";
+import { type DailyTarget, requestDailyProposal } from "@/ai/daily";
+import { dailyModelFromEnv } from "@/ai/daily-model";
 import { AiQuotaError } from "@/ai/quota";
 import { requestSkeletonProposal, type SkeletonInput } from "@/ai/skeleton";
 import { AiUnavailableError, skeletonModelFromEnv } from "@/ai/skeleton-model";
@@ -51,6 +53,32 @@ export async function requestItemConsultAction(tripId: string, itemId: string, i
       tripId,
       itemId,
       instruction,
+    );
+  } catch (error) {
+    if (
+      error instanceof AiUnavailableError ||
+      error instanceof AiQuotaError ||
+      error instanceof ProposalError ||
+      error instanceof PermissionError ||
+      error instanceof TripRuleError
+    ) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+  redirect(`/trips/${tripId}/proposals`);
+}
+
+// 請 AI 排整個城市段或單一天的每日行程。結果是提案，完成後到「AI 提案」分頁檢視。
+export async function requestDailyAction(tripId: string, target: DailyTarget, preferences: string): Promise<ActionResult> {
+  try {
+    await requestDailyProposal(
+      getDb(),
+      { model: dailyModelFromEnv(), places: placesProviderFromEnv() },
+      await getActor(),
+      tripId,
+      target,
+      preferences,
     );
   } catch (error) {
     if (

@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-12-01
-- 範圍：`main` 的全部檔案（#1 至 #13 已合併），加上分支新增與修改的檔案（標示 Q）
+- 範圍：`main` 的全部檔案（#1 至 #15 已合併），加上分支新增與修改的檔案（標示 R）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -25,7 +25,8 @@
 | N | 11/30 | T12 提案引擎（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #11 |
 | O | 12/01 | T13 AI 骨架提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #12 |
 | P | 12/01 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #13 |
-| Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #14 |
+| R | 12/01 | T14 AI 每日提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -137,6 +138,9 @@
 | `src/ai/draft.test.ts` | 草案測試，7 項（4 項需要資料庫），替身模型 | P |
 | `src/ai/consult-model.ts`、`src/ai/consult.ts` | 卡片的 AI 諮詢：格式、檢查、轉成提案 | P |
 | `src/ai/consult.test.ts` | 卡片諮詢測試，4 項，需要資料庫，替身模型 | P 建立，Q 修改 |
+| `src/ai/daily-model.ts`、`src/ai/daily.ts` | T14 每日提案：格式、檢查、轉成提案 | R |
+| `src/ai/daily.test.ts` | 每日提案測試，4 項，需要資料庫，替身模型 | R |
+| `src/app/trips/[tripId]/days/ai-daily.tsx` | 每日畫面的「請 AI 排行程」 | R |
 | `src/ai/usage.ts`、`src/ai/usage-types.ts` | AI 呼叫的用量紀錄與彙總（草案版本、提案、行程） | Q |
 | `src/ai/pricing.ts`、`src/ai/pricing.test.ts` | 公開價格與費用估算、顯示格式；測試 2 項 | Q |
 | `src/ai/draft-dates.ts` | 草案的往返日期推算（畫面與伺服器共用） | Q |

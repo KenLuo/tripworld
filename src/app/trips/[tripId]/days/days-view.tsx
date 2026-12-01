@@ -23,6 +23,7 @@ import {
   updateVariantAction,
 } from "./actions";
 import { AiConsult } from "./ai-consult";
+import { AiDailyPanel } from "./ai-daily";
 import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
 import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, timeLabel } from "./periods";
@@ -103,6 +104,16 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
           <p className="rounded-2xl bg-season-bg p-3 text-sm text-season-deep" data-testid="notice">
             {notice}
           </p>
+        )}
+        {data.access.canUseAi && (
+          <AiDailyPanel
+            key={`ai-${day.id}`}
+            tripId={data.trip.id}
+            dayId={day.id}
+            segmentId={day.segment.id}
+            city={day.segment.city.name}
+            segmentDays={day.segment.days.length}
+          />
         )}
         <DayVariants key={day.id} day={day} ctx={ctx} />
         <div className="flex justify-between text-sm">

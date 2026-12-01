@@ -106,6 +106,7 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   draft_revise: "修改草案",
   skeleton: "建議城市與天數",
   consult: "卡片的問 AI",
+  daily: "排每日行程",
 };
 
 /** 一趟行程的 AI 用量總表：合計、依功能、最近的呼叫（權限由呼叫端檢查）。 */
