@@ -26,7 +26,7 @@
 | O | 12/01 | T13 AI 骨架提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #12 |
 | P | 12/01 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #13 |
 | Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #14 |
-| R | 12/01 | T14 AI 每日提案（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | 待開 |
+| R | 12/01 | T14 AI 每日提案、T11 景點卡頁、T15 AI 景點卡與住宿建議（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #16 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -140,6 +140,11 @@
 | `src/ai/consult.test.ts` | 卡片諮詢測試，4 項，需要資料庫，替身模型 | P 建立，Q 修改 |
 | `src/ai/daily-model.ts`、`src/ai/daily.ts` | T14 每日提案：格式、檢查、轉成提案 | R |
 | `src/ai/daily.test.ts` | 每日提案測試，4 項，需要資料庫，替身模型 | R |
+| `src/ai/cards-model.ts`、`src/ai/cards.ts` | T15 AI 景點卡與住宿建議：格式、檢查、提案、住宿建議的儲存與讀取 | R |
+| `src/ai/cards.test.ts` | 景點卡與住宿建議測試，3 項，需要資料庫，替身模型 | R |
+| `src/app/trips/[tripId]/places/` | 「景點與住宿」分頁：景點卡（檢視、篩選、編輯）、AI 寫卡按鈕、住宿建議 | R |
+| `e2e/places.spec.ts` | 景點卡與住宿建議的端對端測試，1 項 | R |
+| `drizzle/0007_lodging_search.sql`、`drizzle/meta/0007_snapshot.json` | 第八個遷移檔：住宿建議、網路搜尋次數 | R |
 | `src/app/trips/[tripId]/days/ai-daily.tsx` | 每日畫面的「請 AI 排行程」 | R |
 | `src/ai/usage.ts`、`src/ai/usage-types.ts` | AI 呼叫的用量紀錄與彙總（草案版本、提案、行程） | Q |
 | `src/ai/pricing.ts`、`src/ai/pricing.test.ts` | 公開價格與費用估算、顯示格式；測試 2 項 | Q |
