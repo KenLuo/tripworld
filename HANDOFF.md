@@ -1,7 +1,7 @@
 # TripWorld 進度交接
 
-- 交接日期：2026-11-30（T12 完成後更新）
-- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9、介面改版、T7、T10、T12 由 Claude Code 雲端工作階段完成
+- 交接日期：2026-12-01（T13 完成後更新）
+- 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9、介面改版、T7、T10、T12、T13 由 Claude Code 雲端工作階段完成
 - 只記載已確認的事實；不確定處標示「待確認」
 
 ## 程式庫現況
@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #10 已於 2026-11-30 依序合併進 `main`。T7 在分支 `claude/upbeat-keller-yoewqg`。
+#1 至 #11 已合併進 `main`（#11 於 2026-12-01）。T13 在分支 `claude/upbeat-keller-yoewqg`。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -27,12 +27,10 @@
 | #8 | 登入按鈕在請求被拒絕時顯示原因 | 已合併 |
 | #9 | T8：骨架畫面與端對端測試 | 已合併 |
 | #10 | 介面改版、時區自動判斷、T9 每日畫面 | 已合併 |
-| #11 | T12 提案引擎 | 提案格式驗證、引用檢查、骨架限制；差異說明；逐項採用（同一交易、經核心邏輯與權限）；修改紀錄記下提案；整批還原；「AI 提案」分頁 | `src/proposals/`、`src/app/trips/[tripId]/proposals/`、`drizzle/0004_proposal_decision.sql` |
-| T10 願望清單 | 一句話或地圖連結經地點服務整理成條目；狀態與標籤篩選；勾選條目建立行程（放進未排入）；條目排入某一天後狀態自動變更 | `src/wishes/`、`src/app/wishes/`、`src/trip/core.ts`（`syncWishStatuses`） |
-| T7 地點服務 | 待合併 |
-| 待開 | T10 願望清單、T12 提案引擎 | 分支 `claude/upbeat-keller-yoewqg` |
+| #11 | T7 地點服務、T10 願望清單、T12 提案引擎 | 已合併（2026-12-01） |
+| 待開 | T13 AI 骨架提案 | 分支 `claude/upbeat-keller-yoewqg` |
 
-正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。T8 沒有新的遷移。
+正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。
 
 合併 #4 後 `main` 上的自動檢查失敗過一次：測試本身全數通過，但刪除臨時資料庫時連線被強制中斷，產生未處理的錯誤。這是時序造成的偶發問題，已由 #5 修正。
 
@@ -46,12 +44,15 @@
 | T5 行程核心邏輯 | 建立行程；城市段增刪、排序、調整晚數；備案版本；項目增刪改搬；還原；讀取整趟行程 | `src/trip/core.ts`、`src/test/db.ts` |
 | T4 登入與權限 | Better Auth 加 Google 登入；邀請名單（建立帳號前、每次登入前各檢查一次）；第一位管理者由 `ADMIN_EMAILS` 指定；權限判斷的唯一模組；登入頁、邀請名單管理頁 | `src/auth/`、`src/app/login/`、`src/app/admin/invites/`、`src/app/api/auth/[...all]/route.ts`、`drizzle/0002_auth_tables.sql` |
 | T8 骨架畫面 | 行程列表、建立行程、行程頁（城市段、晚數加減、拖曳排序、總天數固定的調配、加入與移除城市、成員管理）、管理者加入範例行程；端對端測試框架與 CI | `src/app/trips/`、`src/trip/read.ts`、`src/places/cities.ts`、`e2e/`、`playwright.config.ts` |
+| T13 AI 骨架提案 | 依總晚數、想去的城市、願望清單與偏好請 Claude 分配城市段（晚數、建議範圍、理由、段間交通）；程式檢查並重試一次；轉成骨架提案；換一種分配；每日次數上限 | `src/ai/`、`src/app/trips/ai-actions.ts`、`src/app/trips/[tripId]/ai-skeleton-form.tsx` |
+| T12 提案引擎 | 提案格式驗證、引用檢查、骨架限制；差異說明；逐項採用（同一交易、經核心邏輯與權限）；修改紀錄記下提案；整批還原；「AI 提案」分頁 | `src/proposals/`、`src/app/trips/[tripId]/proposals/`、`drizzle/0004_proposal_decision.sql` |
+| T10 願望清單 | 一句話或地圖連結經地點服務整理成條目；狀態與標籤篩選；勾選條目建立行程（放進未排入）；條目排入某一天後狀態自動變更 | `src/wishes/`、`src/app/wishes/`、`src/trip/core.ts`（`syncWishStatuses`） |
 | T7 地點服務 | 以名稱或地圖連結查詢 Google Places（只取識別碼與座標）；查詢快取、用量與每趟上限；未驗證地點；30 天座標清除排程；建立行程以座標判斷時區；每日畫面項目可填地點 | `src/places/`、`src/app/api/cron/purge-geo/`、`drizzle/0003_place_lookup.sql` |
 | 介面改版 | 溫暖悠閒的視覺、電腦版多欄與手機版、深色模式、季節配色、依城市自動判斷時區 | `src/app/globals.css`、`src/app/_ui/`、`src/app/trips/trip-hero.tsx`、`src/places/timezones.ts` |
 | T9 每日畫面 | 依時段分組的項目；新增、編輯、刪除、拖曳；重點；如何抵達；備案切換；擇一；未排入；天氣 | `src/app/trips/[tripId]/days/`、`src/trip/read.ts`（`getTripDays`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-單元與整合測試共 167 項（T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 7 項（`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 2、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 1），以 `npm run test:e2e` 執行，CI 會跑。
+單元與整合測試共 174 項（T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 112 項需要 `TEST_DATABASE_URL`。端對端測試 8 項（`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 2、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2），以 `npm run test:e2e` 執行，CI 會跑。
 
 非程式的產出：
 
@@ -84,15 +85,14 @@
 
 | 順序 | 任務 | 前置 | 備註 |
 |---|---|---|---|
-| 1 | T13 AI 骨架提案 | T7、T12、Claude API 金鑰 | |
-| 2 | T14 AI 每日提案 | T13 | |
-| 3 | T11 景點卡編輯 | T9 | 可延後 |
-| 4 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
-| 5 | T16 里程碑驗收 | 全部 | |
+| 1 | T14 AI 每日提案 | T13 | |
+| 2 | T11 景點卡編輯 | T9 | 可延後 |
+| 3 | T15 AI 景點卡與飯店推薦 | T11、T14 | 可延後 |
+| 4 | T16 里程碑驗收 | 全部 | |
 
 里程碑二（目標 2027-01-10，底線 01-20）與里程碑三（目標 2027-01-24）尚未拆解任務。
 
-Google Cloud 已設定完成（2026-11-30）。擁有者尚未申請的帳號：Claude API、Cloudflare R2（狀態待確認）。
+Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `ANTHROPIC_API_KEY`（2026-12-01）；`CRON_SECRET` 已設定。擁有者尚未申請的帳號：Cloudflare R2（里程碑三之前）。
 
 ## 重要設計決策與理由
 
@@ -147,7 +147,8 @@ Google Cloud 已設定完成（2026-11-30）。擁有者尚未申請的帳號：
 - 地點的國家代碼沒有寫入（地圖服務回傳的內容不保存）。
 - 願望清單的地點查詢沒有每位使用者的次數上限（規格的 `user_daily_ai` 是 AI 用；地點查詢的個人上限尚未訂）。
 - 願望條目目前只能在建立行程時帶入；既有行程「從願望清單加入」的操作還沒做。
-- 提案目前只能由程式建立（測試與之後的 T13、T14）；畫面上還沒有「請 AI 提案」的入口，要等 Claude API 金鑰與 T13。
+- 實際呼叫 Claude API 只能在正式環境驗證（開發環境沒有金鑰）。一次骨架提案約需半分鐘；若超過 Vercel 函式的執行時間上限會中斷，需在正式環境觀察。
+- 每日畫面還沒有「請 AI 安排這一天」的入口，待 T14。
 - 提案的操作不含新增訂位；景點卡、行程資訊的操作採用後不能還原。
 - 每日畫面的拖曳只限同一時段內；換時段要改時間。
 - 時區判斷：有地圖服務時以城市座標判斷；查不到座標才用常見城市對照表或請使用者選。

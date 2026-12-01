@@ -6,6 +6,7 @@ import { getDb } from "@/db/client";
 import { getTripPage } from "@/trip/read";
 
 import { TripHero } from "../trip-hero";
+import { AiSkeletonForm } from "./ai-skeleton-form";
 import { Members } from "./members";
 import { SegmentEditor } from "./segment-editor";
 
@@ -40,7 +41,18 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
           canEdit={page.access.canEdit}
           segments={page.segments}
           unscheduledCount={page.unscheduledCount}
-          sidebar={page.access.canManageMembers ? <Members tripId={page.trip.id} members={page.members} /> : null}
+          sidebar={
+            <>
+              {page.access.canUseAi && (
+                <AiSkeletonForm
+                  tripId={page.trip.id}
+                  totalNights={page.trip.totalNights}
+                  cities={page.segments.map((s) => s.city.name)}
+                />
+              )}
+              {page.access.canManageMembers && <Members tripId={page.trip.id} members={page.members} />}
+            </>
+          }
         />
       </div>
     </>

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import type { Change } from "@/proposals/describe";
 
 import type { ActionResult } from "../../action-utils";
+import { requestSkeletonAction } from "../../ai-actions";
 import { acceptProposalAction, rejectProposalAction, undoProposalAction } from "./actions";
 
 type ProposalView = {
@@ -36,7 +37,17 @@ const STATUS_LABEL = {
 
 const when = (iso: string) => new Date(iso).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export function ProposalList({ proposals, canDecide }: { proposals: ProposalView[]; canDecide: boolean }) {
+export function ProposalList({
+  tripId,
+  proposals,
+  canDecide,
+  canAskAlternative,
+}: {
+  tripId: string;
+  proposals: ProposalView[];
+  canDecide: boolean;
+  canAskAlternative: boolean;
+}) {
   const [feedback, setFeedback] = useState<ActionResult>({});
   const [pending, startTransition] = useTransition();
   const act = (request: () => Promise<ActionResult>) =>
@@ -53,6 +64,16 @@ export function ProposalList({ proposals, canDecide }: { proposals: ProposalView
           AI 不會直接改行程，只會提出變更。看過差異、勾選要採用的項目後才會寫入；採用後還可以整批還原。
         </p>
       </div>
+      {canAskAlternative && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => act(() => requestSkeletonAction(tripId, { alternative: true }))}
+          className="btn-ghost self-start text-sm"
+        >
+          {pending ? "AI 規劃中，約需半分鐘…" : "換一種城市與天數的分配"}
+        </button>
+      )}
       {feedback.error && (
         <p role="alert" className="rounded-2xl bg-danger/10 p-3 text-sm text-danger">
           {feedback.error}
