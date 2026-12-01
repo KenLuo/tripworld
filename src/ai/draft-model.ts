@@ -1,10 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 
 import { transitModes } from "@/db/json-types";
 
-import { AI_MODEL, AiUnavailableError } from "./skeleton-model";
+import { structuredCall } from "./claude";
 
 // 建立行程前的 AI 草案：旅遊期間、城市與晚數、每個城市的推薦景點。
 
@@ -74,36 +73,7 @@ export interface DraftModel {
 }
 
 export function claudeDraftModel(client = new Anthropic()): DraftModel {
-  return {
-    async propose({ instructions, request }) {
-      try {
-        // 草案內容較長，用串流避免逾時，再取完整結果。
-        const stream = client.beta.messages.stream({
-          model: AI_MODEL,
-          max_tokens: 32000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          output_config: { effort: "medium", format: betaZodOutputFormat(draftOutputSchema) },
-          system: [{ type: "text", text: instructions, cache_control: { type: "ephemeral" } }],
-          messages: [{ role: "user", content: request }],
-        });
-        const response = await stream.finalMessage();
-        if (response.stop_reason === "refusal") throw new AiUnavailableError("AI 這次無法回答，請換個說法再試");
-        if (response.stop_reason === "max_tokens") throw new AiUnavailableError("AI 的回答太長被截斷，請縮小範圍再試");
-        const text = response.content.find((b) => b.type === "text");
-        const parsed = draftOutputSchema.safeParse(text && text.type === "text" ? JSON.parse(text.text) : null);
-        if (!parsed.success) throw new AiUnavailableError("AI 的回答格式不正確，請再試一次");
-        return parsed.data;
-      } catch (error) {
-        if (error instanceof AiUnavailableError) throw error;
-        if (error instanceof SyntaxError) throw new AiUnavailableError("AI 的回答格式不正確，請再試一次");
-        if (error instanceof Anthropic.RateLimitError) throw new AiUnavailableError("AI 服務忙碌中，請稍後再試");
-        if (error instanceof Anthropic.AuthenticationError) throw new AiUnavailableError("AI 服務的金鑰無效，請聯絡管理者");
-        if (error instanceof Anthropic.APIError) throw new AiUnavailableError("AI 服務暫時無法使用，請稍後再試");
-        throw error;
-      }
-    },
-  };
+  return { propose: (input) => structuredCall(client, draftOutputSchema, input) };
 }
 
 export function draftModelFromEnv(): DraftModel | null {

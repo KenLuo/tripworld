@@ -22,6 +22,7 @@ import {
   updateItemAction,
   updateVariantAction,
 } from "./actions";
+import { AiConsult } from "./ai-consult";
 import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
 import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, timeLabel } from "./periods";
@@ -32,6 +33,7 @@ type Variant = Day["variants"][number];
 type Ctx = {
   tripId: string;
   canEdit: boolean;
+  canUseAi: boolean;
   places: TripDays["places"];
   lines: TripDays["lines"];
   moveOptions: MoveTarget[];
@@ -70,6 +72,7 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
   const ctx: Ctx = {
     tripId: data.trip.id,
     canEdit: data.access.canEdit,
+    canUseAi: data.access.canUseAi,
     places: data.places,
     lines: data.lines,
     moveOptions,
@@ -436,6 +439,7 @@ function OrderedItems({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
 
 function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; ctx: Ctx }) {
   const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     disabled: !ctx.canEdit || editing,
@@ -525,6 +529,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
             <span>{arrival}</span>
           </p>
         )}
+        {asking && <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} />}
       </div>
       {ctx.canEdit && (
         <div className="flex shrink-0 flex-col items-end justify-between gap-2">
@@ -539,6 +544,16 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
             <GripIcon size={16} />
           </button>
           <span className="flex gap-2 text-xs">
+            {ctx.canUseAi && !asking && (
+              <button
+                type="button"
+                onClick={() => setAsking(true)}
+                className="text-season-deep underline underline-offset-2 hover:text-ink"
+                aria-label={`問 AI 怎麼調整「${item.title}」`}
+              >
+                問 AI
+              </button>
+            )}
             <button type="button" onClick={() => setEditing(true)} className="text-muted underline underline-offset-2 hover:text-ink" aria-label={`編輯「${item.title}」`}>
               編輯
             </button>
@@ -586,24 +601,9 @@ function UnscheduledTray({ items, day, ctx }: { items: DayItem[]; day: NavDay; c
           <ul className="flex flex-col gap-2" data-testid="unscheduled">
             {[...items]
               .sort((a, b) => a.order - b.order)
-              .map((item) => {
-                const meta = KIND_META[item.kind];
-                return (
-                  <li key={item.id} className="flex items-center gap-2 rounded-2xl bg-paper p-2.5">
-                    <meta.Icon size={16} className="shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1 truncate text-sm">{item.title}</span>
-                    {ctx.canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => ctx.act(() => moveItemAction(ctx.tripId, item.id, primary.id))}
-                        className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs text-season-deep"
-                      >
-                        排入 {shortDate(day.date)}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
+              .map((item) => (
+                <UnscheduledItem key={item.id} item={item} date={day.date} primaryId={primary.id} ctx={ctx} />
+              ))}
           </ul>
         )}
         {ctx.canEdit &&
@@ -627,5 +627,40 @@ function UnscheduledTray({ items, day, ctx }: { items: DayItem[]; day: NavDay; c
           ))}
       </div>
     </aside>
+  );
+}
+
+function UnscheduledItem({ item, date, primaryId, ctx }: { item: DayItem; date: string; primaryId: string; ctx: Ctx }) {
+  const [asking, setAsking] = useState(false);
+  const meta = KIND_META[item.kind];
+  return (
+    <li className="rounded-2xl bg-paper p-2.5">
+      <div className="flex items-center gap-2">
+        <meta.Icon size={16} className="shrink-0 text-muted" />
+        <span className="min-w-0 flex-1 truncate text-sm" title={item.description ?? undefined}>
+          {item.title}
+        </span>
+        {ctx.canUseAi && !asking && (
+          <button
+            type="button"
+            onClick={() => setAsking(true)}
+            className="shrink-0 text-xs text-muted underline underline-offset-2 hover:text-ink"
+            aria-label={`問 AI 怎麼安排「${item.title}」`}
+          >
+            問 AI
+          </button>
+        )}
+        {ctx.canEdit && (
+          <button
+            type="button"
+            onClick={() => ctx.act(() => moveItemAction(ctx.tripId, item.id, primaryId))}
+            className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs text-season-deep"
+          >
+            排入 {shortDate(date)}
+          </button>
+        )}
+      </div>
+      {asking && <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} />}
+    </li>
   );
 }

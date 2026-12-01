@@ -77,3 +77,22 @@ test("AI 草案：勾選、自己加景點、調整晚數後建立行程，景�
   await expect(unscheduled).toContainText("法朵之家");
   await expect(unscheduled).not.toContainText("百年蛋塔");
 });
+
+test("卡片的問 AI：沒有設定 AI 服務時說明原因", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("諮詢測試");
+  await page.getByLabel("出發日期").fill("2027-02-03");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("里斯本");
+  await page.getByLabel("第 1 個城市的晚數").fill("3");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await page.getByRole("button", { name: "先記下一個想去的地方" }).click();
+  await page.getByLabel("項目名稱").fill("貝倫塔");
+  await page.getByRole("button", { name: "加入暫存區" }).click();
+  await page.getByRole("button", { name: "問 AI 怎麼安排「貝倫塔」" }).click();
+  await page.getByLabel("想怎麼調整「貝倫塔」").fill("排在第二天上午");
+  await page.getByRole("button", { name: "請 AI 建議" }).click();
+  await expect(page.getByRole("form", { name: "問 AI：貝倫塔" }).getByRole("alert")).toContainText("尚未設定 AI 服務");
+});

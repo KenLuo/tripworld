@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 
+import { requestItemConsult } from "@/ai/consult";
+import { consultModelFromEnv } from "@/ai/consult-model";
 import { AiQuotaError } from "@/ai/quota";
 import { requestSkeletonProposal, type SkeletonInput } from "@/ai/skeleton";
 import { AiUnavailableError, skeletonModelFromEnv } from "@/ai/skeleton-model";
@@ -23,6 +25,32 @@ export async function requestSkeletonAction(tripId: string, input: SkeletonInput
       await getActor(),
       tripId,
       input,
+    );
+  } catch (error) {
+    if (
+      error instanceof AiUnavailableError ||
+      error instanceof AiQuotaError ||
+      error instanceof ProposalError ||
+      error instanceof PermissionError ||
+      error instanceof TripRuleError
+    ) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+  redirect(`/trips/${tripId}/proposals`);
+}
+
+// 卡片的 AI 諮詢：針對某一項提出調整。結果是提案，完成後到「AI 提案」分頁檢視。
+export async function requestItemConsultAction(tripId: string, itemId: string, instruction: string): Promise<ActionResult> {
+  try {
+    await requestItemConsult(
+      getDb(),
+      { model: consultModelFromEnv(), places: placesProviderFromEnv() },
+      await getActor(),
+      tripId,
+      itemId,
+      instruction,
     );
   } catch (error) {
     if (
