@@ -31,6 +31,7 @@ import {
   transferNightsAction,
 } from "../actions";
 import { ArrowDownIcon, GripIcon, MinusIcon, PlusIcon, SwapIcon } from "../../_ui/icons";
+import { NumberField } from "../../_ui/number-field";
 import { seasonClass, seasonName, seasonOf } from "../../_ui/season";
 import { describeArrival, segmentDates, shortDate } from "../format";
 
@@ -339,12 +340,12 @@ function TransferForm({
         </select>
         <span className="text-muted">調</span>
         <span className="flex items-center gap-2">
-          <input
-            type="number"
+          <NumberField
             min={1}
             value={nights}
-            onChange={(e) => setNights(Number(e.target.value))}
+            onValueChange={setNights}
             className="field !w-20"
+            required
             aria-label="調配晚數"
           />
           <span className="text-muted">晚</span>
@@ -394,11 +395,11 @@ function AddSegmentForm({ tripId, onError }: { tripId: string; onError: (message
           placeholder="城市名稱"
           className="field min-w-0 flex-1"
         />
-        <input
-          type="number"
+        <NumberField
           min={1}
           value={nights}
-          onChange={(e) => setNights(Number(e.target.value))}
+          onValueChange={setNights}
+          required
           aria-label="新城市晚數"
           className="field !w-16"
         />

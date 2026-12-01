@@ -6,6 +6,7 @@ import { CITY_SUGGESTIONS, guessTripTimezone } from "@/places/timezones";
 
 import { AirportSelect, OffsetSelect } from "../../_ui/airport-select";
 import { MinusIcon, PlusIcon } from "../../_ui/icons";
+import { NumberField } from "../../_ui/number-field";
 import { seasonClass, seasonName, seasonOf } from "../../_ui/season";
 import { createTripAction } from "../actions";
 import { segmentDates, shortDate } from "../format";
@@ -95,13 +96,12 @@ export function NewTripForm({ wishes = [], defaultAirport }: { wishes?: { id: st
               </label>
               <label className="flex w-20 flex-col gap-1 sm:w-24">
                 <span className="text-xs text-muted">晚數</span>
-                <input
+                <NumberField
                   className="field"
-                  type="number"
                   min={1}
                   inputMode="numeric"
                   value={segment.nights}
-                  onChange={(e) => update(index, { nights: Number(e.target.value) })}
+                  onValueChange={(value) => update(index, { nights: value })}
                   required
                   aria-label={`第 ${index + 1} 個城市的晚數`}
                 />

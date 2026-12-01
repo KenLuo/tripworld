@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 
 import { AirportSelect } from "../../_ui/airport-select";
+import { NumberField } from "../../_ui/number-field";
 import { startDraftAction } from "../drafts/actions";
 
 // 建立行程的第一步：給 AI 條件，請它擬一份草案（往返日期、城市與晚數、推薦景點）。
@@ -109,11 +110,11 @@ export function AiDraftForm({ defaultAirport }: { defaultAirport: string }) {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">至少幾天</span>
-              <input className="field" type="number" min={2} max={120} value={daysMin} onChange={(e) => setDaysMin(Number(e.target.value))} required aria-label="至少幾天" />
+              <NumberField className="field" min={2} max={120} value={daysMin} onValueChange={setDaysMin} required aria-label="至少幾天" />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">最多幾天</span>
-              <input className="field" type="number" min={2} max={120} value={daysMax} onChange={(e) => setDaysMax(Number(e.target.value))} required aria-label="最多幾天" />
+              <NumberField className="field" min={2} max={120} value={daysMax} onValueChange={setDaysMax} required aria-label="最多幾天" />
             </label>
           </div>
         )}
