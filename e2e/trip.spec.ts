@@ -12,6 +12,7 @@ const segment = (page: Page, city: string) => segments(page).filter({ hasText: c
 
 test("建立兩個城市段的行程，調整晚數後日期立即更新", async ({ page }) => {
   await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
   await page.getByLabel("行程名稱").fill("葡萄牙之旅");
   await page.getByLabel("出發日期").fill("2027-02-03");
   await page.getByLabel("第 1 個城市", { exact: true }).fill("里斯本");
