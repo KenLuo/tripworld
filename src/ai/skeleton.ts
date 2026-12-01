@@ -9,6 +9,7 @@ import { createProposal, ProposalError } from "@/proposals/engine";
 import type { Operation } from "@/proposals/operations";
 import { getTripView } from "@/trip/core";
 
+import { describeTripForAi } from "./context";
 import { chargeAi } from "./quota";
 import { AiUnavailableError, type SkeletonModel, type SkeletonOutput } from "./skeleton-model";
 
@@ -27,7 +28,13 @@ export const SKELETON_INSTRUCTIONS = `你是一位資深的自助旅行規劃顧
 - 交通：寫從上一個城市過來的主要交通方式與大約時間，例如「火車約 3 小時」。不要編造班次或精確時刻；不確定就寫大約。第一個城市的交通填 null。
 - 盡量避免頻繁換住宿；除非使用者要求，一個城市至少住兩晚。
 - 城市名稱用繁體中文（台灣用語）。
-- 摘要用一句話說明這個分配的想法。`;
+- 摘要用一句話說明這個分配的想法。
+
+如果行程已經有規劃（每日項目、航班、住宿），把它們當作背景與既定條件：
+- 已經排了很多每日項目或訂了住宿的城市，除非使用者要求，否則保留，晚數也盡量維持。
+- 航班日期已定時，總晚數以使用者給的為準，不要自行改變出發與回程。
+- 如果你縮短或移除某個城市，那幾天已排的項目會回到「未排入」；請在該城市或下一個城市的理由中說明哪些安排受影響。
+- 已排的景點代表使用者的興趣，安排其他城市時可以參考。`;
 
 export type SkeletonInput = {
   /** 總晚數；未提供時用行程目前的總晚數。 */
@@ -69,6 +76,7 @@ function buildRequest(context: {
   title: string;
   startDate: string;
   totalNights: number;
+  background: string;
   current: { city: string; nights: number }[];
   cities: string[];
   wishes: string[];
@@ -80,6 +88,10 @@ function buildRequest(context: {
     `出發日：${context.startDate}`,
     `總晚數：${context.totalNights}（各城市晚數加總必須剛好是這個數字）`,
     `目前的安排：${context.current.map((c) => `${c.city} ${c.nights} 晚`).join("、") || "尚未安排"}`,
+    "",
+    "目前已規劃的內容（背景資料）：",
+    context.background,
+    "",
   ];
   if (context.cities.length) lines.push(`想去的城市：${context.cities.join("、")}`);
   if (context.wishes.length) lines.push(`願望清單裡想去的地方（可據此選城市）：${context.wishes.join("、")}`);
@@ -173,10 +185,12 @@ export async function requestSkeletonProposal(db: Db, deps: SkeletonDeps, actor:
       ).map((p) => p.summary)
     : [];
 
+  const { text: background } = await describeTripForAi(db, tripId);
   const request = buildRequest({
     title: view.trip.title,
     startDate: view.trip.startDate,
     totalNights,
+    background,
     current: current.map((c) => ({ city: c.city, nights: c.nights })),
     cities: (input.cities ?? []).map((c) => c.trim()).filter(Boolean).slice(0, 20),
     wishes: wishes.map((w) => w.placeName ?? w.rawInput),

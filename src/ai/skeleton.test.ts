@@ -7,7 +7,7 @@ import { places, proposals, quotas, tripMembers, usageEvents, users, wishItems }
 import { acceptProposal, listProposals } from "@/proposals/engine";
 import { SKELETON_OPERATIONS } from "@/proposals/operations";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
-import { createTrip, getTripView } from "@/trip/core";
+import { addBooking, addItem, createTrip, getTripView } from "@/trip/core";
 
 import { AiQuotaError } from "./quota";
 import { checkSkeleton, requestSkeletonProposal } from "./skeleton";
@@ -129,6 +129,38 @@ describe.skipIf(!testDatabaseUrl)("AI 骨架提案", () => {
     expect(view.segments.every((s) => s.suggestionReason)).toBe(true);
     expect(view.segments[1].arrival).toEqual({ legs: [{ mode: "train" }], note: "火車約 40 分鐘" });
     expect(view.segments[0].arrival).toBeNull();
+  });
+
+  it("已規劃的每日項目、航班與未排入會當作背景交給 AI；不含敏感欄位", async () => {
+    const tripId = await portugal();
+    const view = await getTripView(db, tripId);
+    await addItem(db, tripId, "owner", {
+      kind: "sight",
+      title: "貝倫塔",
+      time: { type: "slot", slot: "morning" },
+      isKey: true,
+      source: "user",
+      variantId: view.segments[0].days[1].variants[0].id,
+    });
+    await addItem(db, tripId, "owner", { kind: "meal", title: "百年蛋塔", source: "user" });
+    await addBooking(db, tripId, {
+      kind: "flight",
+      status: "booked",
+      source: "user",
+      airline: "長榮航空",
+      flightNumber: "BR123",
+      confirmationCode: "SECRET1",
+      departAt: new Date("2027-02-03T00:00:00Z"),
+    });
+    const fake = fakeModel([{ summary: "維持", segments: [seg("里斯本", 5), seg("波多", 4)] }]);
+    await requestSkeletonProposal(db, { model: fake.model, places: null }, owner, tripId, {});
+    const request = fake.requests[0].request;
+    expect(request).toContain("2/4");
+    expect(request).toContain("上午 貝倫塔【重點】");
+    expect(request).toContain("未排入（還沒決定哪天）：\n- 百年蛋塔");
+    expect(request).toContain("長榮航空 BR123：2027-02-03 起飛");
+    expect(request).not.toContain("SECRET1");
+    expect(fake.requests[0].instructions).toContain("已經排了很多每日項目或訂了住宿的城市");
   });
 
   it("可以重排與移除城市", async () => {
