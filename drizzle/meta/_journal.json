@@ -36,6 +36,13 @@
       "when": 1796036696328,
       "tag": "0004_proposal_decision",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796108474739,
+      "tag": "0005_trip_draft",
+      "breakpoints": true
     }
   ]
 }

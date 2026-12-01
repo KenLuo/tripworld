@@ -14,6 +14,7 @@ const segmentNights = (page: Page) => page.getByRole("region", { name: "城市�
 
 test("提案：看差異、只採用部分項目、整批還原", async ({ page }) => {
   await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
   await page.getByLabel("行程名稱").fill("提案測試");
   await page.getByLabel("出發日期").fill("2027-02-03");
   await page.getByLabel("第 1 個城市", { exact: true }).fill("里斯本");
@@ -78,6 +79,7 @@ test("提案：看差異、只採用部分項目、整批還原", async ({ page 
 
 test("AI 骨架提案：沒有設定 AI 服務時說明原因，不建立提案", async ({ page }) => {
   await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
   await page.getByLabel("行程名稱").fill("AI 測試");
   await page.getByLabel("出發日期").fill("2027-02-03");
   await page.getByLabel("第 1 個城市", { exact: true }).fill("雅典");

@@ -297,6 +297,45 @@ export const wishItems = pgTable(
   (t) => [index("wish_item_user_idx").on(t.userId)],
 );
 
+// ---------- 行程草案（建立行程前的 AI 規劃） ----------
+
+// 建立行程前，AI 依使用者的條件提出草案（旅遊期間、城市與晚數、推薦景點）。
+// 草案本身是結構化資料，使用者可以勾選、增減，或請 AI 依指示修改；確定後才建立行程。
+export const tripDrafts = pgTable(
+  "trip_draft",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // 使用者給的條件（目的地、日期、天數、同行者、偏好），格式見 src/ai/draft.ts。
+    input: jsonb().$type<unknown>().notNull(),
+    // 目前的草案內容，格式見 src/ai/draft-model.ts。
+    content: jsonb().$type<unknown>().notNull(),
+    tripId: uuid().references(() => trips.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("trip_draft_user_idx").on(t.userId)],
+);
+
+// AI 每產生一次草案就留一個版本，可以回到先前的版本。
+export const tripDraftVersions = pgTable(
+  "trip_draft_version",
+  {
+    id: id(),
+    draftId: uuid()
+      .notNull()
+      .references(() => tripDrafts.id, { onDelete: "cascade" }),
+    version: integer().notNull(),
+    // 這一版是依什麼指示產生的（第一版為空）。
+    instruction: text(),
+    content: jsonb().$type<unknown>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("trip_draft_version_unique").on(t.draftId, t.version)],
+);
+
 // ---------- 行程 ----------
 
 export const trips = pgTable(

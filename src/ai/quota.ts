@@ -6,7 +6,7 @@ import { quotas, usageEvents } from "@/db/schema";
 // 每位使用者每日的 AI 呼叫次數上限（quota.user_daily_ai，未設定時用預設值）。
 // 「每日」以台灣時間的日曆日計算。
 
-export const DEFAULT_DAILY_AI_LIMIT = 20;
+export const DEFAULT_DAILY_AI_LIMIT = 50;
 
 export class AiQuotaError extends Error {
   constructor(public readonly limit: number) {

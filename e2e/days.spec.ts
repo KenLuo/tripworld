@@ -42,6 +42,7 @@ test("廣島範例行程：六天的標題與項目和舊行程逐項一致", as
 
 test("手機寬度：新增項目、拖曳排序、移到未排入再排回", async ({ page }) => {
   await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
   await page.getByLabel("行程名稱").fill("尾道小旅");
   await page.getByLabel("出發日期").fill("2027-04-01");
   await page.getByLabel("第 1 個城市", { exact: true }).fill("尾道");
