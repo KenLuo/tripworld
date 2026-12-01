@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { NumberField } from "../../_ui/number-field";
 import { startDraftAction } from "../drafts/actions";
 
 // 建立行程的第一步：給 AI 條件，請它擬一份草案（旅遊期間、城市與晚數、推薦景點）。
@@ -86,7 +87,7 @@ export function AiDraftForm() {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">總晚數</span>
-              <input className="field" type="number" min={1} max={90} value={nights} onChange={(e) => setNights(Number(e.target.value))} required aria-label="總晚數" />
+              <NumberField className="field" min={1} max={90} value={nights} onValueChange={setNights} required aria-label="總晚數" />
             </label>
           </div>
         ) : (
@@ -101,11 +102,11 @@ export function AiDraftForm() {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">至少幾晚</span>
-              <input className="field" type="number" min={1} max={90} value={nightsMin} onChange={(e) => setNightsMin(Number(e.target.value))} required aria-label="至少幾晚" />
+              <NumberField className="field" min={1} max={90} value={nightsMin} onValueChange={setNightsMin} required aria-label="至少幾晚" />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted">最多幾晚</span>
-              <input className="field" type="number" min={1} max={90} value={nightsMax} onChange={(e) => setNightsMax(Number(e.target.value))} required aria-label="最多幾晚" />
+              <NumberField className="field" min={1} max={90} value={nightsMax} onValueChange={setNightsMax} required aria-label="最多幾晚" />
             </label>
           </div>
         )}

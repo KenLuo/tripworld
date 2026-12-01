@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { NumberField } from "../../_ui/number-field";
 import { requestSkeletonAction } from "../ai-actions";
 
 // 請 AI 建議城市與天數。結果會成為「AI 提案」，看過差異再決定是否採用。
@@ -32,13 +33,13 @@ export function AiSkeletonForm({ tripId, totalNights, cities }: { tripId: string
       <p className="text-xs text-muted">AI 會提出分配、每段的建議天數與理由、城市間交通；不會直接改行程，看過再決定。</p>
       <label className="flex items-center gap-2 text-sm">
         <span className="text-muted">總晚數</span>
-        <input
-          type="number"
+        <NumberField
           min={1}
           max={90}
           className="field !w-20"
           value={nights}
-          onChange={(e) => setNights(Number(e.target.value))}
+          onValueChange={setNights}
+          required
           aria-label="AI 提案的總晚數"
         />
       </label>
