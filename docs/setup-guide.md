@@ -36,6 +36,10 @@
 - **區域**：註冊與匯入流程都不會詢問區域，新專案的運算預設在美國東岸。本專案已在 `vercel.json` 指定新加坡，不需在後台設定。
 - **框架**：若在程式庫還空著時匯入，框架設定會落在 Other，部署後整站 404。本專案已在 `vercel.json` 指定 Next.js，不依賴後台選項。
 - 注意：Hobby 方案限個人非商業用途。轉為公司展示作品時要升級 Pro。
+- **合併後清除預覽部署**：`.github/workflows/cleanup-preview.yml` 在合併請求合併後，以 Vercel CLI 刪除該分支的預覽部署（正式部署不動）。需在 GitHub 程式庫的 Settings → Secrets and variables → Actions 新增三個 Secrets：
+  - `VERCEL_TOKEN`：Vercel 後台 Account Settings → Tokens 建立，範圍選本專案所在的帳號或團隊，建議設到期日。
+  - `VERCEL_ORG_ID`、`VERCEL_PROJECT_ID`：本機執行 `vercel link` 後，在 `.vercel/project.json` 的 `orgId`、`projectId`；或在 Vercel 專案的 Settings → General 查到 Project ID，帳號的 Settings 查到 Team／User ID。
+  - 未設定時這個工作會失敗並標示缺少哪一個，不影響 CI 與部署。
 
 ## 3. Neon
 
@@ -153,6 +157,7 @@
 - [x] OAuth 同意畫面維持測試中，測試使用者已加入
 - [x] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] `CRON_SECRET` 已加入 Vercel（正式環境）
+- [ ] `VERCEL_TOKEN`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` 已加入 GitHub Actions Secrets（合併後清除預覽部署）
 - [ ] Claude API 已設每月支出上限，開發與正式金鑰分開
 - [ ] R2 儲存桶皆為不公開，權杖權限限定兩個桶
 - [ ] 所有金鑰只存在 `.env.local` 與 Vercel 環境變數，未出現在程式庫或對話中
