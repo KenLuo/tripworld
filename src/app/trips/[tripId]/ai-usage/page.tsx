@@ -64,7 +64,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/ai-usage
           ))}
         </section>
         <p className="text-xs text-muted">
-          費用依 Claude API 公開價格估算（美元），含建立行程前草案階段的用量；實際金額以 Anthropic 帳單為準。輸入含快取讀寫。
+          費用依 Claude API 公開價格估算（美元，網路搜尋每次 $0.01），含建立行程前草案階段的用量；實際金額以 Anthropic 帳單為準。輸入含快取讀寫。
         </p>
 
         <section className="rounded-3xl border border-line bg-card p-5" aria-label="依功能">
@@ -109,6 +109,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/ai-usage
                   </span>
                   <span className="tabular-nums text-muted">
                     輸入 {formatTokens(call.inputTokens + call.cacheReadTokens + call.cacheWriteTokens)}・輸出 {formatTokens(call.outputTokens)}・
+                    {call.webSearches > 0 && `搜尋 ${call.webSearches} 次・`}
                     <span className="text-ink">{formatUsd(call.costUsd)}</span>
                   </span>
                 </li>

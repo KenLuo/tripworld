@@ -144,4 +144,12 @@ test("卡片的問 AI：沒有設定 AI 服務時說明原因", async ({ page })
   await page.getByLabel("想怎麼調整「貝倫塔」").fill("排在第二天上午");
   await page.getByRole("button", { name: "請 AI 建議" }).click();
   await expect(page.getByRole("form", { name: "問 AI：貝倫塔" }).getByRole("alert")).toContainText("尚未設定 AI 服務");
+
+  // 請 AI 排每日行程（整天或整個城市）
+  const panelButton = page.getByRole("region", { name: "當日行程" }).getByRole("button", { name: "請 AI 排行程" });
+  await panelButton.click();
+  const panel = page.getByRole("region", { name: "請 AI 排行程" });
+  await expect(panel.getByRole("button", { name: "排里斯本全部 4 天" })).toBeVisible();
+  await panel.getByRole("button", { name: "只排這一天" }).click();
+  await expect(panel.getByRole("alert")).toContainText("尚未設定 AI 服務");
 });

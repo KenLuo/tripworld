@@ -64,3 +64,9 @@ export function describeArrival(
 export function usageText(usage: { inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number; costUsd: number }) {
   return `${formatTokens(totalTokens(usage))} tokens・約 ${formatUsd(usage.costUsd)}`;
 }
+
+/** Google 地圖連結：已驗證的地點附上識別碼，其餘以名稱搜尋。 */
+export function mapsLink(place: { name: string; providerPlaceId: string | null; verified: boolean }) {
+  const base = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
+  return place.verified && place.providerPlaceId ? `${base}&query_place_id=${encodeURIComponent(place.providerPlaceId)}` : base;
+}

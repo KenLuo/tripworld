@@ -22,7 +22,7 @@ type HeroProps = {
     homeOffsetDays: number;
   };
   segments: { nights: number; city: { name: string } }[];
-  active: "segments" | "days" | "proposals" | "usage";
+  active: "segments" | "days" | "places" | "proposals" | "usage";
 };
 
 export function TripHero({ trip, segments, active }: HeroProps) {
@@ -79,6 +79,9 @@ export function TripHero({ trip, segments, active }: HeroProps) {
         </Tab>
         <Tab href={`/trips/${trip.id}/days`} current={active === "days"}>
           每日行程
+        </Tab>
+        <Tab href={`/trips/${trip.id}/places`} current={active === "places"}>
+          景點與住宿
         </Tab>
         <Tab href={`/trips/${trip.id}/proposals`} current={active === "proposals"}>
           AI 提案

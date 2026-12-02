@@ -7,7 +7,12 @@ export type AiUsage = {
   outputTokens: number;
   cacheWriteTokens: number;
   cacheReadTokens: number;
+  /** 網路搜尋次數（每次另外計費）。 */
+  webSearches?: number;
 };
+
+/** 網路搜尋每次的費用（美元；每千次 10 美元）。 */
+export const WEB_SEARCH_USD = 0.01;
 
 type Price = { input: number; output: number; cacheWrite: number; cacheRead: number };
 
@@ -37,7 +42,8 @@ export function costUsd(usage: AiUsage) {
       usage.outputTokens * p.output +
       usage.cacheWriteTokens * p.cacheWrite +
       usage.cacheReadTokens * p.cacheRead) /
-    1_000_000
+      1_000_000 +
+    (usage.webSearches ?? 0) * WEB_SEARCH_USD
   );
 }
 

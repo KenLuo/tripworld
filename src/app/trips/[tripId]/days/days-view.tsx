@@ -3,6 +3,7 @@
 import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import Link from "next/link";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 
 import type { DayItem, TripDays } from "@/trip/read";
@@ -10,7 +11,7 @@ import type { DayItem, TripDays } from "@/trip/read";
 import { CloudIcon, GripIcon, PinIcon, PlusIcon, StarIcon, TrainIcon } from "../../../_ui/icons";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import type { ActionResult } from "../../action-utils";
-import { describeArrival, shortDate } from "../../format";
+import { describeArrival, mapsLink, shortDate } from "../../format";
 import {
   addItemAction,
   addVariantAction,
@@ -23,6 +24,7 @@ import {
   updateVariantAction,
 } from "./actions";
 import { AiConsult } from "./ai-consult";
+import { AiDailyPanel } from "./ai-daily";
 import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
 import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, timeLabel } from "./periods";
@@ -41,6 +43,7 @@ type Ctx = {
 };
 
 const UNSCHEDULED = "unscheduled";
+const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
 
 export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: string }) {
   const days = useMemo(
@@ -103,6 +106,16 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
           <p className="rounded-2xl bg-season-bg p-3 text-sm text-season-deep" data-testid="notice">
             {notice}
           </p>
+        )}
+        {data.access.canUseAi && (
+          <AiDailyPanel
+            key={`ai-${day.id}`}
+            tripId={data.trip.id}
+            dayId={day.id}
+            segmentId={day.segment.id}
+            city={day.segment.city.name}
+            segmentDays={day.segment.days.length}
+          />
         )}
         <DayVariants key={day.id} day={day} ctx={ctx} />
         <div className="flex justify-between text-sm">
@@ -510,6 +523,11 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
               {place.localName && place.localName !== place.name && `・${place.localName}`}
             </a>
             {!place.verified && <span className="shrink-0 rounded-full bg-paper px-1.5 text-[11px]">未驗證</span>}
+            {CARD_KINDS.has(item.kind) && (
+              <Link href={`/trips/${ctx.tripId}/places#place-${item.placeId}`} className="shrink-0 text-xs underline underline-offset-2 hover:text-ink">
+                景點卡
+              </Link>
+            )}
           </p>
         )}
         {choices.length > 1 && (
@@ -578,12 +596,6 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
  * 地點的 Google 地圖連結：已驗證的以識別碼組成，未驗證的以名稱搜尋。
  * 連結不保存，每次顯示時組成（地圖服務條款）。
  */
-function mapsLink(place: { name: string; providerPlaceId: string | null; verified: boolean }) {
-  const base = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`;
-  return place.verified && place.providerPlaceId
-    ? `${base}&query_place_id=${encodeURIComponent(place.providerPlaceId)}`
-    : base;
-}
 
 // ---------- 未排入暫存區 ----------
 

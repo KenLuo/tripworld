@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.3
+# TripWorld 資料結構 v0.3.4
 
 - 日期：2026-12-01
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.4 | 2026-12-01：新增 `LodgingAdvice`（AI 住宿建議）；`AiCall` 新增 `webSearches`（網路搜尋次數）；遷移檔 `0007_lodging_search` |
 | v0.3.3 | 2026-12-01：`Trip` 新增出發地機場與往返所需天數（`originAirport`、`arriveOffsetDays`、`homeOffsetDays`、去回程備註）；`Place` 新增 `englishName`；新增 `AiCall`（每次 AI 呼叫的 token 與預估費用）；遷移檔 `0006_ai_usage_travel` |
 | v0.3.2 | 2026-12-01：新增 `TripDraft` 與 `TripDraftVersion`（建立行程前的 AI 草案，遷移檔 `0005_trip_draft`）；卡片的 AI 諮詢提案使用 `item`、`segment` 範圍 |
 | v0.3.1 | 2026-11-30：`DayVariant` 與 `TipSection` 新增 `localTitle`（當地語言標題），保留舊行程的日文副標（遷移檔 `0001_local_title`） |
@@ -324,6 +325,25 @@ type TripPlace = {
 
 - 門票與開放時間由 AI 依網路搜尋撰寫，不取自地圖服務。
 - 封面顯示順序：`coverPhotoId` 實拍、`PlaceIllustration` 示意插畫（標示示意圖）、分類圖示。
+- 使用者手動修改門票或時間時，取得日期記為修改當天；AI 寫的卡以產生提案的時間為取得日期。
+
+### 住宿建議（AI，參考資料）
+
+```ts
+type LodgingAdvice = {
+  id: string; tripId: string; segmentId: string;  // 城市段刪除時一併刪除
+  content: {
+    summary: string;
+    areas: { name: string; why: string; caveat: string }[];
+    hotels: { placeId: string; name: string; area: string; why: string;
+              priceBand: "budget" | "mid" | "upscale" | "luxury"; distanceNote: string }[];
+  };
+  requestedBy?: string; createdAt: Date;
+};
+```
+
+- 不是行程內容，不經提案；每次請 AI 建議新增一筆，畫面顯示每個城市段最新的一筆。
+- 飯店名稱由 AI 撰寫；地點經地點服務對應（只存識別碼）。不保存價格，只有價位帶。
 
 ## 9. 訂位
 

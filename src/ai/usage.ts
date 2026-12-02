@@ -33,6 +33,7 @@ export async function recordAiCall(db: Db, context: CallContext, usage: AiUsage,
       outputTokens: usage.outputTokens,
       cacheWriteTokens: usage.cacheWriteTokens,
       cacheReadTokens: usage.cacheReadTokens,
+      webSearches: usage.webSearches ?? 0,
       costUsd: costUsd(usage),
       at,
     })
@@ -106,6 +107,9 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   draft_revise: "修改草案",
   skeleton: "建議城市與天數",
   consult: "卡片的問 AI",
+  daily: "排每日行程",
+  cards: "寫景點卡",
+  lodging: "住宿建議",
 };
 
 /** 一趟行程的 AI 用量總表：合計、依功能、最近的呼叫（權限由呼叫端檢查）。 */

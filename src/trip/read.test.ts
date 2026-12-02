@@ -8,7 +8,7 @@ import { loadMissingSeedsFor } from "@/seed/load";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
 
 import { addEditor, createTrip, removeEditor, setSegmentNights, TripRuleError } from "./core";
-import { getTripPage, listTripSummaries } from "./read";
+import { getTripPage, getTripPlaceCards, listTripSummaries } from "./read";
 
 describe.skipIf(!testDatabaseUrl)("行程列表、行程頁與成員", () => {
   let db: Db;
@@ -92,5 +92,22 @@ describe.skipIf(!testDatabaseUrl)("行程列表、行程頁與成員", () => {
     expect(await loadMissingSeedsFor(db, "u-stranger")).toEqual([]);
     const titles = (await listTripSummaries(db, stranger)).map((t) => t.title);
     expect(new Set(titles)).toEqual(new Set(["曼谷四日行程", "廣島散步"]));
+  });
+
+  it("景點頁：廣島範例的十二張景點卡都看得到，附資料取得日期；路人看不到", async () => {
+    await loadMissingSeedsFor(db, "u-family");
+    const trips = await listTripSummaries(db, family);
+    const hiroshima = trips.find((t) => t.title === "廣島散步")!;
+    const page = (await getTripPlaceCards(db, family, hiroshima.id))!;
+    const withCard = page.places.filter((p) => p.card);
+    expect(withCard).toHaveLength(12);
+    expect(page.access).toEqual({ canEdit: true, canUseAi: true });
+    expect(withCard.some((p) => p.card!.ticketInfo && p.card!.infoFetchedAt)).toBe(true);
+    expect(withCard.every((p) => !(p.card!.ticketInfo || p.card!.hoursInfo) || p.card!.infoFetchedAt)).toBe(true);
+    // 有排進日子的地點附上日期，依日期排序
+    const dated = page.places.filter((p) => p.dates.length);
+    expect(dated.length).toBeGreaterThan(0);
+    expect(dated.map((p) => p.dates[0])).toEqual([...dated.map((p) => p.dates[0])].sort());
+    expect(await getTripPlaceCards(db, stranger, hiroshima.id)).toBeNull();
   });
 });
