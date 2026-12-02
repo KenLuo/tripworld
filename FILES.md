@@ -27,7 +27,7 @@
 | P | 12/01 | 建立行程的 AI 草案、AI 以已規劃內容為背景、卡片的 AI 諮詢（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #13 |
 | Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #14 |
 | R | 12/01 | T14 AI 每日提案、T11 景點卡頁、T15 AI 景點卡與住宿建議（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #16 |
-| S | 12/02 | 一鍵排整趟每日行程（Claude Code 雲端工作階段） | 分支 `claude/bold-brown-66230a` | 待開合併請求 |
+| S | 12/02 | 一鍵排整趟每日行程（Claude Code 雲端工作階段） | 分支 `claude/bold-brown-66230a` | #17 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
