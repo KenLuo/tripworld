@@ -28,6 +28,7 @@
 | Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #14 |
 | R | 12/01 | T14 AI 每日提案、T11 景點卡頁、T15 AI 景點卡與住宿建議（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #16 |
 | S | 12/02 | 一鍵排整趟每日行程（Claude Code 雲端工作階段） | 分支 `claude/bold-brown-66230a` | #17 |
+| T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | 待確認 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -56,6 +57,7 @@
 | `neon.ts` | Neon CLI 專案設定，`neon init` 產生的預設內容 | A |
 | `.gitignore` | 忽略清單，含 `.env*`、`.neon` 與端對端測試產出 | A 建立，J 修改 |
 | `.github/workflows/ci.yml` | 推送與合併請求時執行檢查、測試（含 PostgreSQL 服務）、建置、端對端測試 | C 建立，D、J 修改 |
+| `.github/workflows/cleanup-preview.yml` | 合併請求合併後，以 Vercel CLI 刪除該分支的預覽部署 | T |
 
 ## 3. 應用程式
 

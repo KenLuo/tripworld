@@ -1,0 +1,62 @@
+name: 清除預覽部署
+
+# 合併請求合併後，以 Vercel CLI 刪除該分支的所有預覽部署。
+# 需要三個 GitHub Actions Secrets：VERCEL_TOKEN、VERCEL_ORG_ID、VERCEL_PROJECT_ID（設定方式見 docs/setup-guide.md）。
+# 只刪 target 為 preview 的部署，正式部署不受影響。資料庫分支由 Neon 整合另行清除。
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cleanup-preview-${{ github.head_ref }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    # 只處理已合併、且來自本程式庫的分支（外部分叉拿不到 Secrets）。
+    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      BRANCH: ${{ github.head_ref }}
+    steps:
+      - name: 檢查 Secrets
+        run: |
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::error::缺少 Secret：$name"
+              exit 1
+            fi
+          done
+
+      - name: 安裝 Vercel CLI
+        run: npm install --global vercel@66.2.0
+
+      - name: 刪除此分支的預覽部署
+        run: |
+          set -euo pipefail
+          json=$(vercel list --json --environment preview --meta "githubCommitRef=$BRANCH" --limit 100 --token "$VERCEL_TOKEN")
+          # 再以 target 過濾一次，確保絕不刪到正式部署。
+          mapfile -t ids < <(echo "$json" | jq -r '.deployments[] | select(.target != "production") | .id')
+
+          if [ "${#ids[@]}" -eq 0 ]; then
+            echo "分支 $BRANCH 沒有預覽部署，略過。"
+            exit 0
+          fi
+
+          echo "分支 $BRANCH 共 ${#ids[@]} 個預覽部署："
+          echo "$json" | jq -r '.deployments[] | select(.target != "production") | "  \(.id)  \(.url)"'
+
+          args=()
+          for id in "${ids[@]}"; do
+            args+=(--confirm-name "$id")
+          done
+          vercel remove "${ids[@]}" "${args[@]}" --token "$VERCEL_TOKEN"
+          echo "已刪除 ${#ids[@]} 個預覽部署。"

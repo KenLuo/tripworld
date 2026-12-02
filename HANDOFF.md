@@ -154,6 +154,7 @@ Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `AN
 - 城市段的建議天數與理由只顯示，要等 AI 骨架提案（T13）填入。
 - 實際呼叫 Google Places 只能在正式環境驗證（開發環境沒有金鑰、也連不到）；測試以替身代替。請擁有者在正式環境新增一個帶地點的項目，確認顯示「已驗證」（沒有「未驗證」標籤）。
 - `CRON_SECRET` 需由擁有者加入 Vercel 正式環境，否則座標不會在 30 天後清除。
+- 合併後清除預覽部署（`.github/workflows/cleanup-preview.yml`）需由擁有者在 GitHub 加入 `VERCEL_TOKEN`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` 三個 Secrets（見 `docs/setup-guide.md` 第 2 節），尚未實際執行過。
 - 已存在的種子資料與先前建立的城市都是未驗證；目前沒有「補查」既有地點的操作。
 - 地點的國家代碼沒有寫入（地圖服務回傳的內容不保存）。
 - 願望清單的地點查詢沒有每位使用者的次數上限（規格的 `user_daily_ai` 是 AI 用；地點查詢的個人上限尚未訂）。
