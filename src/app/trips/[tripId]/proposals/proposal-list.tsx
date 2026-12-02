@@ -99,7 +99,7 @@ export function ProposalList({
         <section className="flex flex-col gap-3">
           <h3 className="text-sm font-semibold text-muted">已決定</h3>
           {decided.map((proposal) => (
-            <article key={proposal.id} className="rounded-3xl border border-line bg-card p-5" data-testid="decided-proposal">
+            <article key={proposal.id} id={`proposal-${proposal.id}`} className="rounded-3xl border border-line bg-card p-5" data-testid="decided-proposal">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-medium">{proposal.summary}</p>
                 <span className="text-xs text-muted">
@@ -156,7 +156,7 @@ function PendingProposal({
     setChosen((list) => (list.includes(index) ? list.filter((i) => i !== index) : [...list, index].sort((a, b) => a - b)));
 
   return (
-    <article className="flex flex-col gap-4 rounded-3xl border border-brand/40 bg-card p-5 shadow-soft sm:p-6" data-testid="pending-proposal">
+    <article id={`proposal-${proposal.id}`} className="flex scroll-mt-4 flex-col gap-4 rounded-3xl border border-brand/40 bg-card p-5 shadow-soft sm:p-6" data-testid="pending-proposal">
       <div>
         <p className="text-xs text-muted">
           {STATUS_LABEL[proposal.status]}・{when(proposal.createdAt)}

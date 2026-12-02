@@ -154,6 +154,7 @@ export async function requestDailyProposal(
   tripId: string,
   target: DailyTarget,
   preferences = "",
+  options: { priorProposals?: string } = {},
 ) {
   await assertCanOnTrip(db, actor, tripId, "trip.useAi");
   const user = actor as User;
@@ -178,6 +179,9 @@ export async function requestDailyProposal(
     "",
     `請排這 ${scope.days.length} 天：`,
     ...wanted,
+    options.priorProposals?.trim()
+      ? `\n同一次「一鍵排每日行程」中，前面幾個城市已經提出、還沒決定的安排（請避免重複類似的景點、餐廳或體驗）：\n${options.priorProposals.trim()}`
+      : "",
     preferences.trim() ? `\n使用者的偏好：${preferences.trim().slice(0, 1000)}` : "",
   ]
     .filter((line) => line !== "")

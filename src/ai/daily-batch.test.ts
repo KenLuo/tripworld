@@ -1,0 +1,206 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { type Actor, PermissionError } from "@/auth/permissions";
+import type { Db } from "@/db/client";
+import { dailyBatchSegments, places, proposals, quotas, usageEvents, users } from "@/db/schema";
+import { listProposals, rejectProposal } from "@/proposals/engine";
+import { createTestDatabase, testDatabaseUrl } from "@/test/db";
+import { createTrip } from "@/trip/core";
+
+import type { AiRequest } from "./claude";
+import {
+  continueDailyBatch,
+  DailyBatchError,
+  finishDailyBatch,
+  getDailyBatchView,
+  rerunBatchSegment,
+  runNextBatchSegment,
+  STALE_RUNNING_MS,
+  startDailyBatch,
+} from "./daily-batch";
+import type { DailyModel, DailyOutput } from "./daily-model";
+
+// 以替身模型測試，不呼叫 AI。替身依請求裡「請排這 N 天」列出的識別碼，每天排一個新項目。
+const FAKE_USAGE = { model: "claude-opus-5-5", inputTokens: 3000, outputTokens: 4000, cacheWriteTokens: 0, cacheReadTokens: 0 };
+
+function planner(options: { badTimes?: number } = {}) {
+  const requests: AiRequest[] = [];
+  let bad = options.badTimes ?? 0;
+  let n = 0;
+  const model: DailyModel = {
+    async propose(input) {
+      requests.push(input);
+      const wanted = input.request.split("請排這")[1].split("\n").flatMap((line) => line.match(/\[([0-9a-f-]{36})\]/)?.[1] ?? []);
+      // 故意漏掉最後一天，讓程式檢查不通過。
+      const days = bad-- > 0 ? wanted.slice(0, -1) : wanted;
+      const output: DailyOutput = {
+        summary: "慢慢走",
+        days: days.map((variantId) => ({
+          variantId,
+          title: `第 ${++n} 個安排`,
+          summary: "",
+          items: [{ existingItemId: null, kind: "sight", title: `景點${n}`, description: "", slot: "afternoon", place: null, isKey: false, arrival: null }],
+        })),
+      };
+      return { output, usage: FAKE_USAGE };
+    },
+  };
+  return { model, requests };
+}
+
+describe.skipIf(!testDatabaseUrl)("一鍵排整趟每日行程", () => {
+  let db: Db;
+  let cleanup: () => Promise<void>;
+  const owner: Actor = { kind: "user", userId: "owner", isAdmin: false };
+  const stranger: Actor = { kind: "user", userId: "stranger", isAdmin: false };
+  const city: Record<string, string> = {};
+
+  beforeAll(async () => {
+    ({ db, cleanup } = await createTestDatabase());
+    await db.insert(users).values([
+      { id: "owner", name: "擁有者", email: "owner@example.com" },
+      { id: "stranger", name: "陌生人", email: "stranger@example.com" },
+    ]);
+    for (const name of ["里斯本", "波多"]) {
+      const [row] = await db.insert(places).values({ kind: "city", name }).returning();
+      city[name] = row.id;
+    }
+  });
+  afterAll(async () => cleanup());
+  beforeEach(async () => {
+    await db.delete(usageEvents);
+    await db.delete(quotas);
+  });
+
+  // 里斯本 2 晚（2 天）、波多 1 晚（2 天，含離開當天）。
+  const portugal = () =>
+    createTrip(db, "owner", {
+      title: "葡萄牙",
+      startDate: "2027-02-04",
+      timezone: "Europe/Lisbon",
+      segments: [
+        { cityPlaceId: city["里斯本"], nights: 2 },
+        { cityPlaceId: city["波多"], nights: 1 },
+      ],
+    });
+
+  it("依城市段順序一段一段排，每段一份 segment 提案；後段參考前段待決定的安排；排完批次結束", async () => {
+    const tripId = await portugal();
+    const fake = planner();
+    await startDailyBatch(db, owner, tripId, "不要太早出門");
+
+    const first = await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    expect(first).toMatchObject({ state: "ran", remaining: 1 });
+    expect(fake.requests[0].request).toContain("里斯本第 1 天");
+    expect(fake.requests[0].request).not.toContain("前面幾個城市");
+    expect(fake.requests[0].request).toContain("使用者的偏好：不要太早出門");
+
+    const second = await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    expect(second).toMatchObject({ state: "ran", remaining: 0 });
+    expect(fake.requests[1].request).toContain("波多第 1 天");
+    expect(fake.requests[1].request).toContain("- 里斯本：景點1、景點2");
+
+    expect(await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId)).toEqual({ state: "idle", remaining: 0 });
+    const list = await listProposals(db, owner, tripId);
+    expect(list.map((p) => [p.scope, p.prompt])).toEqual([
+      ["segment", "排波多的 2 天：不要太早出門"],
+      ["segment", "排里斯本的 2 天：不要太早出門"],
+    ]);
+    const view = await getDailyBatchView(db, owner, tripId);
+    expect(view).toMatchObject({ active: false, waiting: 0, running: false });
+    expect(view!.segments.map((s) => [s.city, s.days, s.status, s.proposalStatus])).toEqual([
+      ["里斯本", 2, "done", "pending"],
+      ["波多", 2, "done", "pending"],
+    ]);
+    // 每段計一次
+    expect(await db.select().from(usageEvents)).toHaveLength(2);
+    // 結束後可以再開始新的一次
+    await expect(startDailyBatch(db, owner, tripId)).resolves.toBeTruthy();
+  });
+
+  it("開始前預檢今天的次數；同一趟行程同時只有一次進行中", async () => {
+    const tripId = await portugal();
+    await db.insert(quotas).values({ scope: "user_daily_ai", limit: 1 });
+    await expect(startDailyBatch(db, owner, tripId)).rejects.toThrow("今天只剩 1 次，差 1 次");
+    await db.delete(quotas);
+
+    await startDailyBatch(db, owner, tripId);
+    await expect(startDailyBatch(db, owner, tripId)).rejects.toThrow(DailyBatchError);
+  });
+
+  it("某段失敗就停下並記下原因；按繼續後重排那一段", async () => {
+    const tripId = await portugal();
+    await startDailyBatch(db, owner, tripId);
+    const failing = planner({ badTimes: 2 });
+    const result = await runNextBatchSegment(db, { model: failing.model, places: null }, owner, tripId);
+    expect(result).toMatchObject({ state: "failed" });
+    let view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => s.status)).toEqual(["failed", "pending"]);
+    expect(view!.segments[0].error).toContain("仍不符合規則");
+    expect(view!.waiting).toBe(2);
+
+    expect(await continueDailyBatch(db, owner, tripId)).toBe(2);
+    const ok = planner();
+    await runNextBatchSegment(db, { model: ok.model, places: null }, owner, tripId);
+    await runNextBatchSegment(db, { model: ok.model, places: null }, owner, tripId);
+    view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => s.status)).toEqual(["done", "done"]);
+    expect(view!.active).toBe(false);
+  });
+
+  it("排行程中斷（逾時）顯示為中斷，詢問後可繼續；結束這次時剩下的段落略過", async () => {
+    const tripId = await portugal();
+    const batchId = await startDailyBatch(db, owner, tripId);
+    const long = new Date(Date.now() - STALE_RUNNING_MS - 60_000);
+    const [lisbonRow] = await db.select().from(dailyBatchSegments).where(eq(dailyBatchSegments.batchId, batchId)).orderBy(dailyBatchSegments.position);
+    await db
+      .update(dailyBatchSegments)
+      .set({ status: "running", startedAt: long })
+      .where(eq(dailyBatchSegments.segmentId, lisbonRow.segmentId));
+    const view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => s.status)).toEqual(["interrupted", "pending"]);
+    expect(view!.running).toBe(false);
+
+    expect(await continueDailyBatch(db, owner, tripId)).toBe(2);
+    await finishDailyBatch(db, owner, tripId);
+    const finished = await getDailyBatchView(db, owner, tripId);
+    expect(finished!.active).toBe(false);
+    expect(finished!.segments.map((s) => s.status)).toEqual(["skipped", "skipped"]);
+  });
+
+  it("前段的提案被拒絕時，後段提示可重新排；重新排會把還沒決定的舊提案標為拒絕", async () => {
+    const tripId = await portugal();
+    const fake = planner();
+    await startDailyBatch(db, owner, tripId);
+    await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    let view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => s.priorChanged)).toEqual([false, false]);
+
+    await rejectProposal(db, owner, view!.segments[0].proposalId!);
+    view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => s.priorChanged)).toEqual([false, true]);
+
+    const porto = view!.segments[1];
+    await rerunBatchSegment(db, owner, tripId, porto.segmentId);
+    const [old] = await db.select().from(proposals).where(eq(proposals.id, porto.proposalId!));
+    expect(old.status).toBe("rejected");
+    const rerun = await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    expect(rerun).toMatchObject({ state: "ran", segmentId: porto.segmentId });
+    // 被拒絕的前段不再當成參考
+    expect(fake.requests[2].request).not.toContain("前面幾個城市");
+    view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => [s.status, s.priorChanged])).toEqual([
+      ["done", false],
+      ["done", false],
+    ]);
+  });
+
+  it("不是擁有者不能使用", async () => {
+    const tripId = await portugal();
+    await expect(startDailyBatch(db, stranger, tripId)).rejects.toThrow(PermissionError);
+    await expect(runNextBatchSegment(db, { model: planner().model, places: null }, stranger, tripId)).rejects.toThrow(PermissionError);
+    await expect(getDailyBatchView(db, stranger, tripId)).rejects.toThrow(PermissionError);
+  });
+});

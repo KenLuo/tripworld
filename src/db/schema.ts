@@ -92,6 +92,14 @@ export const proposalStatus = pgEnum("proposal_status", [
   "partially_accepted",
   "rejected",
 ]);
+export const dailyBatchStatus = pgEnum("daily_batch_status", ["active", "finished"]);
+export const dailyBatchSegmentStatus = pgEnum("daily_batch_segment_status", [
+  "pending",
+  "running",
+  "done",
+  "failed",
+  "skipped",
+]);
 export const changeEntity = pgEnum("change_entity", [
   "trip",
   "segment",
@@ -756,6 +764,43 @@ export const aiCalls = pgTable(
     at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("ai_call_trip_idx").on(t.tripId), index("ai_call_draft_idx").on(t.draftId), index("ai_call_proposal_idx").on(t.proposalId)],
+);
+
+// 一鍵排整趟每日行程的批次：依城市段順序，由瀏覽器逐段請 AI 排，每段一份提案。
+// 只是進度紀錄，不是行程內容。每趟行程同時只有一個 active 的批次。
+export const dailyBatches = pgTable(
+  "daily_batch",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    requestedBy: text().references(() => users.id, { onDelete: "set null" }),
+    preferences: text().notNull().default(""),
+    status: dailyBatchStatus().notNull().default("active"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("daily_batch_one_active_per_trip").on(t.tripId).where(sql`${t.status} = 'active'`)],
+);
+
+export const dailyBatchSegments = pgTable(
+  "daily_batch_segment",
+  {
+    batchId: uuid()
+      .notNull()
+      .references(() => dailyBatches.id, { onDelete: "cascade" }),
+    segmentId: uuid()
+      .notNull()
+      .references(() => tripSegments.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    status: dailyBatchSegmentStatus().notNull().default("pending"),
+    proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
+    error: text(),
+    startedAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.batchId, t.segmentId] })],
 );
 
 // 各種上限的預設值。數值待里程碑一實測後訂定。

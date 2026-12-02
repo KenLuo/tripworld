@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -57,6 +58,15 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
                 dates={tripTravelDates(page.trip)}
                 canEdit={page.access.canEdit}
               />
+              {page.access.canUseAi && page.segments.length > 0 && (
+                <Link
+                  href={`/trips/${page.trip.id}/proposals`}
+                  className="flex flex-col gap-1 rounded-3xl border border-brand/40 bg-card p-5 shadow-soft hover:bg-brand/5"
+                >
+                  <span className="font-semibold text-brand">一鍵排整趟行程 →</span>
+                  <span className="text-xs text-muted">城市與晚數排好後，依城市段一段一段請 AI 排每天的行程，每段一份提案。</span>
+                </Link>
+              )}
               {page.access.canUseAi && (
                 <AiSkeletonForm
                   tripId={page.trip.id}
