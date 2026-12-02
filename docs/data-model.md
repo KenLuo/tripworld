@@ -1,6 +1,6 @@
-# TripWorld 資料結構 v0.3.4
+# TripWorld 資料結構 v0.3.5
 
-- 日期：2026-12-01
+- 日期：2026-12-02
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
 - 狀態：資料表以 `src/db/schema.ts` 與遷移檔為準；本文件說明設計意圖與規則，兩者有出入時應修正其中之一並在版本紀錄註明
 - 表示法：TypeScript 型別。`?` 代表可省略
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.5 | 2026-12-02：新增 `DailyBatch` 與 `DailyBatchSegment`（一鍵排整趟每日行程的批次與各段進度）；遷移檔 `0008_daily_batch` |
 | v0.3.4 | 2026-12-01：新增 `LodgingAdvice`（AI 住宿建議）；`AiCall` 新增 `webSearches`（網路搜尋次數）；遷移檔 `0007_lodging_search` |
 | v0.3.3 | 2026-12-01：`Trip` 新增出發地機場與往返所需天數（`originAirport`、`arriveOffsetDays`、`homeOffsetDays`、去回程備註）；`Place` 新增 `englishName`；新增 `AiCall`（每次 AI 呼叫的 token 與預估費用）；遷移檔 `0006_ai_usage_travel` |
 | v0.3.2 | 2026-12-01：新增 `TripDraft` 與 `TripDraftVersion`（建立行程前的 AI 草案，遷移檔 `0005_trip_draft`）；卡片的 AI 諮詢提案使用 `item`、`segment` 範圍 |
@@ -495,12 +496,38 @@ outboundNote?: string; returnNote?: string;
 - 以相差天數記錄，城市段的晚數改變時，回到家日自動跟著移動。
 - 出發地預設依連線位置推定（部署平台提供的國家與座標標頭），台灣一律桃園；位置只在當下推定，不保存。
 
+### 一鍵排每日行程的批次
+
+```ts
+type DailyBatch = {
+  id: string;
+  tripId: string;
+  requestedBy?: string;      // User.id
+  preferences: string;       // 使用者的偏好，每段的請求都附上
+  status: "active" | "finished";
+  createdAt: Date; updatedAt: Date;
+};
+type DailyBatchSegment = {
+  batchId: string;
+  segmentId: string;         // 城市段刪除時一併刪除
+  position: number;          // 依建立批次時的城市段順序
+  status: "pending" | "running" | "done" | "failed" | "skipped";
+  proposalId?: string;       // 這一段產生的提案（scope 為 segment）
+  error?: string;            // 失敗原因，可直接顯示
+  startedAt?: Date; finishedAt?: Date;
+};
+```
+
+- 每趟行程同時只有一個 `active` 的批次（部分唯一索引）。沒有 `pending`、`running`、`failed` 的段落時，批次改為 `finished`；使用者結束批次時，剩下的段落標為 `skipped`。
+- 由瀏覽器逐段推動：每次請求只排一段。以條件更新把段落從 `pending` 改為 `running`，同一段不會被兩個分頁重複排；`running` 超過 10 分鐘視為中斷，可再認領。
+- 批次只是進度紀錄，不是行程內容；行程的修改仍然只經由提案。
+
 ### AI 用量
 
 ```ts
 type AiCall = {
   id: string; userId?: string; tripId?: string; draftId?: string; draftVersion?: number; proposalId?: string;
-  feature: "draft" | "draft_revise" | "skeleton" | "consult";
+  feature: "draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging";
   model: string;            // 實際回答的模型（伺服器端改用其他模型時以此計價）
   inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number;
   costUsd: number;          // 依公開價格估算

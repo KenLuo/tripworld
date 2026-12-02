@@ -7,6 +7,7 @@ import { cardsModelFromEnv } from "@/ai/cards-model";
 import { requestItemConsult } from "@/ai/consult";
 import { consultModelFromEnv } from "@/ai/consult-model";
 import { type DailyTarget, requestDailyProposal } from "@/ai/daily";
+import { continueDailyBatch, DailyBatchError, finishDailyBatch, rerunBatchSegment, startDailyBatch } from "@/ai/daily-batch";
 import { dailyModelFromEnv } from "@/ai/daily-model";
 import { AiQuotaError } from "@/ai/quota";
 import { requestSkeletonProposal, type SkeletonInput } from "@/ai/skeleton";
@@ -128,5 +129,46 @@ export async function requestLodgingAction(tripId: string, segmentId: string, pr
       throw error;
     }
     return "AI 已提出住宿建議";
+  });
+}
+
+// 一鍵排整趟每日行程（T14 延伸）：開始、繼續、重新排一段、結束。實際逐段排由路由處理器
+// `/api/trips/[tripId]/daily-batch` 執行；這裡只做快速的狀態變更與預檢。
+async function batchStep(work: () => Promise<string>): Promise<ActionResult> {
+  return run(async () => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof DailyBatchError || error instanceof ProposalError) throw new TripRuleError(error.message);
+      throw error;
+    }
+  });
+}
+
+export async function startDailyBatchAction(tripId: string, preferences: string): Promise<ActionResult> {
+  return batchStep(async () => {
+    await startDailyBatch(getDb(), await getActor(), tripId, preferences);
+    return "開始排了";
+  });
+}
+
+export async function continueDailyBatchAction(tripId: string): Promise<ActionResult> {
+  return batchStep(async () => {
+    const n = await continueDailyBatch(getDb(), await getActor(), tripId);
+    return `繼續排剩下的 ${n} 段`;
+  });
+}
+
+export async function rerunBatchSegmentAction(tripId: string, segmentId: string): Promise<ActionResult> {
+  return batchStep(async () => {
+    await rerunBatchSegment(getDb(), await getActor(), tripId, segmentId);
+    return "重新排這一段";
+  });
+}
+
+export async function finishDailyBatchAction(tripId: string): Promise<ActionResult> {
+  return batchStep(async () => {
+    await finishDailyBatch(getDb(), await getActor(), tripId);
+    return "已結束這次一鍵排行程";
   });
 }

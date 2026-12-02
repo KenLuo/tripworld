@@ -2,6 +2,7 @@ import { inArray } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { aiQuotaLeft, getDailyBatchView } from "@/ai/daily-batch";
 import { usageByProposal } from "@/ai/usage";
 import { getTripAccess } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
@@ -13,6 +14,7 @@ import { NOT_UNDOABLE } from "@/proposals/operations";
 import { getDescribeContext, getTripPage } from "@/trip/read";
 
 import { TripHero } from "../../trip-hero";
+import { DailyBatchPanel } from "./daily-batch-panel";
 import { ProposalList } from "./proposal-list";
 
 export default function ProposalsPage({ params }: PageProps<"/trips/[tripId]/proposals">) {
@@ -69,10 +71,24 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
     usage: usage.get(row.id) ?? null,
   }));
 
+  // 一鍵排每日行程只給可以使用 AI 的人（擁有者）。
+  const aiUser = actor.kind === "user" && access.can("trip.useAi") ? actor : null;
+  const batch = aiUser ? await getDailyBatchView(db, aiUser, tripId) : null;
+  const quota = aiUser ? await aiQuotaLeft(db, aiUser.userId) : null;
+
   return (
     <>
       <TripHero trip={page.trip} segments={page.segments} active="proposals" />
-      <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+        {quota && (
+          <DailyBatchPanel
+            tripId={tripId}
+            batch={batch}
+            segmentCount={page.segments.length}
+            dayCount={page.trip.totalNights + 1}
+            quotaLeft={quota.left}
+          />
+        )}
         <ProposalList
           tripId={tripId}
           proposals={proposals}
