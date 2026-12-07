@@ -951,6 +951,25 @@ export async function removeEditor(db: Db, tripId: string, userId: string) {
   });
 }
 
+// ---------- 刪除行程 ----------
+
+/**
+ * 刪除整趟行程與其所有附屬資料（城市段、每日、項目、提案、修改紀錄等，由資料表的串聯刪除處理）。
+ * 刪除後無法還原。誰可以刪除由權限模組判斷（trip.delete，只有擁有者）。
+ * 地點與願望清單條目屬於使用者，不跟著刪除；條目若因此不再排在任何一天，狀態回到「想去」。
+ */
+export async function deleteTrip(db: Db, tripId: string) {
+  await db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const linkedWishes = await tx
+      .select({ wishItemId: items.wishItemId })
+      .from(items)
+      .where(and(eq(items.tripId, tripId), sql`${items.wishItemId} is not null`));
+    await tx.delete(trips).where(eq(trips.id, tripId));
+    await syncWishStatuses(tx, tripId, linkedWishes);
+  });
+}
+
 // ---------- 還原 ----------
 
 /**

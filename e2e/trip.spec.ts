@@ -91,3 +91,30 @@ test("清除逾期座標的排程端點需要密鑰", async ({ request }) => {
   expect(ok.status()).toBe(200);
   expect(await ok.json()).toMatchObject({ ok: true, cleared: 0 });
 });
+
+test("在行程列表刪除行程：先確認，可取消，刪除後從列表消失", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("要刪掉的行程");
+  await page.getByLabel("出發日期").fill("2027-05-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("里斯本");
+  await page.getByLabel("第 1 個城市的晚數").fill("2");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+
+  await page.goto("/trips");
+  const main = page.locator("main").filter({ hasText: "我的行程" }).last();
+  const card = main.getByRole("listitem").filter({ hasText: "要刪掉的行程" });
+  await expect(card).toHaveCount(1);
+
+  // 先取消一次：行程仍在。
+  await card.getByRole("button", { name: "刪除「要刪掉的行程」" }).click();
+  await card.getByRole("button", { name: "取消" }).click();
+  await expect(card.getByRole("link", { name: /要刪掉的行程/ })).toBeVisible();
+
+  await card.getByRole("button", { name: "刪除「要刪掉的行程」" }).click();
+  await card.getByRole("button", { name: "確定刪除" }).click();
+  await expect(main.getByRole("listitem").filter({ hasText: "要刪掉的行程" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("main").last().getByText("要刪掉的行程")).toHaveCount(0);
+});

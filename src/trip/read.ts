@@ -1,7 +1,7 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 
 import type { Actor } from "@/auth/permissions";
-import { getTripAccess, listViewableTripIds } from "@/auth/permissions";
+import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
 import { places, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
@@ -16,6 +16,8 @@ export type TripSummary = {
   timezone: string;
   totalNights: number;
   role: "owner" | "editor" | "guest";
+  /** 由權限模組判斷：可不可以刪除這趟行程（只有擁有者）。 */
+  canDelete: boolean;
   cities: string[];
 };
 
@@ -38,15 +40,19 @@ export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSumma
     .where(inArray(tripSegments.tripId, ids))
     .orderBy(asc(tripSegments.order));
   return rows
-    .map((trip) => ({
+    .map((trip) => {
+      const role = roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const);
+      return {
       id: trip.id,
       title: trip.title,
       startDate: trip.startDate,
       timezone: trip.timezone,
       totalNights: trip.totalNights,
-      role: roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const),
+      role,
+      canDelete: roleCan(role, "trip.delete"),
       cities: segments.filter((s) => s.tripId === trip.id).map((s) => s.city),
-    }))
+    };
+    })
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
 }
 
