@@ -887,6 +887,63 @@ export async function addTipSection(
   });
 }
 
+const tipSectionChanges = tipSectionInput.pick({ title: true, localTitle: true, lead: true, items: true }).partial();
+
+async function tipSectionsOf(tx: Tx, tripId: string) {
+  return tx.select().from(tipSections).where(eq(tipSections.tripId, tripId)).orderBy(asc(tipSections.order));
+}
+
+async function findTipSection(tx: Tx, tripId: string, sectionId: string) {
+  const [row] = await tx
+    .select()
+    .from(tipSections)
+    .where(and(eq(tipSections.id, sectionId), eq(tipSections.tripId, tripId)));
+  if (!row) throw new TripRuleError("找不到這個行程資訊區塊");
+  return row;
+}
+
+/** 修改行程資訊區塊的標題、引言與條目。 */
+export async function updateTipSection(
+  db: Db,
+  tripId: string,
+  sectionId: string,
+  input: z.input<typeof tipSectionChanges>,
+) {
+  const data = parseOrThrow(tipSectionChanges.safeParse(input));
+  await db.transaction(async (tx) => {
+    await findTipSection(tx, tripId, sectionId);
+    await tx.update(tipSections).set(data).where(eq(tipSections.id, sectionId));
+  });
+}
+
+/** 刪除行程資訊區塊，其後的區塊往前遞補。 */
+export async function removeTipSection(db: Db, tripId: string, sectionId: string) {
+  await db.transaction(async (tx) => {
+    await findTipSection(tx, tripId, sectionId);
+    await tx.delete(tipSections).where(eq(tipSections.id, sectionId));
+    const rest = await tipSectionsOf(tx, tripId);
+    for (const [order, row] of rest.entries()) {
+      if (row.order !== order) await tx.update(tipSections).set({ order }).where(eq(tipSections.id, row.id));
+    }
+  });
+}
+
+/** 把行程資訊區塊往前（-1）或往後（+1）移一格；已在最前或最後時不變。 */
+export async function moveTipSection(db: Db, tripId: string, sectionId: string, direction: -1 | 1) {
+  await db.transaction(async (tx) => {
+    await findTipSection(tx, tripId, sectionId);
+    const rows = await tipSectionsOf(tx, tripId);
+    const from = rows.findIndex((r) => r.id === sectionId);
+    const to = from + direction;
+    if (to < 0 || to >= rows.length) return;
+    const ordered = [...rows];
+    [ordered[from], ordered[to]] = [ordered[to], ordered[from]];
+    for (const [order, row] of ordered.entries()) {
+      if (row.order !== order) await tx.update(tipSections).set({ order }).where(eq(tipSections.id, row.id));
+    }
+  });
+}
+
 /** 建立或更新這趟行程對某地點的介紹卡。同一地點在同一趟行程只有一張卡。 */
 export async function upsertTripPlace(
   db: Db,

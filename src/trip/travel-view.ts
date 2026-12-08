@@ -2,7 +2,7 @@ import type { Actor } from "@/auth/permissions";
 import { listTripArrangements, type TripArrangement } from "@/bookings/bookings";
 import type { Db } from "@/db/client";
 
-import { getTripDays, getTripPlaceCards, type TripPlaceCard } from "./read";
+import { getTripDays, getTripPlaceCards, getTripTips, type TripPlaceCard } from "./read";
 
 export { initialDayDate, todayIn } from "./today";
 
@@ -14,6 +14,7 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
   const data = await getTripDays(db, actor, tripId);
   if (!data) return null;
   const cards = await getTripPlaceCards(db, actor, tripId);
+  const tips = await getTripTips(db, actor, tripId);
   const arrangements = await listTripArrangements(db, actor, tripId);
   // 待核對的安排還不算數，不帶出門。
   const confirmed = arrangements.list.filter((a) => a.reviewed);
@@ -80,6 +81,7 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
     lines: data.lines,
     placeCards,
     arrangements: confirmed,
+    tips: tips?.sections ?? [],
   };
 }
 

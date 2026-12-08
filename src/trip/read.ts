@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { items, places, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
+import { items, places, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { addDays } from "@/bookings/arrangement";
 
@@ -315,4 +315,18 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
 }
 
 export type TripPlaceCards = NonNullable<Awaited<ReturnType<typeof getTripPlaceCards>>>;
+
+/** 行程資訊（交通建議、主題資訊、小提醒），依順序；沒有檢視權限時回傳 null。 */
+export async function getTripTips(db: Db, actor: Actor, tripId: string) {
+  const access = await getTripAccess(db, actor, tripId);
+  if (!access.can("trip.view")) return null;
+  const sections = await db
+    .select({ id: tipSections.id, title: tipSections.title, localTitle: tipSections.localTitle, lead: tipSections.lead, items: tipSections.items })
+    .from(tipSections)
+    .where(eq(tipSections.tripId, tripId))
+    .orderBy(asc(tipSections.order));
+  return { canEdit: access.can("trip.edit"), sections };
+}
+
+export type TripTipSection = NonNullable<Awaited<ReturnType<typeof getTripTips>>>["sections"][number];
 export type TripPlaceCard = TripPlaceCards["places"][number];
