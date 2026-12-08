@@ -771,7 +771,7 @@ export const aiCalls = pgTable(
     draftId: uuid().references(() => tripDrafts.id, { onDelete: "set null" }),
     draftVersion: integer(),
     proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
-    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging" | "interview" | "import">().notNull(),
+    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging" | "interview" | "import" | "intake">().notNull(),
     model: text().notNull(),
     inputTokens: integer().notNull(),
     outputTokens: integer().notNull(),

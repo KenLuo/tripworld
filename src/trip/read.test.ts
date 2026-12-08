@@ -84,14 +84,17 @@ describe.skipIf(!testDatabaseUrl)("行程列表、行程頁與成員", () => {
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((t) => t.role === "owner")).toBe(true);
     expect(list[0].cities).toEqual(["里斯本", "波多"]);
+    expect(list[0].hasDays).toBe(false);
     expect(await listTripSummaries(db, stranger)).toEqual([]);
   });
 
   it("範例行程加到使用者名下；再按一次不會重複，也不會覆蓋", async () => {
     expect(await loadMissingSeedsFor(db, "u-stranger")).toEqual(["hiroshima", "bangkok"]);
     expect(await loadMissingSeedsFor(db, "u-stranger")).toEqual([]);
-    const titles = (await listTripSummaries(db, stranger)).map((t) => t.title);
-    expect(new Set(titles)).toEqual(new Set(["曼谷四日行程", "廣島散步"]));
+    const list = await listTripSummaries(db, stranger);
+    expect(new Set(list.map((t) => t.title))).toEqual(new Set(["曼谷四日行程", "廣島散步"]));
+    // 範例行程每天都排好了，列表點進去直接開每日行程。
+    expect(list.every((t) => t.hasDays)).toBe(true);
   });
 
   it("景點頁：廣島範例的十二張景點卡都看得到，附資料取得日期；路人看不到", async () => {

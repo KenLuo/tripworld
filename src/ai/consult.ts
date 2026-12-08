@@ -145,6 +145,19 @@ async function toOperations(db: Db, deps: ConsultDeps, user: User, tripId: strin
     const result = await resolvePlace(db, { provider: deps.places }, { input: name.trim(), name: name.trim(), kind: "sight", tripId, userId: user.userId });
     return result.placeId;
   };
+  const itemPlaceIds = [
+    ...view.segments.flatMap((s) => s.days.flatMap((d) => d.variants.flatMap((v) => v.items))),
+    ...view.unscheduled,
+  ].flatMap((i) => (i.placeId ? [[i.id, i.placeId] as const] : []));
+  const placeNames = itemPlaceIds.length
+    ? await db.select({ id: places.id, name: places.name }).from(places).where(inArray(places.id, itemPlaceIds.map(([, p]) => p)))
+    : [];
+  const itemPlace = new Map(
+    itemPlaceIds.flatMap(([itemId, placeId]) => {
+      const row = placeNames.find((p) => p.id === placeId);
+      return row ? [[itemId, row] as const] : [];
+    }),
+  );
   const clean = (value: string | null, max: number) => (value?.trim() ? value.trim().slice(0, max) : undefined);
 
   for (const change of output.changes) {
@@ -165,7 +178,9 @@ async function toOperations(db: Db, deps: ConsultDeps, user: User, tripId: strin
         },
       });
     } else {
-      const placeId = await placeOf(change.place);
+      // 項目已有地點（多半是使用者貼的地圖連結）且 AI 寫的是同一個名稱時，保留原本那一家，不重新搜尋。
+      const current = itemPlace.get(change.itemId!);
+      const placeId = current && change.place?.trim() === current.name ? undefined : await placeOf(change.place);
       const changes = {
         ...(change.kind ? { kind: change.kind } : {}),
         ...(clean(change.title, 120) ? { title: clean(change.title, 120) } : {}),

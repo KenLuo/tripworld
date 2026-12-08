@@ -10,7 +10,7 @@ export type LatLng = { lat: number; lng: number };
 export interface PlacesProvider {
   readonly name: string;
   /** 以文字搜尋，只回傳地點識別碼，最相關的在前。 */
-  searchText(query: string, options?: { bias?: LatLng }): Promise<string[]>;
+  searchText(query: string, options?: { bias?: LatLng; radius?: number }): Promise<string[]>;
   /** 以識別碼取得座標。識別碼失效時回傳 null。 */
   getLocation(providerPlaceId: string): Promise<LatLng | null>;
 }
@@ -47,7 +47,7 @@ export function googlePlaces(apiKey: string, fetchImpl: typeof fetch = fetch): P
     async searchText(query, options) {
       const body: Record<string, unknown> = { textQuery: query, languageCode: "zh-TW", pageSize: 5 };
       if (options?.bias) {
-        body.locationBias = { circle: { center: { latitude: options.bias.lat, longitude: options.bias.lng }, radius: 50000 } };
+        body.locationBias = { circle: { center: { latitude: options.bias.lat, longitude: options.bias.lng }, radius: options.radius ?? 50000 } };
       }
       const data = (await call(`${BASE}/places:searchText`, { method: "POST", body: JSON.stringify(body) }, "places.id")) as
         | { places?: { id: string }[] }

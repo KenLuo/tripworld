@@ -171,6 +171,7 @@
 | `drizzle/0005_trip_draft.sql`、`drizzle/meta/0005_snapshot.json` | 第六個遷移檔：行程草案與版本 | P |
 | `src/app/trips/ai-actions.ts` | 請 AI 提案的 Server Action（骨架、卡片諮詢、每日、景點卡、住宿、一鍵排行程的開始／繼續／重新排／結束） | O 建立，P、S 修改 |
 | `src/app/trips/[tripId]/ai-skeleton-form.tsx` | 行程頁的「請 AI 建議城市與天數」 | O |
+| `src/ai/intake-model.ts`、`src/ai/intake.ts`、`src/ai/intake.test.ts` | 未排入貼地圖連結由 AI 填寫、排入最佳時間（網路搜尋，提案直接採用）；測試 3 項（需要資料庫） | U |
 | `src/ai/interview.ts`、`src/ai/interview.test.ts` | 規劃前的提問（Sonnet、每輪一題、可多選、每十題確認）；測試 4 項（2 項需要資料庫） | T |
 | `src/bookings/arrangement.ts` | 已確定的安排：格式、文字描述、與城市段日期的衝突檢查 | T |
 | `src/bookings/bookings.ts` | 行程的已確定安排（訂位）：新增、修改、核對、刪除、對應的行程項目；權限經權限模組 | T |

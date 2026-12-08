@@ -1,9 +1,9 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { places, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
+import { items, places, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { getTripView } from "./core";
 
@@ -19,6 +19,8 @@ export type TripSummary = {
   /** 由權限模組判斷：可不可以刪除這趟行程（只有擁有者）。 */
   canDelete: boolean;
   cities: string[];
+  /** 每日行程已經排了項目（列表點進去直接開每日行程）。 */
+  hasDays: boolean;
 };
 
 /** 某人可以檢視的行程，依出發日由近到遠排列（最新的在前）。 */
@@ -39,6 +41,10 @@ export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSumma
     .innerJoin(places, eq(places.id, tripSegments.cityPlaceId))
     .where(inArray(tripSegments.tripId, ids))
     .orderBy(asc(tripSegments.order));
+  const scheduled = await db
+    .selectDistinct({ tripId: items.tripId })
+    .from(items)
+    .where(and(inArray(items.tripId, ids), isNotNull(items.variantId)));
   return rows
     .map((trip) => {
       const role = roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const);
@@ -51,6 +57,7 @@ export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSumma
       role,
       canDelete: roleCan(role, "trip.delete"),
       cities: segments.filter((s) => s.tripId === trip.id).map((s) => s.city),
+      hasDays: scheduled.some((s) => s.tripId === trip.id),
     };
     })
     .sort((a, b) => b.startDate.localeCompare(a.startDate));

@@ -37,9 +37,22 @@ export async function describeTripForAi(db: Db, tripId: string, options: { withI
   const placeIds = new Set<string>(view.segments.map((s) => s.cityPlaceId));
   for (const item of items) if (item.placeId) placeIds.add(item.placeId);
   const placeRows = placeIds.size
-    ? await db.select({ id: places.id, name: places.name }).from(places).where(inArray(places.id, [...placeIds]))
+    ? await db
+        .select({ id: places.id, name: places.name, lat: places.geoLat, lng: places.geoLng })
+        .from(places)
+        .where(inArray(places.id, [...placeIds]))
     : [];
   const name = (id: string | null) => (id ? placeRows.find((p) => p.id === id)?.name : undefined);
+  const cityIds = new Set(view.segments.map((s) => s.cityPlaceId));
+  // 使用者指定的地點（多半來自貼上的地圖連結）附上座標，AI 判斷區域與順路時以此為準。
+  const position = (id: string | null) => {
+    const row = id && !cityIds.has(id) ? placeRows.find((p) => p.id === id) : undefined;
+    return row?.lat != null && row.lng != null ? `｛位置 ${row.lat.toFixed(4)},${row.lng.toFixed(4)}｝` : "";
+  };
+  const where = (item: { title: string; placeId: string | null }) => {
+    const place = name(item.placeId);
+    return `${place && place !== item.title ? `（${place}）` : ""}${position(item.placeId)}`;
+  };
   const tripBookings = await db.select().from(bookings).where(eq(bookings.tripId, tripId));
   const id = (value: string) => (options.withIds ? ` [${value}]` : "");
 
@@ -77,10 +90,7 @@ export async function describeTripForAi(db: Db, tripId: string, options: { withI
         }
         lines.push(`${head}：`);
         for (const item of variant.items) {
-          const where = name(item.placeId);
-          lines.push(
-            `    - ${timeText(item.time)} ${item.title}${where && where !== item.title ? `（${where}）` : ""}${item.isKey ? "【重點】" : ""}${id(item.id)}`,
-          );
+          lines.push(`    - ${timeText(item.time)} ${item.title}${where(item)}${item.isKey ? "【重點】" : ""}${id(item.id)}`);
         }
       }
     }
@@ -88,7 +98,17 @@ export async function describeTripForAi(db: Db, tripId: string, options: { withI
   if (view.unscheduled.length) {
     lines.push("");
     lines.push("未排入（還沒決定哪天）：");
-    for (const item of view.unscheduled) lines.push(`- ${item.title}${id(item.id)}`);
+    for (const item of view.unscheduled) {
+      const note = item.description?.trim().replace(/\s+/g, " ");
+      lines.push(`- ${item.title}${where(item)}${id(item.id)}${note ? `：${note.length > 160 ? `${note.slice(0, 160)}…` : note}` : ""}`);
+    }
+  }
+  if (lines.some((line) => line.includes("｛位置"))) {
+    lines.push("");
+    lines.push(
+      "｛位置 緯度,經度｝是使用者在地圖上指定的那個地點（例如連鎖店的某一家分店）。判斷它在哪一區、和哪些地方順路時一律以這個座標為準，" +
+        "不要改用同名的其他分店；說明裡也不要寫出座標數字。",
+    );
   }
   return { text: lines.join("\n"), view };
 }
