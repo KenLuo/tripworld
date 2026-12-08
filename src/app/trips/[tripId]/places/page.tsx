@@ -52,6 +52,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/places">
           segments={page.segments.map((s, i) => ({ id: s.id, city: s.city.name, checkIn: dates[i].checkIn, nights: s.nights }))}
           advice={Object.fromEntries(advice)}
           canUseAi={cards.access.canUseAi}
+          canEdit={cards.access.canEdit}
         />
       </div>
     </>

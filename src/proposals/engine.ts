@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 
-import { type Actor, assertCanOnTrip } from "@/auth/permissions";
+import { type Actor, assertCanOnTrip, PermissionError } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { places, proposals } from "@/db/schema";
+import { places, proposals, tripPlaces } from "@/db/schema";
 import {
   addItem,
   addSegment,
@@ -21,6 +21,7 @@ import {
   updateTrip,
   updateVariant,
   upsertTripPlace,
+  type TripView,
   withinProposal,
 } from "@/trip/core";
 
@@ -184,11 +185,143 @@ async function applyOperation(db: Db, tripId: string, actorId: string, op: Opera
   }
 }
 
+/** 判斷「第一次」需要的行程現況：各版本有沒有自己排的項目、未排入、已有景點卡的地點。 */
+export type FirstTimeState = {
+  /** 版本識別碼 → 不含已確定安排（訂位）的項目數。 */
+  variantItemCounts: Map<string, number>;
+  unscheduledIds: Set<string>;
+  cardPlaceIds: Set<string>;
+  segmentCount: number;
+};
+
+export function firstTimeState(view: TripView, cardPlaceIds: Iterable<string>): FirstTimeState {
+  const variantItemCounts = new Map<string, number>();
+  for (const segment of view.segments) {
+    for (const day of segment.days) {
+      for (const variant of day.variants) {
+        variantItemCounts.set(variant.id, variant.items.filter((i) => !i.bookingId).length);
+      }
+    }
+  }
+  return {
+    variantItemCounts,
+    unscheduledIds: new Set(view.unscheduled.map((i) => i.id)),
+    cardPlaceIds: new Set(cardPlaceIds),
+    segmentCount: view.segments.length,
+  };
+}
+
+/**
+ * 「第一次」的提案：只在原本空白的日子（或備案）加內容、把未排入的項目排進空白的日子、
+ * 為還沒有景點卡的地點寫卡。這類提案不會改到任何既有內容，直接採用；
+ * 會修改、移除或搬動既有內容的提案，仍交給使用者逐項勾選。
+ * 已確定的安排（訂位）不算「已排」：它們本來就在，AI 也不能動。
+ */
+export function isFirstTimeProposal(operations: readonly Operation[], state: FirstTimeState) {
+  const empty = (variantId: string | null) => variantId !== null && state.variantItemCounts.get(variantId) === 0;
+  const pulledIn = new Set(
+    operations.flatMap((op) => (op.op === "move_item" && state.unscheduledIds.has(op.itemId) ? [op.itemId] : [])),
+  );
+  return operations.every((op) => {
+    switch (op.op) {
+      case "add_item":
+        return op.variantId === null || empty(op.variantId);
+      case "move_item":
+        return state.unscheduledIds.has(op.itemId) && empty(op.toVariantId);
+      case "update_item":
+        // 只允許調整這次從未排入排進來的項目（例如設定時段）。
+        return pulledIn.has(op.itemId);
+      case "update_variant":
+        return empty(op.variantId);
+      case "add_variant":
+      case "upsert_tip_section":
+        return true;
+      case "upsert_trip_place":
+        return !state.cardPlaceIds.has(op.placeId);
+      case "add_segment":
+        return state.segmentCount === 0;
+      default:
+        return false;
+    }
+  });
+}
+
+/** 採用後的結果：哪些項目、哪幾天有變動，畫面據此跳到第一個有變動的日子並標示。 */
+export type AcceptOutcome = {
+  changedItemIds: string[];
+  changedDayIds: string[];
+  changedVariantIds: string[];
+  /** 第一個有變動的日子；沒有動到每日行程（例如只有景點卡）時為 null。 */
+  firstDate: string | null;
+};
+
+function itemLocations(view: TripView) {
+  const map = new Map<string, { dayId: string; date: string; variantId: string }>();
+  for (const segment of view.segments) {
+    for (const day of segment.days) {
+      for (const variant of day.variants) {
+        for (const item of variant.items) map.set(item.id, { dayId: day.id, date: day.date, variantId: variant.id });
+      }
+    }
+  }
+  return map;
+}
+
+export function summarizeChanges(before: TripView, after: TripView, applied: readonly Operation[]): AcceptOutcome {
+  const beforeIds = new Set([...itemLocations(before).keys(), ...before.unscheduled.map((i) => i.id)]);
+  const located = itemLocations(after);
+  const touched = new Set<string>();
+  for (const id of located.keys()) if (!beforeIds.has(id)) touched.add(id);
+  for (const op of applied) {
+    if (op.op === "update_item" || op.op === "move_item") touched.add(op.itemId);
+  }
+  const variantDays = new Map<string, { dayId: string; date: string; isPrimary: boolean }>();
+  for (const segment of after.segments) {
+    for (const day of segment.days) {
+      for (const variant of day.variants) variantDays.set(variant.id, { dayId: day.id, date: day.date, isPrimary: variant.isPrimary });
+    }
+  }
+  const beforeVariants = new Set(
+    before.segments.flatMap((s) => s.days.flatMap((d) => d.variants.map((v) => v.id))),
+  );
+  const days = new Map<string, string>();
+  const variants = new Set<string>();
+  const changedItemIds: string[] = [];
+  for (const id of touched) {
+    const where = located.get(id);
+    if (!where) continue; // 移到未排入或被移除的不標示
+    changedItemIds.push(id);
+    days.set(where.dayId, where.date);
+    variants.add(where.variantId);
+  }
+  for (const op of applied) {
+    if (op.op === "update_variant") variants.add(op.variantId);
+  }
+  // 新增的備案（增加晚數時新的一天會自帶空白的主行程，那不算變動）
+  for (const [variantId, where] of variantDays) if (!where.isPrimary && !beforeVariants.has(variantId)) variants.add(variantId);
+  for (const variantId of variants) {
+    const day = variantDays.get(variantId);
+    if (day) days.set(day.dayId, day.date);
+  }
+  const dates = [...days.values()].sort();
+  return {
+    changedItemIds,
+    changedDayIds: [...days.keys()],
+    changedVariantIds: [...variants].filter((id) => variantDays.has(id)),
+    firstDate: dates[0] ?? null,
+  };
+}
+
 /**
  * 採用提案中的幾項操作（以索引指定，從 0 起算）。全部在同一個交易內套用，
  * 任何一項違反行程規則就全部取消，提案維持待決定。
  */
-export async function acceptProposal(db: Db, actor: Actor, proposalId: string, indexes: readonly number[]) {
+export async function acceptProposal(
+  db: Db,
+  actor: Actor,
+  proposalId: string,
+  indexes: readonly number[],
+): Promise<AcceptOutcome> {
   const proposal = await proposalOf(db, proposalId);
   await assertCanOnTrip(db, actor, proposal.tripId, "trip.edit");
   if (proposal.status !== "pending") throw new ProposalError("這個提案已經決定過了");
@@ -199,6 +332,7 @@ export async function acceptProposal(db: Db, actor: Actor, proposalId: string, i
     throw new ProposalError("勾選的項目不存在");
   }
   const actorId = (actor as User).userId;
+  const before = await getTripView(db, proposal.tripId);
 
   await db.transaction(async (tx) => {
     // 交易物件與 db 介面相同；核心邏輯在交易內以儲存點進行。
@@ -223,6 +357,28 @@ export async function acceptProposal(db: Db, actor: Actor, proposalId: string, i
       })
       .where(and(eq(proposals.id, proposalId), eq(proposals.status, "pending")));
   });
+  return summarizeChanges(before, await getTripView(db, proposal.tripId), chosen.map((i) => operations[i]));
+}
+
+/**
+ * 剛建立的提案若是「第一次」（見 isFirstTimeProposal），以建立者身分全部採用並回傳結果；
+ * 否則維持待決定、回傳 null。需要編輯權限，沒有就不自動採用。
+ */
+export async function autoAcceptIfFirstTime(db: Db, actor: Actor, proposalId: string): Promise<AcceptOutcome | null> {
+  const proposal = await proposalOf(db, proposalId);
+  if (proposal.status !== "pending") return null;
+  const operations = operationsSchema.parse(proposal.operations);
+  const view = await getTripView(db, proposal.tripId);
+  const cards = await db.select({ placeId: tripPlaces.placeId }).from(tripPlaces).where(eq(tripPlaces.tripId, proposal.tripId));
+  if (!isFirstTimeProposal(operations, firstTimeState(view, cards.map((c) => c.placeId)))) return null;
+  try {
+    return await acceptProposal(db, actor, proposalId, operations.map((_, i) => i));
+  } catch (error) {
+    // 沒有編輯權限或套用失敗時，提案留給使用者自己決定。
+    if (error instanceof ProposalError) return null;
+    if (error instanceof PermissionError) return null;
+    throw error;
+  }
 }
 
 export async function rejectProposal(db: Db, actor: Actor, proposalId: string) {

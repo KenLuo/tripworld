@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requestLodgingAdvice, requestPlaceCards } from "@/ai/cards";
@@ -16,10 +17,11 @@ import { PermissionError } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { placesProviderFromEnv } from "@/places/provider";
-import { ProposalError } from "@/proposals/engine";
-import { TripRuleError } from "@/trip/core";
+import { type AcceptOutcome, autoAcceptIfFirstTime, ProposalError } from "@/proposals/engine";
+import { addVariant, TripRuleError } from "@/trip/core";
 
-import { type ActionResult, run } from "./action-utils";
+import { proposalViews, type ProposalView } from "./[tripId]/proposals/view";
+import { type AcceptResult, type ActionResult, authorize, run } from "./action-utils";
 
 // 請 AI 提出城市與天數的骨架。AI 只產生提案；權限（trip.useAi）與每日次數由 ai 模組檢查。
 export async function requestSkeletonAction(tripId: string, input: SkeletonInput): Promise<ActionResult> {
@@ -46,75 +48,124 @@ export async function requestSkeletonAction(tripId: string, input: SkeletonInput
   redirect(`/trips/${tripId}/proposals`);
 }
 
-// 卡片的 AI 諮詢：針對某一項提出調整。結果是提案，完成後到「AI 提案」分頁檢視。
-export async function requestItemConsultAction(tripId: string, itemId: string, instruction: string): Promise<ActionResult> {
+/** AI 呼叫的錯誤中，可以直接顯示給使用者的。 */
+function aiErrorMessage(error: unknown) {
+  if (
+    error instanceof AiUnavailableError ||
+    error instanceof AiQuotaError ||
+    error instanceof ProposalError ||
+    error instanceof PermissionError ||
+    error instanceof TripRuleError
+  ) {
+    return error.message;
+  }
+  return null;
+}
+
+/** 卡片的 AI 諮詢：針對某一項提出調整。結果是提案，直接回傳給卡片在原頁面確認。 */
+export async function requestItemConsultAction(
+  tripId: string,
+  itemId: string,
+  instruction: string,
+): Promise<ActionResult & { proposal?: ProposalView }> {
   try {
-    await requestItemConsult(
+    const actor = await getActor();
+    const proposalId = await requestItemConsult(
       getDb(),
       { model: consultModelFromEnv(), places: placesProviderFromEnv() },
-      await getActor(),
+      actor,
       tripId,
       itemId,
       instruction,
     );
+    const [proposal] = await proposalViews(getDb(), actor, tripId, proposalId);
+    return { proposal };
   } catch (error) {
-    if (
-      error instanceof AiUnavailableError ||
-      error instanceof AiQuotaError ||
-      error instanceof ProposalError ||
-      error instanceof PermissionError ||
-      error instanceof TripRuleError
-    ) {
-      return { error: error.message };
-    }
+    const message = aiErrorMessage(error);
+    if (message) return { error: message };
     throw error;
   }
-  redirect(`/trips/${tripId}/proposals`);
 }
 
-// 請 AI 排整個城市段或單一天的每日行程。結果是提案，完成後到「AI 提案」分頁檢視。
-export async function requestDailyAction(tripId: string, target: DailyTarget, preferences: string): Promise<ActionResult> {
+/**
+ * 請 AI 排整個城市段或單一天。第一次排（原本空白的日子）直接採用，回傳變動讓畫面標示；
+ * 其他情況成為提案，轉到「AI 提案」分頁勾選。
+ */
+export async function requestDailyAction(tripId: string, target: DailyTarget, preferences: string): Promise<AcceptResult> {
+  let outcome: AcceptOutcome | null;
   try {
-    await requestDailyProposal(
-      getDb(),
-      { model: dailyModelFromEnv(), places: placesProviderFromEnv() },
-      await getActor(),
-      tripId,
-      target,
-      preferences,
-    );
+    const db = getDb();
+    const actor = await getActor();
+    const proposalId = await requestDailyProposal(db, { model: dailyModelFromEnv(), places: placesProviderFromEnv() }, actor, tripId, target, preferences);
+    outcome = await autoAcceptIfFirstTime(db, actor, proposalId);
   } catch (error) {
-    if (
-      error instanceof AiUnavailableError ||
-      error instanceof AiQuotaError ||
-      error instanceof ProposalError ||
-      error instanceof PermissionError ||
-      error instanceof TripRuleError
-    ) {
-      return { error: error.message };
-    }
+    const message = aiErrorMessage(error);
+    if (message) return { error: message };
     throw error;
   }
-  redirect(`/trips/${tripId}/proposals`);
+  if (!outcome) redirect(`/trips/${tripId}/proposals`);
+  refresh();
+  return { message: "AI 排好了，已直接採用；有變動的項目已標示出來", outcome };
 }
 
-// 請 AI 為還沒有景點卡的地點寫卡（T15）。結果是提案。
-export async function requestCardsAction(tripId: string): Promise<ActionResult> {
+/** 新增備案並請 AI 排這個備案的內容。新備案是空的，排好直接採用。 */
+export async function addVariantWithAiAction(
+  tripId: string,
+  dayId: string,
+  input: { label: string; condition?: string; summary?: string },
+  preferences: string,
+): Promise<AcceptResult & { variantId?: string }> {
+  const db = getDb();
+  let variantId: string;
   try {
-    await requestPlaceCards(getDb(), { model: cardsModelFromEnv(), places: placesProviderFromEnv() }, await getActor(), tripId);
+    const actor = await authorize(tripId, "trip.useAi");
+    variantId = await addVariant(db, tripId, actor.userId, dayId, {
+      label: input.label.trim(),
+      condition: input.condition?.trim() || undefined,
+      summary: input.summary?.trim() || undefined,
+    });
   } catch (error) {
-    if (
-      error instanceof AiUnavailableError ||
-      error instanceof AiQuotaError ||
-      error instanceof ProposalError ||
-      error instanceof PermissionError ||
-      error instanceof TripRuleError
-    ) {
-      return { error: error.message };
-    }
+    const message = aiErrorMessage(error);
+    if (message) return { error: message };
     throw error;
   }
-  redirect(`/trips/${tripId}/proposals`);
+  let outcome: AcceptOutcome | null;
+  try {
+    const actor = await getActor();
+    const proposalId = await requestDailyProposal(db, { model: dailyModelFromEnv(), places: placesProviderFromEnv() }, actor, tripId, { variantId }, preferences);
+    outcome = await autoAcceptIfFirstTime(db, actor, proposalId);
+  } catch (error) {
+    const message = aiErrorMessage(error);
+    refresh();
+    if (message) return { error: `備案已建立，但 AI 沒有排成功：${message}`, variantId };
+    throw error;
+  }
+  refresh();
+  if (!outcome) return { message: "備案已建立，AI 的安排在「AI 提案」分頁等你確認", variantId };
+  return { message: "備案已建立，AI 排好了並直接採用", outcome, variantId };
+}
+
+/**
+ * 請 AI 為還沒有景點卡的地點寫卡（T15）；可只寫指定的地點。
+ * 新寫的卡一律是「第一次」，直接採用；萬一不是，轉到「AI 提案」分頁勾選。
+ */
+export async function requestCardsAction(tripId: string, placeIds?: string[]): Promise<AcceptResult> {
+  let result: { outcome: AcceptOutcome | null; count: number };
+  try {
+    const db = getDb();
+    const actor = await getActor();
+    const { proposalId } = await requestPlaceCards(db, { model: cardsModelFromEnv(), places: placesProviderFromEnv() }, actor, tripId, placeIds);
+    const outcome = await autoAcceptIfFirstTime(db, actor, proposalId);
+    const [row] = await proposalViews(db, actor, tripId, proposalId);
+    result = { outcome, count: row?.changes.length ?? 0 };
+  } catch (error) {
+    const message = aiErrorMessage(error);
+    if (message) return { error: message };
+    throw error;
+  }
+  if (!result.outcome) redirect(`/trips/${tripId}/proposals`);
+  refresh();
+  return { message: `AI 寫好 ${result.count} 張景點卡，已直接採用`, outcome: result.outcome };
 }
 
 // 請 AI 建議某個城市段的住宿（T15）。住宿建議是參考資料，存好後留在原頁面。

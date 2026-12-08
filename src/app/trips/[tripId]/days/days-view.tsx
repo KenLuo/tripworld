@@ -1,16 +1,33 @@
 "use client";
 
-import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
+import {
+  closestCenter,
+  type CollisionDetection,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  pointerWithin,
+  PointerSensor,
+  TouchSensor,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import Link from "next/link";
-import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 
+import type { ItemTime } from "@/db/json-types";
+import type { AcceptOutcome } from "@/proposals/engine";
 import type { DayItem, TripDays } from "@/trip/read";
 
-import { CloudIcon, GripIcon, PinIcon, PlusIcon, StarIcon, TrainIcon } from "../../../_ui/icons";
+import type { ArrangementView } from "../../../_ui/arrangements-panel";
+import { BusyOverlay } from "../../../_ui/busy-overlay";
+import { CloudIcon, GripIcon, PinIcon, PlusIcon, SparkleIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
+import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import type { ActionResult } from "../../action-utils";
+import { addVariantWithAiAction } from "../../ai-actions";
 import { describeArrival, mapsLink, shortDate } from "../../format";
 import {
   addItemAction,
@@ -25,9 +42,12 @@ import {
 } from "./actions";
 import { AiConsult } from "./ai-consult";
 import { AiDailyPanel } from "./ai-daily";
+import { ArrangementsDialog } from "./arrangements-dialog";
+import { clearHighlight, type Highlight, saveHighlight, useHighlight } from "../highlight";
 import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
-import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, timeLabel } from "./periods";
+import { PlaceCardDialog } from "./place-card-dialog";
+import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, periodOf, periods, timeLabel } from "./periods";
 
 type Segment = TripDays["segments"][number];
 type Day = Segment["days"][number];
@@ -40,12 +60,20 @@ type Ctx = {
   lines: TripDays["lines"];
   moveOptions: MoveTarget[];
   act: (request: () => Promise<ActionResult>) => void;
+  /** 採用 AI 提案後的標示。 */
+  highlight: Highlight | null;
+  /** 在這一頁採用了提案：記下標示、跳到第一個有變動的日子。 */
+  onAccepted: (outcome: AcceptOutcome | undefined, message?: string) => void;
+  openPlaceCard: (placeId: string) => void;
+  showError: (message: string) => void;
 };
 
 const UNSCHEDULED = "unscheduled";
 const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
 
-export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: string }) {
+type Arrangements = { list: ArrangementView[]; conflicts: string[]; pending: number };
+
+export function DaysView({ data, initialDate, arrangements }: { data: TripDays; initialDate?: string; arrangements?: Arrangements | null }) {
   const days = useMemo(
     () =>
       data.segments.flatMap((segment) =>
@@ -59,6 +87,36 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
+  const [placeCard, setPlaceCard] = useState<string | null>(null);
+  const tripId = data.trip.id;
+  const highlight = useHighlight(tripId);
+  const closePlaceCard = useCallback(() => setPlaceCard(null), []);
+  const [importOpen, setImportOpen] = useState(false);
+  const [placed, setPlaced] = useState<string | null>(null);
+  const closeImport = useCallback(() => {
+    setImportOpen(false);
+    setPlaced(null);
+  }, []);
+
+  /** 安排核對或修改後，跳到它放進的那一天（交通先看出發日，不在行程內再看抵達日）。 */
+  const onArrangementChanged = (dates: (string | undefined)[]) => {
+    const index = dates.map((date) => days.findIndex((d) => d.date === date)).find((i) => i >= 0);
+    if (index === undefined) {
+      setPlaced(null);
+      return;
+    }
+    setSelectedId(days[index].id);
+    setPlaced(`Day ${index + 1}・${shortDate(days[index].date)}`);
+  };
+
+  const onAccepted = (outcome: AcceptOutcome | undefined, message?: string) => {
+    setError(null);
+    setNotice(message ?? null);
+    if (!outcome) return;
+    saveHighlight(tripId, outcome);
+    const target = outcome.firstDate ? days.find((d) => d.date === outcome.firstDate) : undefined;
+    if (target) setSelectedId(target.id);
+  };
 
   // 記住目前看的那一天（網址帶 ?day=），重新整理或分享連結時回到同一天。
   useEffect(() => {
@@ -88,15 +146,33 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
         else if (result.message) setNotice(result.message);
       });
     },
+    highlight,
+    onAccepted,
+    openPlaceCard: setPlaceCard,
+    showError: (message) => {
+      setNotice(null);
+      setError(message);
+    },
   };
 
   if (!day) return <p className="text-muted">這趟行程還沒有任何一天。</p>;
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_300px] xl:gap-8">
-      <DayNav days={days} selectedId={day.id} onSelect={setSelectedId} />
+      <DayNav days={days} selectedId={day.id} onSelect={setSelectedId} changedDayIds={highlight?.dayIds ?? []} />
       <section className={`${seasonClass(day.season)} flex min-w-0 flex-col gap-5`} aria-label="當日行程">
         <DayHeader day={day} index={selectedIndex} saving={saving} />
+        {highlight && highlight.itemIds.length + highlight.dayIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-brand/60 bg-brand/5 p-3 text-sm" data-testid="highlight-bar">
+            <SparkleIcon size={16} className="text-brand" />
+            <span className="min-w-0 flex-1">
+              AI 剛排進來或調整過的項目以虛線框與 <SparkleIcon size={12} className="inline text-brand" /> 標示，左側日期旁的點表示那天有變動。
+            </span>
+            <button type="button" className="text-xs text-muted underline underline-offset-2 hover:text-ink" onClick={() => clearHighlight(tripId)}>
+              清除標示
+            </button>
+          </div>
+        )}
         {error && (
           <p role="alert" className="rounded-2xl bg-danger/10 p-3 text-sm text-danger">
             {error}
@@ -107,6 +183,21 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
             {notice}
           </p>
         )}
+        {arrangements && (
+          <button
+            type="button"
+            className="btn-ghost inline-flex items-center justify-center gap-1.5 self-start text-sm"
+            onClick={() => setImportOpen(true)}
+          >
+            <TicketIcon size={15} />
+            匯入確認信（已確定的安排）
+            {arrangements.pending > 0 && (
+              <span className="rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink" aria-label={`${arrangements.pending} 筆待核對`}>
+                {arrangements.pending}
+              </span>
+            )}
+          </button>
+        )}
         {data.access.canUseAi && (
           <AiDailyPanel
             key={`ai-${day.id}`}
@@ -115,6 +206,7 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
             segmentId={day.segment.id}
             city={day.segment.city.name}
             segmentDays={day.segment.days.length}
+            onAccepted={onAccepted}
           />
         )}
         <DayVariants key={day.id} day={day} ctx={ctx} />
@@ -134,6 +226,19 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
         </div>
       </section>
       <UnscheduledTray items={data.unscheduled} day={day} ctx={ctx} />
+      {placeCard && <PlaceCardDialog tripId={tripId} placeId={placeCard} onClose={closePlaceCard} />}
+      {importOpen && arrangements && (
+        <ArrangementsDialog
+          tripId={tripId}
+          items={arrangements.list}
+          conflicts={arrangements.conflicts}
+          canEdit={data.access.canEdit}
+          canImport={data.access.canUseAi}
+          placed={placed}
+          onChanged={onArrangementChanged}
+          onClose={closeImport}
+        />
+      )}
     </div>
   );
 }
@@ -142,7 +247,17 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
 
 type NavDay = Day & { segment: Segment; season: ReturnType<typeof seasonOf> };
 
-function DayNav({ days, selectedId, onSelect }: { days: NavDay[]; selectedId: string; onSelect: (id: string) => void }) {
+function DayNav({
+  days,
+  selectedId,
+  onSelect,
+  changedDayIds,
+}: {
+  days: NavDay[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+  changedDayIds: string[];
+}) {
   const selectedRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
@@ -172,7 +287,12 @@ function DayNav({ days, selectedId, onSelect }: { days: NavDay[]; selectedId: st
                 }`}
               >
                 <span className="text-xs text-muted lg:w-11">Day {index + 1}</span>
-                <span className="text-sm font-medium whitespace-nowrap">{shortDate(day.date)}</span>
+                <span className="flex items-center gap-1 text-sm font-medium whitespace-nowrap">
+                  {shortDate(day.date)}
+                  {changedDayIds.includes(day.id) && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-brand" title="AI 有變動" aria-label="AI 有變動" data-testid="day-changed" />
+                  )}
+                </span>
                 <span className="text-xs text-muted lg:hidden">{day.segment.city.name}</span>
               </button>
             </li>
@@ -239,6 +359,7 @@ function DayVariants({ day, ctx }: { day: NavDay; ctx: Ctx }) {
             >
               {v.label}
               {v.isPrimary && day.variants.length > 1 ? "（採用中）" : ""}
+              {!v.isPrimary && ctx.highlight?.variantIds.includes(v.id) && <SparkleIcon size={12} className="ml-1 inline" />}
             </button>
           ))}
           {ctx.canEdit && !adding && (
@@ -248,16 +369,44 @@ function DayVariants({ day, ctx }: { day: NavDay; ctx: Ctx }) {
           )}
         </div>
       )}
-      {adding && <AddVariantForm dayId={day.id} ctx={ctx} onDone={() => setAdding(false)} />}
+      {adding && (
+        <AddVariantForm
+          dayId={day.id}
+          ctx={ctx}
+          onDone={(variantId) => {
+            setAdding(false);
+            if (variantId) setSelectedId(variantId);
+          }}
+        />
+      )}
       <VariantPanel key={variant.id} variant={variant} ctx={ctx} />
     </div>
   );
 }
 
-function AddVariantForm({ dayId, ctx, onDone }: { dayId: string; ctx: Ctx; onDone: () => void }) {
+function AddVariantForm({ dayId, ctx, onDone }: { dayId: string; ctx: Ctx; onDone: (variantId?: string) => void }) {
   const [label, setLabel] = useState("備案");
   const [condition, setCondition] = useState("");
   const [summary, setSummary] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [asking, startAsking] = useTransition();
+
+  // 新增備案並請 AI 排內容：新備案是空的，排好直接採用並標示。
+  const askAi = () => {
+    if (!label.trim()) return;
+    setError(null);
+    startAsking(async () => {
+      const result = await addVariantWithAiAction(ctx.tripId, dayId, { label, condition, summary }, "");
+      if (result.error && !result.variantId) {
+        setError(result.error);
+        return;
+      }
+      if (result.error) ctx.showError(result.error);
+      else ctx.onAccepted(result.outcome, result.message);
+      onDone(result.variantId);
+    });
+  };
+
   return (
     <form
       className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4"
@@ -270,15 +419,33 @@ function AddVariantForm({ dayId, ctx, onDone }: { dayId: string; ctx: Ctx; onDon
       <p className="text-sm font-semibold">新增備案</p>
       <input className="field" value={label} onChange={(e) => setLabel(e.target.value)} required aria-label="備案名稱" />
       <input className="field" value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="什麼情況用這個備案，例如「下雨時」" aria-label="適用條件" />
-      <textarea className="field" value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="說明（可只寫說明，不排項目）" aria-label="備案說明" />
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className="btn-ghost text-sm">
+      <textarea
+        className="field"
+        value={summary}
+        onChange={(e) => setSummary(e.target.value)}
+        placeholder="說明（可只寫說明，不排項目；請 AI 排時也會參考）"
+        aria-label="備案說明"
+      />
+      {ctx.canUseAi && <p className="text-xs text-muted">請 AI 排：依適用條件與這天的主行程排出替代安排，排好直接採用；每次都會花費 token。</p>}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => onDone()} className="btn-ghost text-sm">
           取消
         </button>
-        <button type="submit" className="btn-primary text-sm">
-          新增
+        <button type="submit" className={ctx.canUseAi ? "btn-ghost text-sm" : "btn-primary text-sm"} disabled={asking}>
+          {ctx.canUseAi ? "只新增，自己排" : "新增"}
         </button>
+        {ctx.canUseAi && (
+          <button type="button" className="btn-primary text-sm" disabled={asking || !label.trim()} onClick={askAi}>
+            新增並請 AI 排
+          </button>
+        )}
       </div>
+      <BusyOverlay show={asking} message={`AI 排「${label}」中，約需半分鐘…`} hint="完成前請先不要離開這一頁" />
     </form>
   );
 }
@@ -326,7 +493,7 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
               )}
             </div>
             {variant.localTitle && <p className="font-display text-muted">{variant.localTitle}</p>}
-            {variant.summary && <p className="text-ink/80">{variant.summary}</p>}
+            {variant.summary && <LinkedText text={variant.summary} className="block whitespace-pre-line text-ink/80" />}
           </>
         )}
         {!variant.isPrimary && (
@@ -354,7 +521,7 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
         )}
       </div>
 
-      {groups.length === 0 && (
+      {groups.length === 0 && (!ctx.canEdit || !variant.isPrimary) && (
         <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">
           {variant.isPrimary ? "這一天還沒有安排。" : "這個備案只有說明，沒有排項目。"}
         </p>
@@ -394,61 +561,145 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
   );
 }
 
-// ---------- 依時段分組的項目，可在同一時段內拖曳排序 ----------
+// ---------- 依時段分組的項目；可拖曳排序，也可拖到別的時段 ----------
 
-type Group = ReturnType<typeof groupByPeriod<DayItem>>[number];
+const ZONE = "period:";
+
+/**
+ * 先看指標落在哪個項目上；落在某個時段的標題或空白處時，找那個時段裡最近的項目，
+ * 時段是空的才算放進時段本身。鍵盤操作沒有指標，找最近的項目。
+ */
+const collision: CollisionDetection = (args) => {
+  const items = args.droppableContainers.filter((c) => !String(c.id).startsWith(ZONE));
+  const zones = args.droppableContainers.filter((c) => String(c.id).startsWith(ZONE));
+  const onItem = pointerWithin({ ...args, droppableContainers: items });
+  if (onItem.length) return onItem;
+  const [zone] = pointerWithin({ ...args, droppableContainers: zones });
+  if (zone) {
+    const period = String(zone.id).slice(ZONE.length);
+    const inZone = items.filter((c) => c.data.current?.period === period);
+    return inZone.length ? closestCenter({ ...args, droppableContainers: inZone }) : [zone];
+  }
+  return closestCenter({ ...args, droppableContainers: items });
+};
+
+/** 拖到某個時段時的新時間：未定時段為 null，其他為該時段。 */
+const timeFor = (period: Period): ItemTime | null => (period === "anytime" ? null : { type: "slot", slot: PERIOD_SLOT[period] });
 
 function OrderedItems({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
-  // 拖曳後先在畫面上換好順序，伺服器完成後以伺服器結果為準。
+  // 拖曳後先在畫面上換好順序與時段，伺服器完成後以伺服器結果為準。
   const [items, reorder] = useOptimistic(variant.items, (_current, next: DayItem[]) => next);
-  const groups = groupByPeriod(items);
+  const [dragging, setDragging] = useState(false);
+  const filled = groupByPeriod(items);
+  // 可編輯時列出全天到晚上的每個時段（空的顯示成一條可以放的細列），拖曳時版面不會跳動。
+  // 「未定時段」只在有項目或拖曳時出現，它在最下面，出現時不影響上面的位置。
+  const groups = ctx.canEdit
+    ? periods
+        .filter((period) => period !== "anytime" || dragging || filled.some((g) => g.period === period))
+        .map((period) => filled.find((g) => g.period === period) ?? { period, items: [] as DayItem[] })
+    : filled;
+  const ordered = groups.flatMap((g) => g.items.map((i) => i.id));
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const onDragEnd = (group: Group) => ({ active, over }: DragEndEvent) => {
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(false);
     if (!over || active.id === over.id) return;
-    const ids = group.items.map((i) => i.id);
-    const reordered = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
+    const moved = items.find((i) => i.id === active.id);
+    if (!moved) return;
+    const overId = String(over.id);
+    const overItem = items.find((i) => i.id === overId);
+    const from = periodOf(moved.time);
+    const to = overItem ? periodOf(overItem.time) : (overId.slice(ZONE.length) as Period);
+    const changesPeriod = to !== from;
+    if (changesPeriod && moved.bookingId) {
+      ctx.showError(`「${moved.title}」是已確定的安排，時間不能改；只能在同一時段內調整順序。`);
+      return;
+    }
+
+    // 目標時段裡的新順序（畫面上的順序）。
+    const target = filled.find((g) => g.period === to)?.items.map((i) => i.id) ?? [];
+    let list: string[];
+    if (!changesPeriod && overItem) {
+      list = arrayMove(target, target.indexOf(moved.id), target.indexOf(overItem.id));
+    } else {
+      list = target.filter((id) => id !== moved.id);
+      list.splice(overItem ? list.indexOf(overItem.id) : list.length, 0, moved.id);
+    }
     // 換算成整個版本（依 order 排序）中的位置。
-    const full = [...items].sort((a, b) => a.order - b.order).filter((i) => i.id !== active.id);
-    const at = reordered.indexOf(String(active.id));
-    const next = reordered[at + 1];
-    const prev = reordered[at - 1];
-    const toIndex = next ? full.findIndex((i) => i.id === next) : full.findIndex((i) => i.id === prev) + 1;
-    const moved = items.find((i) => i.id === active.id)!;
-    full.splice(toIndex, 0, moved);
+    const full = [...items].sort((a, b) => a.order - b.order).filter((i) => i.id !== moved.id);
+    const at = list.indexOf(moved.id);
+    const next = list[at + 1];
+    const prev = list[at - 1];
+    const toIndex = next ? full.findIndex((i) => i.id === next) : prev ? full.findIndex((i) => i.id === prev) + 1 : full.length;
+    const time = changesPeriod ? timeFor(to) : undefined;
+    full.splice(toIndex, 0, time === undefined ? moved : { ...moved, time });
     const optimistic = full.map((item, order) => ({ ...item, order }));
     ctx.act(async () => {
       reorder(optimistic);
-      return moveItemAction(ctx.tripId, String(active.id), variant.id, toIndex);
+      const result = await moveItemAction(ctx.tripId, moved.id, variant.id, toIndex, time);
+      if (!result.error && changesPeriod && moved.time?.type === "clock") {
+        return { message: `已把「${moved.title}」移到${PERIOD_LABELS[to]}，原本的 ${moved.time.start} 已清除。` };
+      }
+      return result;
     });
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      {groups.map((group) => (
-        <section key={group.period} aria-label={PERIOD_LABELS[group.period]} data-testid={`period-${group.period}`}>
-          <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold tracking-wide text-season-deep">
-            <span className="h-px w-4 bg-season-accent" aria-hidden="true" />
-            {PERIOD_LABELS[group.period]}
-          </h4>
-          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd(group)}>
-            <SortableContext items={group.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-              <ol className="flex flex-col gap-2.5">
-                {group.items.map((item) => (
-                  <ItemCard key={item.id} item={item} variantId={variant.id} ctx={ctx} />
-                ))}
-              </ol>
-            </SortableContext>
-          </DndContext>
-        </section>
-      ))}
-    </div>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collision}
+      onDragStart={() => setDragging(true)}
+      onDragCancel={() => setDragging(false)}
+      onDragEnd={onDragEnd}
+    >
+      <SortableContext items={ordered} strategy={verticalListSortingStrategy}>
+        <div className="flex flex-col gap-4">
+          {groups.map((group) => (
+            <PeriodGroup key={group.period} group={group} dragging={dragging}>
+              {group.items.map((item) => (
+                <ItemCard key={item.id} item={item} variantId={variant.id} ctx={ctx} />
+              ))}
+            </PeriodGroup>
+          ))}
+        </div>
+      </SortableContext>
+    </DndContext>
   );
 }
+
+function PeriodGroup({ group, dragging, children }: { group: Group; dragging: boolean; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: `${ZONE}${group.period}` });
+  if (group.items.length === 0) {
+    return (
+      <section
+        ref={setNodeRef}
+        aria-label={PERIOD_LABELS[group.period]}
+        data-testid={`period-${group.period}`}
+        className={`flex items-center gap-2 rounded-2xl border border-dashed px-3 py-2 text-xs ${
+          isOver ? "border-season-accent bg-season-bg text-season-deep" : "border-line text-muted"
+        }`}
+      >
+        <span className="font-semibold text-season-deep">{PERIOD_LABELS[group.period]}</span>
+        <span data-testid="period-dropzone">{dragging ? `放到這裡改成${PERIOD_LABELS[group.period]}` : "還沒有安排"}</span>
+      </section>
+    );
+  }
+  return (
+    <section ref={setNodeRef} aria-label={PERIOD_LABELS[group.period]} data-testid={`period-${group.period}`} className="mt-2">
+      <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold tracking-wide text-season-deep">
+        <span className="h-px w-4 bg-season-accent" aria-hidden="true" />
+        {PERIOD_LABELS[group.period]}
+      </h4>
+      <ol className={`flex flex-col gap-2.5 rounded-2xl ${dragging && isOver ? "bg-season-bg/60" : ""}`}>{children}</ol>
+    </section>
+  );
+}
+
+type Group = { period: Period; items: DayItem[] };
 
 function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; ctx: Ctx }) {
   const [editing, setEditing] = useState(false);
@@ -456,12 +707,14 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     disabled: !ctx.canEdit || editing,
+    data: { period: periodOf(item.time) },
   });
   const meta = KIND_META[item.kind];
   const place = item.placeId ? ctx.places[item.placeId] : null;
   const choices = (item.choicePlaceIds ?? []).map((id) => ctx.places[id]?.name ?? "（未知地點）");
   const arrival = describeArrival(item.arrival, ctx.lines);
   const time = timeLabel(item.time, true);
+  const changed = ctx.highlight?.itemIds.includes(item.id) ?? false;
 
   if (editing) {
     return (
@@ -490,12 +743,16 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`group relative flex gap-3 rounded-2xl border bg-card p-3.5 shadow-soft sm:p-4 ${
-        item.isKey ? "border-season-accent" : "border-line"
+        changed ? "border-2 border-dashed border-brand" : item.isKey ? "border-season-accent" : "border-line"
       } ${isDragging ? "z-10 ring-2 ring-season-accent" : ""}`}
       data-testid="item"
+      data-changed={changed ? "true" : undefined}
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-season-soft text-season-deep" title={meta.label}>
-        <meta.Icon size={18} />
+      <span
+        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${changed ? "bg-brand text-brand-ink" : "bg-season-soft text-season-deep"}`}
+        title={changed ? `${meta.label}（AI 剛排進來或調整過）` : meta.label}
+      >
+        {changed ? <SparkleIcon size={18} /> : <meta.Icon size={18} />}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -506,6 +763,11 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
           {item.isKey && (
             <span className="inline-flex items-center gap-0.5 text-xs text-season-deep">
               <StarIcon size={12} filled /> 重點
+            </span>
+          )}
+          {changed && (
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-brand/10 px-1.5 text-xs text-brand" data-testid="item-changed">
+              AI 新排
             </span>
           )}
         </div>
@@ -523,10 +785,15 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
               {place.localName && place.localName !== place.name && `・${place.localName}`}
             </a>
             {!place.verified && <span className="shrink-0 rounded-full bg-paper px-1.5 text-[11px]">未驗證</span>}
-            {CARD_KINDS.has(item.kind) && (
-              <Link href={`/trips/${ctx.tripId}/places#place-${item.placeId}`} className="shrink-0 text-xs underline underline-offset-2 hover:text-ink">
+            {CARD_KINDS.has(item.kind) && item.placeId && (
+              <button
+                type="button"
+                onClick={() => ctx.openPlaceCard(item.placeId!)}
+                className="shrink-0 text-xs underline underline-offset-2 hover:text-ink"
+                aria-label={`看「${place.name}」的景點卡`}
+              >
                 景點卡
-              </Link>
+              </button>
             )}
           </p>
         )}
@@ -540,14 +807,16 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
             ))}
           </p>
         )}
-        {item.description && <p className="mt-1 text-sm whitespace-pre-line text-ink/80">{item.description}</p>}
+        {item.description && <LinkedText text={item.description} className="mt-1 block text-sm whitespace-pre-line text-ink/80" />}
         {arrival && (
           <p className="mt-1.5 flex items-start gap-1 text-xs text-muted">
             <TrainIcon size={14} className="mt-px shrink-0" />
-            <span>{arrival}</span>
+            <LinkedText text={arrival} />
           </p>
         )}
-        {asking && <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} />}
+        {asking && (
+          <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />
+        )}
       </div>
       {ctx.canEdit && (
         <div className="flex shrink-0 flex-col items-end justify-between gap-2">
@@ -557,7 +826,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
             {...attributes}
             {...listeners}
             className="cursor-grab touch-none rounded-lg p-1 text-muted hover:bg-season-soft"
-            aria-label={`拖曳調整「${item.title}」的順序`}
+            aria-label={`拖曳調整「${item.title}」的順序或時段`}
           >
             <GripIcon size={16} />
           </button>
@@ -672,7 +941,7 @@ function UnscheduledItem({ item, date, primaryId, ctx }: { item: DayItem; date: 
           </button>
         )}
       </div>
-      {asking && <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} />}
+      {asking && <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />}
     </li>
   );
 }

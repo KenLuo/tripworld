@@ -629,6 +629,8 @@ export const tripPlaces = pgTable(
     ticketInfo: text(),
     hoursInfo: text(),
     infoFetchedAt: timestamp({ withTimezone: true }),
+    // 官方網站：由 AI 搜尋或使用者填寫（不取自地圖服務）。
+    website: text(),
     coverPhotoId: uuid(),
     source: contentSource().notNull(),
   },

@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-12-08
-- 範圍：`main` 的全部檔案（#1 至 #19 已合併），加上分支 `claude/pensive-ptolemy-rzxlt7` 新增與修改的檔案（標示 T）
+- 範圍：`main` 的全部檔案（#1 至 #20 已合併），加上分支 `claude/optimistic-franklin-iyw135` 新增與修改的檔案（標示 U）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -28,7 +28,8 @@
 | Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #14 |
 | R | 12/01 | T14 AI 每日提案、T11 景點卡頁、T15 AI 景點卡與住宿建議（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #16 |
 | S | 12/02 | 一鍵排整趟每日行程（Claude Code 雲端工作階段） | 分支 `claude/bold-brown-66230a` | #17 |
-| T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | 待建立 |
+| T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | #20 |
+| U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | 待建立 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | 待確認 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
@@ -180,6 +181,14 @@
 | `src/app/trips/arrangement-actions.ts` | 已確定安排的 Server Action | T |
 | `src/app/trips/drafts/[draftId]/interview-panel.tsx`、`generate-button.tsx` | 草案準備頁的提問與「請 AI 擬草案」 | T |
 | `drizzle/0009_arrangements_interview.sql`、`drizzle/meta/0009_snapshot.json` | 第十個遷移檔：訂位新增種類與當地日期時間、核對狀態；草案的安排與提問 | T |
+| `drizzle/0010_trip_place_website.sql`、`drizzle/meta/0010_snapshot.json` | 第十一個遷移檔：景點卡的官方網站 | U |
+| `src/app/trips/[tripId]/highlight.ts` | 採用提案後的標示（分頁的 sessionStorage）與跳到第一個有變動的日子 | U |
+| `src/app/trips/[tripId]/proposals/proposal-review.tsx` | 一份待決定提案的勾選與採用（AI 提案分頁與卡片的問 AI 共用） | U |
+| `src/app/trips/[tripId]/proposals/view.ts` | 提案的差異說明與用量（畫面用） | U |
+| `src/app/trips/[tripId]/days/place-card-dialog.tsx` | 每日畫面在原頁面打開景點卡，沒有卡時可請 AI 寫 | U |
+| `src/app/trips/[tripId]/days/arrangements-dialog.tsx` | 每日畫面的匯入確認信：在原頁面打開已確定的安排，核對後跳到放進的那一天 | U |
+| `src/app/_ui/busy-overlay.tsx` | 等待 AI 時凍結整頁的遮罩與動畫 | U |
+| `src/app/_ui/linked-text.tsx`、`linked-text.test.ts` | 文字中的網址變成可點的連結；測試 2 項 | U |
 
 ## 4.10 提案引擎
 
@@ -235,7 +244,7 @@
 | `src/app/trips/[tripId]/days/actions.ts` | 每日畫面的 Server Action | K |
 | `src/app/trips/[tripId]/days/periods.ts`、`kinds.tsx` | 時段分組、項目類型 | K |
 | `src/app/trips/[tripId]/days/periods.test.ts` | 時段分組測試，3 項 | K |
-| `e2e/days.spec.ts` | 每日畫面端對端測試，2 項 | K |
+| `e2e/days.spec.ts` | 每日畫面端對端測試，2 項（U 加入拖到別的時段） | K、U |
 
 ## 5. 行程核心邏輯
 

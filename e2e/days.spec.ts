@@ -62,7 +62,7 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await expect(titles(page)).toHaveText(["千光寺", "貓之細道", "尾道拉麵"]);
 
   // 把「尾道拉麵」拖到最前面
-  const handle = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序" });
+  const handle = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序或時段" });
   await handle.scrollIntoViewIfNeeded();
   const from = (await handle.boundingBox())!;
   const to = (await dayPanel(page).getByTestId("item").first().boundingBox())!;
@@ -76,6 +76,24 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await page.reload();
   await expect(titles(page)).toHaveText(["尾道拉麵", "千光寺", "貓之細道"]);
 
+  // 拖到另一個時段：把「尾道拉麵」拖到空著的「傍晚」，時間跟著改成傍晚
+  const ramen = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序或時段" });
+  const evening = dayPanel(page).getByTestId("period-evening");
+  await expect(evening).toContainText("還沒有安排");
+  await evening.scrollIntoViewIfNeeded();
+  const start = (await ramen.boundingBox())!;
+  const zone = (await evening.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, start.y + 10, { steps: 5 });
+  await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2, { steps: 20 });
+  await page.mouse.up();
+  await expect(dayPanel(page).getByTestId("period-evening").getByTestId("item-title")).toHaveText(["尾道拉麵"]);
+  await saved(page);
+  await page.reload();
+  await expect(dayPanel(page).getByTestId("period-evening").getByTestId("item-title")).toHaveText(["尾道拉麵"]);
+  await expect(dayPanel(page).getByTestId("period-afternoon").getByTestId("item-title")).toHaveText(["千光寺", "貓之細道"]);
+
   // 編輯：設為重點、改用鐘點，並移到未排入
   await page.getByRole("button", { name: "編輯「千光寺」" }).click();
   await page.getByRole("radio", { name: "鐘點" }).click();
@@ -84,7 +102,7 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await page.getByLabel("排在哪一天").selectOption({ label: "未排入（暫存區）" });
   await page.getByRole("button", { name: "儲存" }).click();
   await saved(page);
-  await expect(titles(page)).toHaveText(["尾道拉麵", "貓之細道"]);
+  await expect(titles(page)).toHaveText(["貓之細道", "尾道拉麵"]);
   await expect(page.getByTestId("unscheduled")).toContainText("千光寺");
 
   // 項目加上地點：測試環境沒有地圖服務金鑰，地點建為未驗證並提示原因
@@ -102,4 +120,35 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await saved(page);
   await expect(dayPanel(page).getByTestId("period-morning")).toContainText("10:30");
   await expect(dayPanel(page).getByTestId("period-morning")).toContainText("重點");
+});
+
+test("每日畫面匯入確認信：自己填一筆最後一天的送機，核對後放進那一天", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("尾道送機");
+  await page.getByLabel("出發日期").fill("2027-04-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("尾道");
+  await page.getByLabel("第 1 個城市的晚數").fill("2");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page.getByTestId("day-tab")).toHaveCount(3);
+
+  await dayPanel(page).getByRole("button", { name: /匯入確認信/ }).click();
+  const dialog = page.getByRole("dialog", { name: "匯入確認信" });
+  const fixed = dialog.getByRole("region", { name: "已確定的安排" });
+  await fixed.getByRole("button", { name: "自己填一筆" }).click();
+  const form = fixed.getByRole("form", { name: "新增安排" });
+  await form.getByRole("radio", { name: "交通票" }).click();
+  await form.getByLabel(/^名稱/).fill("送機 尾道飯店 → 廣島機場");
+  await form.getByLabel("出發日期").fill("2027-04-03");
+  await form.getByLabel("出發時間（選填）").fill("09:30");
+  await form.getByLabel("出發地（車站、飯店或機場）").fill("尾道飯店");
+  await form.getByLabel("目的地（車站、飯店或機場）").fill("廣島機場");
+  await form.getByRole("button", { name: "儲存" }).click();
+  await expect(dialog.getByRole("status")).toContainText("已放進 Day 3");
+  await dialog.getByRole("button", { name: "關閉匯入確認信" }).click();
+
+  await expect(page.getByTestId("day-date")).toHaveText("4/3（六）");
+  await expect(titles(page).filter({ hasText: "送機 尾道飯店 → 廣島機場" })).toBeVisible();
 });

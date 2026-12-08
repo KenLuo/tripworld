@@ -38,6 +38,7 @@ export const PARSE_INSTRUCTIONS = `你是旅行訂位資料的整理員。使用
 - 住宿：title 用飯店名稱（保留原文）；startDate 是入住日、endDate 是退房日；startTime、endTime 是入住與退房時間（有寫才填）；city 是所在城市（繁體中文）；address 有寫就填。
 - 門票（景點、表演、導覽、餐廳訂位）：title 用活動或場館名稱；startDate/startTime 是使用的日期時間；city 是所在城市。
 - 交通票（火車、巴士、船、包車）：title 用「營運者與車次 出發 → 抵達」；from、to 寫車站；startDate/startTime 出發，endDate/endTime 抵達。
+- 機場接送（送機、接機）也算交通票：title 用「送機 上車地點 → 機場」或「接機 機場 → 下車地點」；from、to 寫上下車地點（飯店名稱或機場）；startDate/startTime 是約定的上車日期與時間；司機聯絡方式、等候規則寫在 note。
 - confirmationCode 是訂位代號；costAmount 與 costCurrency 是總金額與三碼幣別（有寫才填，金額只寫數字）。
 - note 寫使用者需要注意的事，例如行李額度、取票方式、取消期限、入住須知，一兩句繁體中文。
 - 沒有的欄位填 null。文件不是訂位資料時，arrangements 為空陣列，並在 message 說明。

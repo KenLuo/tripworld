@@ -59,14 +59,22 @@ test("提案：看差異、只採用部分項目、整批還原", async ({ page 
   // 不要百年蛋塔
   await proposal.getByLabel("採用第 3 項").uncheck();
   await proposal.getByRole("button", { name: "採用勾選的 2 項" }).click();
-  await expect(page.getByTestId("proposal-feedback")).toHaveText("已採用 2 項");
-  await expect(page.getByTestId("decided-proposal")).toContainText("部分採用");
 
+  // 採用後跳到第一個有變動的日子，AI 新排的項目有標示
+  await expect(page).toHaveURL(/\/days\?day=2027-02-04$/);
+  const day = page.getByRole("region", { name: "當日行程" });
+  await expect(day.getByTestId("day-date")).toContainText("2/4");
+  await expect(day.getByTestId("item-title")).toHaveText(["貝倫塔"]);
+  await expect(day.getByTestId("item")).toHaveAttribute("data-changed", "true");
+  await expect(day.getByTestId("item-changed")).toHaveText("AI 新排");
+  await expect(page.getByRole("navigation", { name: "選擇日期" }).getByTestId("day-changed")).toHaveCount(1);
+  await day.getByRole("button", { name: "清除標示" }).click();
+  await expect(day.getByTestId("item-changed")).toHaveCount(0);
+
+  await page.getByRole("link", { name: "AI 提案" }).click();
+  await expect(page.getByTestId("decided-proposal")).toContainText("部分採用");
   await page.getByRole("link", { name: "城市與天數" }).click();
   await expect(segmentNights(page)).toHaveText(["6 晚", "4 晚"]);
-  await page.getByRole("link", { name: "每日行程" }).click();
-  await page.getByTestId("day-tab").nth(1).click();
-  await expect(page.getByRole("region", { name: "當日行程" }).getByTestId("item-title")).toHaveText(["貝倫塔"]);
 
   // 整批還原
   await page.getByRole("link", { name: "AI 提案" }).click();

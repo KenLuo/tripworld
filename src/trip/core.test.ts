@@ -283,6 +283,33 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
       expect(b).toBeTruthy();
     });
 
+    it("拖到另一個時段時一併改時間，一步還原", async () => {
+      const tripId = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const day = primaryOf(view, 1, 0).id;
+      const a = await addItem(db, tripId, ACTOR, { ...sight("早上的", day), time: { type: "slot", slot: "morning" } });
+      const b = await addItem(db, tripId, ACTOR, { ...sight("晚上的", day), time: { type: "clock", start: "19:30" } });
+
+      await moveItem(db, tripId, ACTOR, b, day, 0, { time: { type: "slot", slot: "afternoon" } });
+      let after = await getTripView(db, tripId);
+      expect(primaryOf(after, 1, 0).items.map((i) => [i.title, i.time])).toEqual([
+        ["晚上的", { type: "slot", slot: "afternoon" }],
+        ["早上的", { type: "slot", slot: "morning" }],
+      ]);
+      await moveItem(db, tripId, ACTOR, a, day, undefined, { time: null });
+      after = await getTripView(db, tripId);
+      expect(primaryOf(after, 1, 0).items.find((i) => i.id === a)?.time).toBeNull();
+
+      await undoLast(db, tripId);
+      await undoLast(db, tripId);
+      after = await getTripView(db, tripId);
+      expect(primaryOf(after, 1, 0).items.map((i) => [i.title, i.time])).toEqual([
+        ["早上的", { type: "slot", slot: "morning" }],
+        ["晚上的", { type: "clock", start: "19:30" }],
+      ]);
+      await expect(moveItem(db, tripId, ACTOR, a, day, 0, { time: { type: "clock", start: "25:00" } })).rejects.toThrow("時間格式");
+    });
+
     it("支援時段、擇一選項與入住動作，並套用驗證規則", async () => {
       const tripId = await hiroshima();
       const view = await getTripView(db, tripId);

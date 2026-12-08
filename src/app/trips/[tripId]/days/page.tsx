@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getActor } from "@/auth/session";
+import { listTripArrangements } from "@/bookings/bookings";
 import { getDb } from "@/db/client";
 import { getTripDays } from "@/trip/read";
 
@@ -33,13 +34,18 @@ async function DaysContent({
   if (!UUID.test(tripId)) notFound();
   const data = await getTripDays(getDb(), actor, tripId);
   if (!data) notFound();
+  const arrangements = data.access.canEdit ? await listTripArrangements(getDb(), actor, tripId) : null;
   const day = typeof query.day === "string" ? query.day : undefined;
 
   return (
     <>
       <TripHero trip={data.trip} segments={data.segments} active="days" />
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <DaysView data={data} initialDate={day} />
+        <DaysView
+          data={data}
+          initialDate={day}
+          arrangements={arrangements && { list: arrangements.list, conflicts: arrangements.conflicts, pending: arrangements.pending }}
+        />
       </div>
     </>
   );

@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.5
+# TripWorld 資料結構 v0.3.7
 
 - 日期：2026-12-02
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.7 | 2026-12-08：`TripPlace` 新增 `website`（官方網站）；`upsert_trip_place` 的景點卡可含 `website`；遷移檔 `0010_trip_place_website` |
 | v0.3.6 | 2026-12-08：`Booking` 新增 `ticket`、`transport` 兩種，新增顯示名稱與當地日期時間（`title`、`startDate`、`startTime`、`endDate`、`endTime`、`fromName`、`toName`）與 `reviewed`（確認信解析出來、尚未核對為 false）；`TripDraft.content` 可為空（準備中），新增 `arrangements`（已確定的安排）與 `interview`（規劃前的提問）；`AiCall.feature` 新增 `interview`、`import`；遷移檔 `0009_arrangements_interview` |
 | v0.3.5 | 2026-12-02：新增 `DailyBatch` 與 `DailyBatchSegment`（一鍵排整趟每日行程的批次與各段進度）；遷移檔 `0008_daily_batch` |
 | v0.3.4 | 2026-12-01：新增 `LodgingAdvice`（AI 住宿建議）；`AiCall` 新增 `webSearches`（網路搜尋次數）；遷移檔 `0007_lodging_search` |
@@ -320,12 +321,13 @@ type TripPlace = {
   ticketInfo?: string;       // 成人 ¥300
   hoursInfo?: string;        // 6:30 起開放
   infoFetchedAt?: Date;      // 門票與時間的取得日期，閱覽頁顯示
+  website?: string;          // 官方網站（http 或 https）；AI 搜尋或使用者填寫，不取自地圖服務
   coverPhotoId?: string;     // 使用者實拍；有值時取代示意插畫
   source: "user" | "ai";
 };
 ```
 
-- 門票與開放時間由 AI 依網路搜尋撰寫，不取自地圖服務。
+- 門票與開放時間由 AI 依網路搜尋撰寫，不取自地圖服務。官方網站同樣由 AI 搜尋或使用者填寫（第十一個遷移 `0010_trip_place_website`）。
 - 封面顯示順序：`coverPhotoId` 實拍、`PlaceIllustration` 示意插畫（標示示意圖）、分類圖示。
 - 使用者手動修改門票或時間時，取得日期記為修改當天；AI 寫的卡以產生提案的時間為取得日期。
 

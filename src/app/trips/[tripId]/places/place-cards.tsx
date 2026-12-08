@@ -4,8 +4,9 @@ import { useMemo, useState, useTransition } from "react";
 
 import type { TripPlaceCard } from "@/trip/read";
 
-import { PinIcon, PlusIcon, StarIcon } from "../../../_ui/icons";
-import { mapsLink, shortDate } from "../../format";
+import { CameraIcon, ExternalIcon, PinIcon, PlusIcon, StarIcon } from "../../../_ui/icons";
+import { LinkedText } from "../../../_ui/linked-text";
+import { mapsLink, photosLink, shortDate } from "../../format";
 import { type CardInput, saveCardAction } from "./actions";
 
 type Filter = "all" | "with" | "without";
@@ -87,7 +88,21 @@ export function PlaceCards({
   );
 }
 
-function Card({ tripId, place, canEdit }: { tripId: string; place: TripPlaceCard; canEdit: boolean }) {
+/** 一張景點卡；景點頁與每日畫面的彈出視窗共用。onSaved 在手動修改存好後呼叫。 */
+export function Card({
+  tripId,
+  place,
+  canEdit,
+  onSaved,
+  extra,
+}: {
+  tripId: string;
+  place: TripPlaceCard;
+  canEdit: boolean;
+  onSaved?: () => void;
+  /** 沒有景點卡時額外顯示的內容（例如請 AI 寫卡的按鈕）。 */
+  extra?: React.ReactNode;
+}) {
   const [editing, setEditing] = useState(false);
   const card = place.card;
 
@@ -108,6 +123,26 @@ function Card({ tripId, place, canEdit }: { tripId: string; place: TripPlaceCard
             <a href={mapsLink(place)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-ink">
               <PinIcon size={12} /> 地圖
             </a>
+            <a
+              href={photosLink(place)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-ink"
+              title="在 Google 地圖看這個地方的實景照片"
+            >
+              <CameraIcon size={12} /> 實景照片
+            </a>
+            {card?.website && (
+              <a
+                href={card.website}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-ink"
+                data-testid="place-website"
+              >
+                <ExternalIcon size={12} /> 官網
+              </a>
+            )}
             {!place.verified && <span className="rounded-full bg-paper px-1.5">未驗證</span>}
             {place.dates.length > 0 ? <span>排在 {place.dates.map(shortDate).join("、")}</span> : <span>未排入</span>}
           </p>
@@ -120,20 +155,29 @@ function Card({ tripId, place, canEdit }: { tripId: string; place: TripPlaceCard
       </header>
 
       {editing ? (
-        <CardForm tripId={tripId} place={place} onDone={() => setEditing(false)} />
+        <CardForm
+          tripId={tripId}
+          place={place}
+          onDone={(saved) => {
+            setEditing(false);
+            if (saved) onSaved?.();
+          }}
+        />
       ) : card ? (
         <div className="flex flex-col gap-3 text-sm">
-          {card.blurb && <p className="text-ink/90">{card.blurb}</p>}
+          {card.blurb && <LinkedText text={card.blurb} className="block text-ink/90" />}
           {card.sections.map((section, index) => (
             <div key={index}>
               <p className="text-xs font-semibold text-muted">{section.label}</p>
-              <p className="whitespace-pre-line">{section.body}</p>
+              <LinkedText text={section.body} className="block whitespace-pre-line" />
             </div>
           ))}
           {card.tips.length > 0 && (
             <ul className="flex list-disc flex-col gap-1 pl-5 text-ink/90">
               {card.tips.map((tip, index) => (
-                <li key={index}>{tip}</li>
+                <li key={index}>
+                  <LinkedText text={tip} />
+                </li>
               ))}
             </ul>
           )}
@@ -142,13 +186,17 @@ function Card({ tripId, place, canEdit }: { tripId: string; place: TripPlaceCard
               {card.ticketInfo && (
                 <>
                   <dt className="text-muted">門票</dt>
-                  <dd>{card.ticketInfo}</dd>
+                  <dd>
+                    <LinkedText text={card.ticketInfo} />
+                  </dd>
                 </>
               )}
               {card.hoursInfo && (
                 <>
                   <dt className="text-muted">時間</dt>
-                  <dd>{card.hoursInfo}</dd>
+                  <dd>
+                    <LinkedText text={card.hoursInfo} />
+                  </dd>
                 </>
               )}
               {card.infoFetchedAt && (
@@ -160,13 +208,16 @@ function Card({ tripId, place, canEdit }: { tripId: string; place: TripPlaceCard
           )}
         </div>
       ) : (
-        <p className="text-sm text-muted">還沒有景點卡。</p>
+        <>
+          <p className="text-sm text-muted">還沒有景點卡。</p>
+          {extra}
+        </>
       )}
     </article>
   );
 }
 
-function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceCard; onDone: () => void }) {
+function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceCard; onDone: (saved: boolean) => void }) {
   const card = place.card;
   const [value, setValue] = useState<CardInput>({
     area: card?.area ?? place.city ?? "",
@@ -177,6 +228,7 @@ function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceC
     tips: card?.tips ?? [],
     ticketInfo: card?.ticketInfo ?? "",
     hoursInfo: card?.hoursInfo ?? "",
+    website: card?.website ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -191,7 +243,7 @@ function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceC
         startTransition(async () => {
           const result = await saveCardAction(tripId, place.placeId, value);
           if (result.error) setError(result.error);
-          else onDone();
+          else onDone(true);
         });
       }}
     >
@@ -262,6 +314,18 @@ function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceC
           <input className="field text-sm" value={value.hoursInfo} onChange={(e) => set({ hoursInfo: e.target.value })} aria-label="開放時間" placeholder="例如：10:00–18:00，週一休" />
         </label>
       </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-muted">官方網站</span>
+        <input
+          className="field text-sm"
+          type="url"
+          inputMode="url"
+          value={value.website}
+          onChange={(e) => set({ website: e.target.value.trim() })}
+          aria-label="官方網站"
+          placeholder="https://"
+        />
+      </label>
       <p className="text-xs text-muted">修改門票或時間時，取得日期會記為今天。</p>
       {error && (
         <p role="alert" className="text-sm text-danger">
@@ -269,7 +333,7 @@ function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceC
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className="btn-ghost text-sm">
+        <button type="button" onClick={() => onDone(false)} className="btn-ghost text-sm">
           取消
         </button>
         <button type="submit" disabled={pending} className="btn-primary text-sm">
