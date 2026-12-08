@@ -84,6 +84,11 @@ export async function getTripAccess(db: Db, actor: Actor, tripId: string): Promi
   };
 }
 
+/** 某個角色能不能做某件事；給已查出角色的列表畫面用（例如行程列表的刪除按鈕）。 */
+export function roleCan(role: TripAccessRole | null, action: TripAction) {
+  return role ? ROLE_ACTIONS[role].has(action) : false;
+}
+
 export async function canOnTrip(db: Db, actor: Actor, tripId: string, action: TripAction) {
   return (await getTripAccess(db, actor, tripId)).can(action);
 }
