@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
@@ -10,10 +12,23 @@ import type { PlacesProvider } from "@/places/provider";
 import { resolvePlace, timezoneAt } from "@/places/service";
 import { englishCityName, guessTripTimezone, isValidTimezone } from "@/places/timezones";
 import { addItem, createTrip, getTripView, TripRuleError, updateSegment } from "@/trip/core";
+import {
+  type Arrangement,
+  arrangementConflicts,
+  arrangementSchema,
+  cleanArrangement,
+  describeArrangement,
+  type DraftArrangement,
+  parseArrangementList,
+  sortArrangements,
+  staysOf,
+} from "@/bookings/arrangement";
+import { recordArrangement } from "@/bookings/bookings";
 
 import { type DraftContent, draftContentSchema, type DraftModel, type DraftOutput } from "./draft-model";
 import { AiUnavailableError } from "./claude";
 import { draftDates } from "./draft-dates";
+import { applyAnswer, askNext, describeInterview, type InterviewAnswer, type InterviewDeps, type InterviewRound, interviewState, parseInterview } from "./interview";
 import { chargeAi } from "./quota";
 import { attachCalls, type CallContext, runModel, usageByDraft } from "./usage";
 
@@ -33,6 +48,13 @@ export const DRAFT_INSTRUCTIONS = `你是一位資深的自助旅行規劃顧問
 - 每個城市推薦 6 到 10 個地方（景點、餐廳、市場、體驗、可當日來回的周邊），各附一句推薦理由。
 
 所有文字用繁體中文（台灣用語），地名用台灣常見譯名，必要時括號附當地名稱。
+
+已確定的安排（機票、住宿、門票、交通票）是使用者已經訂好的，一律不可更動：
+- 有去程與回程航班時，出發日、抵達日、搭回程日、回到家日以航班為準，優先於其他日期條件；去程與回程的說明依航班寫。
+- 住宿的入住到退房必須落在同一個城市的日期內，那個城市就是住宿所在的城市；城市順序與晚數要配合。
+- 門票與交通票的日期，必須在對應的城市（或移動當天）。
+- 每一筆安排都要在 arrangementPlans 寫出當天怎麼銜接：依確定的時刻，航班抵達後怎麼到市區、要幾點出發去機場或車站、交通方式與大約時間。這些時間是由確定的時刻推算的，可以寫鐘點；其他地方不要編造精確時刻。
+- 使用者回答過的提問代表他們的決定，請照著安排。
 
 修改草案時：
 - 依使用者的指示修改，其餘部分盡量維持不變。
@@ -100,7 +122,7 @@ function daysBetween(from: string, to: string) {
 }
 
 /** 檢查 AI 的草案是否符合條件；回傳問題清單。 */
-export function checkDraft(output: DraftOutput, input: DraftInput) {
+export function checkDraft(output: DraftOutput, input: DraftInput, arrangements: Arrangement[] = []) {
   const problems: string[] = [];
   const cities = output.cities;
   if (cities.length === 0) problems.push("至少要有一個城市");
@@ -127,10 +149,18 @@ export function checkDraft(output: DraftOutput, input: DraftInput) {
   if (outbound < 0 || outbound > 3) problems.push("抵達日必須在出發日當天到 3 天內");
   if (inbound < 0 || inbound > 3) problems.push("回到家日必須在搭回程當天到 3 天內");
   if (daysBetween(p.arriveDate, p.returnDate) !== sum) problems.push(`搭回程日減抵達日必須等於總晚數 ${sum}`);
-  if (input.dates.mode === "fixed") {
+  if (arrangements.length) {
+    const stays = staysOf(p.arriveDate, cities.map((c) => ({ name: c.city, nights: c.nights })));
+    problems.push(...arrangementConflicts(arrangements, { departDate: p.departDate, homeDate: p.homeDate, stays }));
+    const planned = new Set(output.arrangementPlans.map((a) => a.index));
+    const missing = arrangements.map((_, i) => i).filter((i) => !planned.has(i));
+    if (missing.length) problems.push(`arrangementPlans 缺少已確定安排 ${missing.map((i) => `#${i}`).join("、")} 的銜接方式`);
+  }
+  const hasFlights = arrangements.some((a) => a.kind === "flight");
+  if (input.dates.mode === "fixed" && !hasFlights) {
     if (p.departDate !== input.dates.departDate) problems.push(`出發日必須是 ${input.dates.departDate}`);
     if (p.homeDate !== input.dates.homeDate) problems.push(`回到家日必須是 ${input.dates.homeDate}`);
-  } else {
+  } else if (input.dates.mode === "flexible" && !hasFlights) {
     const { from, to, daysMin, daysMax } = input.dates;
     const days = daysBetween(p.departDate, p.homeDate) + 1;
     if (p.departDate < from) problems.push(`出發日不可早於 ${from}`);
@@ -141,7 +171,10 @@ export function checkDraft(output: DraftOutput, input: DraftInput) {
   return problems;
 }
 
-function describeInput(input: DraftInput, wishes: string[]) {
+type Background = { wishes: string[]; arrangements: Arrangement[]; interview: InterviewRound[] };
+
+function describeInput(input: DraftInput, background: Background) {
+  const { wishes } = background;
   const lines = [`想去的地方：${input.destination}`, `出發地：${airportLabel(input.originAirport)}，往返都經這個機場`];
   if (input.dates.mode === "fixed") {
     lines.push(`日期固定：${input.dates.departDate} 從出發地出發，${input.dates.homeDate} 回到出發地（這兩個日期不可改）`);
@@ -153,11 +186,17 @@ function describeInput(input: DraftInput, wishes: string[]) {
   if (input.travelers) lines.push(`同行者：${input.travelers}`);
   if (input.preferences) lines.push(`偏好與限制：${input.preferences}`);
   if (wishes.length) lines.push(`願望清單裡想去的地方（相關的請納入）：${wishes.join("、")}`);
+  if (background.arrangements.length) {
+    lines.push("", "已確定的安排（不可更動；#編號用於 arrangementPlans 的 index）：");
+    background.arrangements.forEach((a, i) => lines.push(`#${i} ${describeArrangement(a)}${a.note ? `（備註：${a.note}）` : ""}`));
+  }
+  const answers = describeInterview(background.interview);
+  if (answers) lines.push("", "規劃前的提問與使用者的回答：", answers);
   return lines.join("\n");
 }
 
 /** 把 AI 的草案轉成存檔格式；先前取消勾選的景點維持取消，使用者自己加的景點保留。 */
-export function toContent(output: DraftOutput, previous?: DraftContent): DraftContent {
+export function toContent(output: DraftOutput, previous?: DraftContent | null, arrangements: { id: string }[] = []): DraftContent {
   const prevCity = (name: string) => previous?.cities.find((c) => c.city === name);
   const p = output.period;
   return {
@@ -193,10 +232,14 @@ export function toContent(output: DraftOutput, previous?: DraftContent): DraftCo
         sights,
       };
     }),
+    arrangementPlans: output.arrangementPlans.flatMap((a) => {
+      const target = arrangements[a.index];
+      return target && a.plan.trim() ? [{ arrangementId: target.id, plan: a.plan.trim() }] : [];
+    }),
   };
 }
 
-async function askModel(db: Db, deps: DraftDeps, context: CallContext, input: DraftInput, request: string) {
+async function askModel(db: Db, deps: DraftDeps, context: CallContext, input: DraftInput, request: string, arrangements: Arrangement[]) {
   const model = deps.model;
   if (!model) throw new AiUnavailableError("尚未設定 AI 服務（ANTHROPIC_API_KEY），請聯絡管理者");
   const now = deps.now ?? (() => new Date());
@@ -204,7 +247,7 @@ async function askModel(db: Db, deps: DraftDeps, context: CallContext, input: Dr
   await chargeAi(db, context.userId, null, now());
   let result = await runModel(db, context, () => model.propose({ instructions: DRAFT_INSTRUCTIONS, request }));
   callIds.push(result.callId);
-  let problems = checkDraft(result.output, input);
+  let problems = checkDraft(result.output, input, arrangements);
   if (problems.length) {
     await chargeAi(db, context.userId, null, now());
     result = await runModel(db, context, () =>
@@ -214,7 +257,7 @@ async function askModel(db: Db, deps: DraftDeps, context: CallContext, input: Dr
       }),
     );
     callIds.push(result.callId);
-    problems = checkDraft(result.output, input);
+    problems = checkDraft(result.output, input, arrangements);
     if (problems.length) throw new AiUnavailableError(`AI 的草案仍不符合條件（${problems[0]}），請再試一次`);
   }
   return { output: result.output, callIds };
@@ -226,43 +269,83 @@ async function draftOf(db: Db, actor: Actor, draftId: string) {
   const [row] = await db.select().from(tripDrafts).where(eq(tripDrafts.id, draftId));
   // 不存在與不是自己的草案回應相同，不透露草案是否存在。
   if (!row || row.userId !== user.userId) throw new PermissionError("找不到這份草案");
-  return { user, row, input: draftInputSchema.parse(row.input), content: draftContentSchema.parse(row.content) };
+  return {
+    user,
+    row,
+    input: draftInputSchema.parse(row.input),
+    content: row.content == null ? null : draftContentSchema.parse(row.content),
+    arrangements: parseArrangementList(row.arrangements),
+    interview: parseInterview(row.interview),
+  };
 }
 
-/** 依條件請 AI 擬第一版草案。 */
-export async function startDraft(db: Db, deps: DraftDeps, actor: Actor, rawInput: unknown) {
+/** 規劃用的安排：只用使用者核對過的，依日期排序。 */
+function reviewedArrangements(list: DraftArrangement[]) {
+  return sortArrangements(list.filter((a) => a.reviewed));
+}
+
+async function wishesFor(db: Db, userId: string, input: DraftInput) {
+  if (!input.useWishes) return [];
+  const rows = await db
+    .select({ rawInput: wishItems.rawInput, placeName: places.name })
+    .from(wishItems)
+    .leftJoin(places, eq(places.id, wishItems.placeId))
+    .where(and(eq(wishItems.userId, userId), eq(wishItems.status, "open")))
+    .limit(30);
+  return rows.map((w) => w.placeName ?? w.rawInput);
+}
+
+/** 建立一份準備中的草案（還沒請 AI 擬）：接著可以填已確定的安排、回答提問，再請 AI 擬第一版。 */
+export async function createDraftShell(db: Db, actor: Actor, rawInput: unknown) {
   const user = requireUser(actor);
   const parsed = draftInputSchema.safeParse(rawInput);
   if (!parsed.success) throw new TripRuleError(parsed.error.issues[0]?.message ?? "條件格式不正確");
-  const input = parsed.data;
-  const wishes = input.useWishes
-    ? (
-        await db
-          .select({ rawInput: wishItems.rawInput, placeName: places.name })
-          .from(wishItems)
-          .leftJoin(places, eq(places.id, wishItems.placeId))
-          .where(and(eq(wishItems.userId, user.userId), eq(wishItems.status, "open")))
-          .limit(30)
-      ).map((w) => w.placeName ?? w.rawInput)
-    : [];
-  const { output, callIds } = await askModel(db, deps, { userId: user.userId, tripId: null, feature: "draft" }, input, describeInput(input, wishes));
-  const content = toContent(output);
-  const [row] = await db.insert(tripDrafts).values({ userId: user.userId, input, content }).returning({ id: tripDrafts.id });
-  await db.insert(tripDraftVersions).values({ draftId: row.id, version: 1, content });
-  await attachCalls(db, callIds, { draftId: row.id, draftVersion: 1 });
+  const [row] = await db.insert(tripDrafts).values({ userId: user.userId, input: parsed.data, content: null }).returning({ id: tripDrafts.id });
   return row.id;
+}
+
+/** 修改準備中草案的條件（目的地、日期、同行者、偏好）。 */
+export async function updateDraftInput(db: Db, actor: Actor, draftId: string, rawInput: unknown) {
+  const { row } = await draftOf(db, actor, draftId);
+  if (row.tripId) throw new TripRuleError("這份草案已經建立行程了");
+  const parsed = draftInputSchema.safeParse(rawInput);
+  if (!parsed.success) throw new TripRuleError(parsed.error.issues[0]?.message ?? "條件格式不正確");
+  await db.update(tripDrafts).set({ input: parsed.data, updatedAt: new Date() }).where(eq(tripDrafts.id, draftId));
+}
+
+/** 依條件、已確定的安排與提問的回答，請 AI 擬第一版草案。 */
+export async function generateDraft(db: Db, deps: DraftDeps, actor: Actor, draftId: string) {
+  const { user, row, input, content, arrangements, interview } = await draftOf(db, actor, draftId);
+  if (row.tripId) throw new TripRuleError("這份草案已經建立行程了");
+  if (content) throw new TripRuleError("草案已經擬好了，請用一句話請 AI 修改");
+  const fixed = reviewedArrangements(arrangements);
+  const background = { wishes: await wishesFor(db, user.userId, input), arrangements: fixed, interview };
+  const { output, callIds } = await askModel(db, deps, { userId: user.userId, tripId: null, draftId, feature: "draft" }, input, describeInput(input, background), fixed);
+  const next = toContent(output, null, fixed);
+  await db.insert(tripDraftVersions).values({ draftId, version: 1, content: next });
+  await attachCalls(db, callIds, { draftId, draftVersion: 1 });
+  await db.update(tripDrafts).set({ content: next, updatedAt: new Date() }).where(eq(tripDrafts.id, draftId));
+}
+
+/** 依條件直接請 AI 擬第一版草案（不填已確定的安排、不經提問）。 */
+export async function startDraft(db: Db, deps: DraftDeps, actor: Actor, rawInput: unknown) {
+  const draftId = await createDraftShell(db, actor, rawInput);
+  await generateDraft(db, deps, actor, draftId);
+  return draftId;
 }
 
 /** 用一句話請 AI 修改草案；修改後的內容成為新版本。 */
 export async function reviseDraft(db: Db, deps: DraftDeps, actor: Actor, draftId: string, instruction: string) {
-  const { user, row, input, content } = await draftOf(db, actor, draftId);
+  const { user, row, input, content, arrangements, interview } = await draftOf(db, actor, draftId);
   if (row.tripId) throw new TripRuleError("這份草案已經建立行程了");
+  if (!content) throw new TripRuleError("請先請 AI 擬第一版草案");
   const text = instruction.trim().slice(0, 1000);
   if (!text) throw new TripRuleError("請說明想怎麼改");
   const dates = draftDates(content.period);
-  const request = `${describeInput(input, [])}\n\n目前的草案（JSON；selected 為 false 的景點是使用者取消勾選的，addedBy 為 user 的是使用者自己加的）：\n${JSON.stringify({ ...content, dates })}\n\n使用者想這樣修改：${text}`;
-  const { output, callIds } = await askModel(db, deps, { userId: user.userId, tripId: null, draftId, feature: "draft_revise" }, input, request);
-  const next = toContent(output, content);
+  const fixed = reviewedArrangements(arrangements);
+  const request = `${describeInput(input, { wishes: [], arrangements: fixed, interview })}\n\n目前的草案（JSON；selected 為 false 的景點是使用者取消勾選的，addedBy 為 user 的是使用者自己加的）：\n${JSON.stringify({ ...content, dates })}\n\n使用者想這樣修改：${text}`;
+  const { output, callIds } = await askModel(db, deps, { userId: user.userId, tripId: null, draftId, feature: "draft_revise" }, input, request, fixed);
+  const next = toContent(output, content, fixed);
   const [latest] = await db
     .select({ version: tripDraftVersions.version })
     .from(tripDraftVersions)
@@ -277,8 +360,9 @@ export async function reviseDraft(db: Db, deps: DraftDeps, actor: Actor, draftId
 
 /** 使用者自己修改草案（勾選、增減景點與城市、調整晚數與出發日）；總晚數依城市晚數重算。 */
 export async function editDraft(db: Db, actor: Actor, draftId: string, rawContent: unknown) {
-  const { row } = await draftOf(db, actor, draftId);
+  const { row, content: current } = await draftOf(db, actor, draftId);
   if (row.tripId) throw new TripRuleError("這份草案已經建立行程了");
+  if (!current) throw new TripRuleError("請先請 AI 擬第一版草案");
   const parsed = draftContentSchema.safeParse(rawContent);
   if (!parsed.success) throw new TripRuleError("草案內容格式不正確");
   const content = parsed.data;
@@ -302,7 +386,7 @@ export async function revertDraft(db: Db, actor: Actor, draftId: string, version
 }
 
 export async function getDraft(db: Db, actor: Actor, draftId: string) {
-  const { row, input, content } = await draftOf(db, actor, draftId);
+  const { row, input, content, arrangements, interview } = await draftOf(db, actor, draftId);
   const usage = await usageByDraft(db, draftId);
   const versions = await db
     .select({ version: tripDraftVersions.version, instruction: tripDraftVersions.instruction, createdAt: tripDraftVersions.createdAt })
@@ -314,6 +398,10 @@ export async function getDraft(db: Db, actor: Actor, draftId: string) {
     tripId: row.tripId,
     input,
     content,
+    arrangements: sortArrangements(arrangements),
+    conflicts: content ? draftConflicts(content, arrangements) : [],
+    interview,
+    interviewState: interviewState(interview),
     versions: versions.map((v) => ({ ...v, usage: usage.byVersion.get(v.version) ?? null })),
     usage: usage.total,
   };
@@ -326,8 +414,9 @@ export type DraftView = Awaited<ReturnType<typeof getDraft>>;
  * 勾選的景點經地點服務對應後放進「未排入」。回傳行程識別碼。
  */
 export async function createTripFromDraft(db: Db, deps: Pick<DraftDeps, "places">, actor: Actor, draftId: string) {
-  const { user, row, input, content } = await draftOf(db, actor, draftId);
+  const { user, row, input, content, arrangements } = await draftOf(db, actor, draftId);
   if (row.tripId) return row.tripId;
+  if (!content) throw new TripRuleError("請先請 AI 擬草案");
   if (content.cities.length === 0) throw new TripRuleError("至少要有一個城市");
 
   const cities = [];
@@ -379,20 +468,115 @@ export async function createTripFromDraft(db: Db, deps: Pick<DraftDeps, "places"
       });
     }
   }
+  // 已確定的安排成為訂位；核對過的在對應的日子產生項目，附上 AI 寫的銜接方式。
+  for (const a of sortArrangements(arrangements)) {
+    const { id, source, reviewed, ...fields } = a;
+    const plan = content.arrangementPlans.find((p) => p.arrangementId === id)?.plan;
+    await recordArrangement(db, { places: deps.places }, tripId, user.userId, fields, { source, reviewed, plan });
+  }
   return tripId;
 }
 
-/** 自己尚未建立行程的草案（最近的在前）。 */
+export type OpenDraft =
+  | { id: string; preparing: true; destination: string; updatedAt: Date }
+  | { id: string; preparing: false; title: string; period: DraftContent["period"]; cities: string[]; updatedAt: Date };
+
+/** 自己尚未建立行程的草案（最近的在前），含還沒請 AI 擬的準備中草案。 */
 export async function listOpenDrafts(db: Db, actor: Actor) {
   const user = requireUser(actor);
   const rows = await db
-    .select({ id: tripDrafts.id, content: tripDrafts.content, updatedAt: tripDrafts.updatedAt })
+    .select({ id: tripDrafts.id, input: tripDrafts.input, content: tripDrafts.content, updatedAt: tripDrafts.updatedAt })
     .from(tripDrafts)
     .where(and(eq(tripDrafts.userId, user.userId), isNull(tripDrafts.tripId)))
     .orderBy(desc(tripDrafts.updatedAt))
     .limit(10);
-  return rows.flatMap((row) => {
+  return rows.flatMap((row): OpenDraft[] => {
+    if (row.content == null) {
+      const input = draftInputSchema.safeParse(row.input);
+      return input.success ? [{ id: row.id, preparing: true as const, destination: input.data.destination, updatedAt: row.updatedAt }] : [];
+    }
     const parsed = draftContentSchema.safeParse(row.content);
-    return parsed.success ? [{ id: row.id, title: parsed.data.title, period: parsed.data.period, cities: parsed.data.cities.map((c) => c.city), updatedAt: row.updatedAt }] : [];
+    return parsed.success
+      ? [{ id: row.id, preparing: false as const, title: parsed.data.title, period: parsed.data.period, cities: parsed.data.cities.map((c) => c.city), updatedAt: row.updatedAt }]
+      : [];
   });
+}
+
+// ---------- 已確定的安排（草案階段） ----------
+
+/** 草案目前的城市日期與已核對安排的衝突。 */
+export function draftConflicts(content: DraftContent, arrangements: DraftArrangement[]) {
+  const dates = draftDates(content.period);
+  const stays = staysOf(content.period.startDate, content.cities.map((c) => ({ name: c.city, nights: c.nights })));
+  return arrangementConflicts(reviewedArrangements(arrangements), { departDate: dates.departDate, homeDate: dates.homeDate, stays });
+}
+
+async function openDraft(db: Db, actor: Actor, draftId: string) {
+  const draft = await draftOf(db, actor, draftId);
+  if (draft.row.tripId) throw new TripRuleError("這份草案已經建立行程了，請到行程頁修改已確定的安排");
+  return draft;
+}
+
+async function saveArrangements(db: Db, draftId: string, list: DraftArrangement[]) {
+  if (list.length > 40) throw new TripRuleError("已確定的安排最多 40 筆");
+  await db.update(tripDrafts).set({ arrangements: list, updatedAt: new Date() }).where(eq(tripDrafts.id, draftId));
+}
+
+function parseArrangementInput(input: unknown): Arrangement {
+  const parsed = arrangementSchema.safeParse(cleanArrangement((input ?? {}) as Record<string, unknown>));
+  if (!parsed.success) throw new TripRuleError(parsed.error.issues[0]?.message ?? "安排的格式不正確");
+  return parsed.data;
+}
+
+/** 新增安排：使用者自己填的視為已核對；確認信解析出來的要等使用者核對。回傳新增的識別碼。 */
+export async function addDraftArrangements(db: Db, actor: Actor, draftId: string, inputs: unknown[], source: "user" | "parsed") {
+  const { arrangements } = await openDraft(db, actor, draftId);
+  const added = inputs.map((input) => ({ ...parseArrangementInput(input), id: randomUUID(), source, reviewed: source === "user" }));
+  await saveArrangements(db, draftId, [...arrangements, ...added]);
+  return added.map((a) => a.id);
+}
+
+/** 修改一筆安排；修改即代表使用者核對過。 */
+export async function updateDraftArrangement(db: Db, actor: Actor, draftId: string, arrangementId: string, input: unknown) {
+  const { arrangements } = await openDraft(db, actor, draftId);
+  const current = arrangements.find((a) => a.id === arrangementId);
+  if (!current) throw new TripRuleError("找不到這筆安排");
+  const next = { ...parseArrangementInput(input), id: current.id, source: current.source, reviewed: true };
+  await saveArrangements(db, draftId, arrangements.map((a) => (a.id === arrangementId ? next : a)));
+}
+
+/** 核對無誤。 */
+export async function confirmDraftArrangement(db: Db, actor: Actor, draftId: string, arrangementId: string) {
+  const { arrangements } = await openDraft(db, actor, draftId);
+  if (!arrangements.some((a) => a.id === arrangementId)) throw new TripRuleError("找不到這筆安排");
+  await saveArrangements(db, draftId, arrangements.map((a) => (a.id === arrangementId ? { ...a, reviewed: true } : a)));
+}
+
+export async function removeDraftArrangement(db: Db, actor: Actor, draftId: string, arrangementId: string) {
+  const { arrangements } = await openDraft(db, actor, draftId);
+  if (!arrangements.some((a) => a.id === arrangementId)) throw new TripRuleError("找不到這筆安排");
+  await saveArrangements(db, draftId, arrangements.filter((a) => a.id !== arrangementId));
+}
+
+// ---------- 擬草案前的提問 ----------
+
+/** 請 AI 出下一題（已有等待回答的題目就回傳它）；AI 認為不用再問時回傳 null。 */
+export async function nextDraftQuestion(db: Db, deps: InterviewDeps, actor: Actor, draftId: string) {
+  const { user, input, arrangements, interview } = await openDraft(db, actor, draftId);
+  const background = describeInput(input, { wishes: await wishesFor(db, user.userId, input), arrangements: reviewedArrangements(arrangements), interview: [] });
+  return askNext(db, deps, { userId: user.userId, draftId, background, rounds: interview });
+}
+
+/** 回答目前的題目；回傳回答後的狀態（是否到了每十輪的確認點）。 */
+export async function answerDraftQuestion(db: Db, actor: Actor, draftId: string, answer: InterviewAnswer) {
+  const { interview } = await openDraft(db, actor, draftId);
+  const next = applyAnswer(interview, answer);
+  await db.update(tripDrafts).set({ interview: next, updatedAt: new Date() }).where(eq(tripDrafts.id, draftId));
+  return interviewState(next);
+}
+
+/** 確認草案屬於登入者且尚未建立行程（匯入確認信前檢查）。 */
+export async function assertOpenDraft(db: Db, actor: Actor, draftId: string) {
+  const { user } = await openDraft(db, actor, draftId);
+  return user.userId;
 }

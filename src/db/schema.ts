@@ -78,7 +78,7 @@ export const itemKind = pgEnum("item_kind", [
 ]);
 export const lodgingAction = pgEnum("lodging_action", ["check_in", "check_out"]);
 export const contentSource = pgEnum("content_source", ["user", "ai", "parsed"]);
-export const bookingKind = pgEnum("booking_kind", ["flight", "lodging"]);
+export const bookingKind = pgEnum("booking_kind", ["flight", "lodging", "ticket", "transport"]);
 export const bookingStatus = pgEnum("booking_status", ["candidate", "booked"]);
 export const proposalScope = pgEnum("proposal_scope", [
   "trip",
@@ -319,8 +319,13 @@ export const tripDrafts = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     // 使用者給的條件（目的地、日期、天數、同行者、偏好），格式見 src/ai/draft.ts。
     input: jsonb().$type<unknown>().notNull(),
-    // 目前的草案內容，格式見 src/ai/draft-model.ts。
-    content: jsonb().$type<unknown>().notNull(),
+    // 目前的草案內容，格式見 src/ai/draft-model.ts。AI 還沒擬第一版（準備中）時為空。
+    content: jsonb().$type<unknown>(),
+    // 已確定的安排（機票、住宿、門票、交通票），格式見 src/bookings/arrangement.ts。
+    // AI 擬草案時當作不可更動的條件；建立行程時轉成訂位。
+    arrangements: jsonb().$type<unknown>().notNull().default(sql`'[]'::jsonb`),
+    // 擬草案前的提問與回答，格式見 src/ai/interview.ts。
+    interview: jsonb().$type<unknown>().notNull().default(sql`'[]'::jsonb`),
     tripId: uuid().references(() => trips.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -527,6 +532,17 @@ export const bookings = pgTable(
     arriveAt: timestamp({ withTimezone: true }),
     terminal: text(),
     seat: text(),
+    // 顯示名稱與當地日期時間（確認信解析或使用者輸入；航班為起飛與抵達，住宿為入住與退房，
+    // 門票為入場，交通票為出發與抵達）。時間是 HH:MM 的當地時間，不換算時區。
+    title: text(),
+    startDate: date({ mode: "string" }),
+    startTime: text(),
+    endDate: date({ mode: "string" }),
+    endTime: text(),
+    fromName: text(),
+    toName: text(),
+    // 確認信解析出來、使用者還沒核對的為 false；核對前不用於規劃，也不產生行程項目。
+    reviewed: boolean().notNull().default(true),
     // 住宿
     segmentId: uuid().references(() => tripSegments.id, {
       onDelete: "set null",
@@ -753,7 +769,7 @@ export const aiCalls = pgTable(
     draftId: uuid().references(() => tripDrafts.id, { onDelete: "set null" }),
     draftVersion: integer(),
     proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
-    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging">().notNull(),
+    feature: text().$type<"draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging" | "interview" | "import">().notNull(),
     model: text().notNull(),
     inputTokens: integer().notNull(),
     outputTokens: integer().notNull(),

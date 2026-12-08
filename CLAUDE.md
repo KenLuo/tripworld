@@ -40,16 +40,17 @@
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（31 張，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（31 張；訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
-| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、行程背景整理（`context.ts`）、共用呼叫（`claude.ts`）、每日次數上限（`quota.ts`，預設 50）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
+| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、規劃前的提問（`interview.ts`，Sonnet，不計入每日次數）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、行程背景整理（`context.ts`）、共用呼叫（`claude.ts`）、每日次數上限（`quota.ts`，預設 50）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
 | `src/app/trips/drafts/` | 行程草案頁與其 Server Action；草案只屬於建立者 |
 | `src/app/trips/[tripId]/places/` | 「景點與住宿」分頁：景點卡（T11）、AI 寫卡與住宿建議（T15） |
+| `src/bookings/` | 已確定的安排（機票、住宿、門票、交通票）：格式與衝突檢查（`arrangement.ts`）、行程訂位與對應項目（`bookings.ts`）、確認信解析（`parse.ts`，原始檔不保存）與匯入（`import.ts`，由路由處理器 `src/app/api/import/` 逐份呼叫） |
 | `src/proposals/` | 提案引擎（T12）：操作格式（`operations.ts`）、建立／採用／拒絕／整批還原（`engine.ts`）、差異說明（`describe.ts`） |
 | `src/wishes/wishes.ts` | 願望清單（T10）：加入、修改、刪除、放進行程；歸屬經權限模組檢查 |
 | `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |

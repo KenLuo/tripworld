@@ -90,8 +90,8 @@ export const transitLineInput = createInsertSchema(transitLines, {
 }).omit({ id: true });
 
 export const bookingInput = createInsertSchema(bookings, {
-  costAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "金額格式不正確").optional(),
-  costCurrency: z.string().length(3).optional(),
+  costAmount: z.string().regex(/^\d+(\.\d{1,2})?$/, "金額格式不正確").nullish(),
+  costCurrency: z.string().length(3).nullish(),
 })
   .omit({ id: true, createdAt: true })
   .refine((b) => b.kind !== "lodging" || !!b.placeId, {

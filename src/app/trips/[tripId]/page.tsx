@@ -4,9 +4,11 @@ import { Suspense } from "react";
 
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
+import { listTripArrangements } from "@/bookings/bookings";
 import { getTripPage } from "@/trip/read";
 import { tripTravelDates } from "@/trip/travel";
 
+import { ArrangementsPanel } from "../../_ui/arrangements-panel";
 import { TripHero } from "../trip-hero";
 import { AiSkeletonForm } from "./ai-skeleton-form";
 import { Members } from "./members";
@@ -32,6 +34,7 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
   if (!UUID.test(tripId)) notFound();
   const page = await getTripPage(getDb(), actor, tripId);
   if (!page) notFound();
+  const arrangements = await listTripArrangements(getDb(), actor, tripId);
 
   return (
     <>
@@ -57,6 +60,24 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
                 }}
                 dates={tripTravelDates(page.trip)}
                 canEdit={page.access.canEdit}
+              />
+              <ArrangementsPanel
+                target={{ kind: "trip", id: page.trip.id }}
+                items={arrangements.list}
+                conflicts={arrangements.conflicts}
+                canEdit={page.access.canEdit}
+                canImport={page.access.canUseAi}
+                footer={
+                  page.access.canUseAi && arrangements.list.length > 0 ? (
+                    <p className="text-xs text-muted">
+                      新增或修改安排後，行程不會自動改動。日期對不上時，用下方「請 AI 建議城市與天數」調整；要依新的時刻重排每天的行程，到
+                      <Link href={`/trips/${page.trip.id}/proposals`} className="mx-1 text-brand underline underline-offset-4">
+                        AI 提案
+                      </Link>
+                      重新排受影響的城市段，產生的都是提案，看過再採用。
+                    </p>
+                  ) : undefined
+                }
               />
               {page.access.canUseAi && page.segments.length > 0 && (
                 <Link

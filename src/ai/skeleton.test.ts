@@ -162,7 +162,7 @@ describe.skipIf(!testDatabaseUrl)("AI 骨架提案", () => {
     expect(request).toContain("2/4");
     expect(request).toContain("上午 貝倫塔【重點】");
     expect(request).toContain("未排入（還沒決定哪天）：\n- 百年蛋塔");
-    expect(request).toContain("長榮航空 BR123：2027-02-03 起飛");
+    expect(request).toContain("機票：長榮航空 BR123，2/3 出發");
     expect(request).not.toContain("SECRET1");
     expect(fake.requests[0].instructions).toContain("已經排了很多每日項目或訂了住宿的城市");
   });

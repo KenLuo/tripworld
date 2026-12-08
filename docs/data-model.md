@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.6 | 2026-12-08：`Booking` 新增 `ticket`、`transport` 兩種，新增顯示名稱與當地日期時間（`title`、`startDate`、`startTime`、`endDate`、`endTime`、`fromName`、`toName`）與 `reviewed`（確認信解析出來、尚未核對為 false）；`TripDraft.content` 可為空（準備中），新增 `arrangements`（已確定的安排）與 `interview`（規劃前的提問）；`AiCall.feature` 新增 `interview`、`import`；遷移檔 `0009_arrangements_interview` |
 | v0.3.5 | 2026-12-02：新增 `DailyBatch` 與 `DailyBatchSegment`（一鍵排整趟每日行程的批次與各段進度）；遷移檔 `0008_daily_batch` |
 | v0.3.4 | 2026-12-01：新增 `LodgingAdvice`（AI 住宿建議）；`AiCall` 新增 `webSearches`（網路搜尋次數）；遷移檔 `0007_lodging_search` |
 | v0.3.3 | 2026-12-01：`Trip` 新增出發地機場與往返所需天數（`originAirport`、`arriveOffsetDays`、`homeOffsetDays`、去回程備註）；`Place` 新增 `englishName`；新增 `AiCall`（每次 AI 呼叫的 token 與預估費用）；遷移檔 `0006_ai_usage_travel` |
@@ -349,7 +350,7 @@ type LodgingAdvice = {
 ## 9. 訂位
 
 ```ts
-type Booking = FlightBooking | LodgingBooking;
+type Booking = FlightBooking | LodgingBooking | TicketBooking | TransportBooking;
 
 type BookingBase = {
   id: string;
@@ -360,7 +361,18 @@ type BookingBase = {
   costAmount?: number;
   costCurrency?: string;
   note?: string;
+  // v0.3.6：使用者手上的確定資料，一律是當地日期與時間（HH:MM），不換算時區
+  title?: string;
+  startDate?: string;               // 航班與交通：出發；住宿：入住；門票：使用日
+  startTime?: string;
+  endDate?: string;                 // 航班與交通：抵達；住宿：退房
+  endTime?: string;
+  fromName?: string; toName?: string;
+  reviewed: boolean;                // 確認信解析出來、尚未核對為 false；核對後才產生項目、交給 AI
 };
+
+type TicketBooking = BookingBase & { kind: "ticket"; placeId?: string };
+type TransportBooking = BookingBase & { kind: "transport"; airline?: string; flightNumber?: string };
 
 type FlightBooking = BookingBase & {
   kind: "flight";
@@ -384,6 +396,10 @@ type LodgingBooking = BookingBase & {
   bookingUrl?: string;
 };
 ```
+
+- 已核對的訂位在對應日期的主版本產生項目（`item.bookingId` 連回）：航班與交通在出發日（不在行程日期內時放抵達日），住宿為入住與退房，門票在使用日。日期不在行程內的不產生。刪除訂位時一併移除這些項目；修改時依新內容重建。
+- 每日提案不得把連到訂位的項目移到別天。
+- 住宿依入住到退房所在的城市段填 `segmentId`；跨兩段或不在任何一段內時列為衝突。
 
 ## 10. 分享
 
@@ -471,7 +487,9 @@ type TripDraft = {
   id: string;
   userId: string;          // 只屬於建立者
   input: DraftInput;       // 目的地、日期（固定或彈性）、同行者、興趣、是否參考願望清單
-  content: DraftContent;   // 目前內容：title、summary、period{startDate,nights,reason}、cities[{city,nights,reason,arrival,sights[{name,why,selected,addedBy}]}]
+  content?: DraftContent;  // 目前內容：title、summary、period{startDate,nights,reason}、cities[{city,nights,reason,arrival,sights[{name,why,selected,addedBy}]}]、arrangementPlans[{arrangementId,plan}]；AI 還沒擬第一版（準備中）時為空
+  arrangements: DraftArrangement[];  // 已確定的安排（格式見 src/bookings/arrangement.ts）：kind、title、當地日期時間、from/to、city、carrier/number、訂位代號、費用、note，加 id、source（user|parsed）、reviewed
+  interview: InterviewRound[];       // 規劃前的提問：question、why、options、answer{chosen[],other,skipped}（未回答為 null）
   tripId?: string;         // 建立行程後記下
   createdAt: Date; updatedAt: Date;
 };
@@ -481,6 +499,8 @@ type TripDraftVersion = { id: string; draftId: string; version: number; instruct
 - 草案不是行程，不經行程核心邏輯；確定後才以 `createTrip` 等核心函式建立行程，勾選的景點放進未排入。
 - 每次 AI 產生內容（第一版與每次修改）新增一個版本；使用者自己的修改只更新 `content`。
 - 景點名稱由 AI 或使用者撰寫，不保存地圖服務回傳的名稱；建立行程時才經地點服務對應。
+- 只有 `reviewed` 的安排交給 AI 與用於檢查；建立行程時全部轉成 `Booking`（保留 `reviewed`）。
+- 確認信的原始檔不保存，只保存解析後的欄位。
 - 草案的 `period.startDate` 是抵達第一個城市（第一晚）的日期；`arriveOffset`、`homeOffset` 記錄去程與回程各需幾天，離家日與回到家日由此推算。
 
 ### 往返日期與出發地

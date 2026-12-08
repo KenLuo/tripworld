@@ -46,6 +46,18 @@ export const draftOutputSchema = z.object({
       }),
     )
     .describe("依旅行順序"),
+  arrangementPlans: z
+    .array(
+      z.object({
+        index: z.number().int().describe("已確定安排的編號（請求中的 #編號）"),
+        plan: z
+          .string()
+          .describe(
+            "依這筆安排的確定時間，寫出當天怎麼銜接：例如航班抵達後怎麼到市區、要幾點出發去機場或車站、交通方式與大約時間；住宿寫怎麼從車站或機場過去。一兩句，繁體中文",
+          ),
+      }),
+    )
+    .describe("每一筆已確定的安排各一項；沒有已確定的安排時為空陣列"),
 });
 export type DraftOutput = z.infer<typeof draftOutputSchema>;
 
@@ -84,6 +96,8 @@ export const draftContentSchema = z.object({
       ),
     }),
   ),
+  /** AI 依已確定的安排寫的銜接方式（以安排的識別碼對應）。早期的草案沒有這個欄位。 */
+  arrangementPlans: z.array(z.object({ arrangementId: z.string(), plan: z.string() })).default([]),
 });
 export type DraftContent = z.infer<typeof draftContentSchema>;
 export type DraftContentInput = z.input<typeof draftContentSchema>;
