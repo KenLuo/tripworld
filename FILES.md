@@ -31,7 +31,7 @@
 | T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | #20 |
 | U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
-| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #29 |
+| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批；里程碑二 T17 手機閱覽頁（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #30 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -124,6 +124,8 @@
 | `src/app/trips/actions.ts` | 行程畫面的 Server Action | J |
 | `src/app/trips/format.ts` | 日期與交通的顯示格式 | J |
 | `src/trip/read.ts` | 畫面用的讀取查詢 | J |
+| `src/trip/travel-view.ts`、`src/trip/travel-view.test.ts`、`src/trip/today.ts` | 手機閱覽頁的整趟資料（依權限過濾、不含座標）與今天的判斷；測試 5 項（4 項需要資料庫） | V |
+| `src/app/trips/[tripId]/view/page.tsx`、`travel-view.tsx` | 手機閱覽頁（T17） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |
 | `src/places/cities.ts` | 建立行程時的未驗證城市地點 | J |
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
@@ -214,6 +216,7 @@
 | `src/wishes/wishes.test.ts` | 願望清單測試，4 項（3 項需要資料庫） | M |
 | `src/app/wishes/` | 願望清單頁、Server Action | M |
 | `e2e/wishes.spec.ts` | 願望清單端對端測試，1 項 | M |
+| `e2e/view.spec.ts` | 手機閱覽頁端對端測試，1 項 | V |
 
 ## 4.8 地點服務
 

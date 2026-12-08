@@ -51,7 +51,7 @@ async function TripList() {
             return (
               <li key={trip.id} className="relative">
                 <Link
-                  href={trip.hasDays ? `/trips/${trip.id}/days` : `/trips/${trip.id}`}
+                  href={trip.traveling ? `/trips/${trip.id}/view` : trip.hasDays ? `/trips/${trip.id}/days` : `/trips/${trip.id}`}
                   className={`${seasonClass(season)} group flex h-full flex-col overflow-hidden rounded-3xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5`}
                 >
                   <div className="relative h-28 bg-[linear-gradient(135deg,var(--s-soft),var(--s-bg)_60%,var(--s-accent))]">

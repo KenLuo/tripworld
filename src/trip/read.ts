@@ -5,7 +5,10 @@ import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions"
 import type { Db } from "@/db/client";
 import { items, places, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
+import { addDays } from "@/bookings/arrangement";
+
 import { getTripView } from "./core";
+import { todayIn } from "./today";
 
 // 畫面用的讀取查詢。只讀不寫；呼叫前不需再檢查權限，這裡已經依 Actor 過濾。
 
@@ -21,10 +24,12 @@ export type TripSummary = {
   cities: string[];
   /** 每日行程已經排了項目（列表點進去直接開每日行程）。 */
   hasDays: boolean;
+  /** 依行程時區，今天落在第一天到最後一天之間（列表點進去直接開閱覽頁）。 */
+  traveling: boolean;
 };
 
 /** 某人可以檢視的行程，依出發日由近到遠排列（最新的在前）。 */
-export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSummary[]> {
+export async function listTripSummaries(db: Db, actor: Actor, now = new Date()): Promise<TripSummary[]> {
   const ids = await listViewableTripIds(db, actor);
   if (ids.length === 0) return [];
   const rows = await db.select().from(trips).where(inArray(trips.id, ids));
@@ -58,6 +63,10 @@ export async function listTripSummaries(db: Db, actor: Actor): Promise<TripSumma
       canDelete: roleCan(role, "trip.delete"),
       cities: segments.filter((s) => s.tripId === trip.id).map((s) => s.city),
       hasDays: scheduled.some((s) => s.tripId === trip.id),
+      traveling: (() => {
+        const today = todayIn(trip.timezone, now);
+        return today >= trip.startDate && today <= addDays(trip.startDate, trip.totalNights);
+      })(),
     };
     })
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
