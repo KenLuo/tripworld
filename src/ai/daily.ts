@@ -40,8 +40,16 @@ export const DAILY_INSTRUCTIONS = `你是一位資深的自助旅行規劃顧問
 
 export type DailyDeps = { model: DailyModel | null; places: PlacesProvider | null; now?: () => Date };
 
-/** 要排的範圍：整個城市段、某一天的主行程，或某一天的某個備案。 */
-export type DailyTarget = { segmentId: string } | { dayId: string } | { variantId: string };
+/**
+ * 要排的範圍：整個城市段（或其中連續幾天）、某一天的主行程，或某一天的某個備案。
+ * fromDay 是城市段內的第幾天（0 起算）；dayCount 為空表示排到這一段最後一天。
+ */
+export type DailyTarget = { segmentId: string; fromDay?: number; dayCount?: number | null } | { dayId: string } | { variantId: string };
+
+const inDayRange = (dayIndex: number, target: { fromDay?: number; dayCount?: number | null }) => {
+  const from = target.fromDay ?? 0;
+  return dayIndex >= from && (target.dayCount == null || dayIndex < from + target.dayCount);
+};
 
 type User = Extract<Actor, { kind: "user" }>;
 
@@ -62,7 +70,7 @@ export function dailyScope(view: TripView, target: DailyTarget) {
   );
   const chosen =
     "segmentId" in target
-      ? days.filter((d) => d.segment.id === target.segmentId)
+      ? days.filter((d) => d.segment.id === target.segmentId && inDayRange(d.day.dayIndex, target))
       : "dayId" in target
         ? days.filter((d) => d.day.id === target.dayId)
         : days.filter((d) => d.primary.id === target.variantId);
@@ -207,7 +215,7 @@ export async function requestDailyProposal(
         ]
       : [`請排這 ${scope.days.length} 天：`, ...wanted]),
     options.priorProposals?.trim()
-      ? `\n同一次「一鍵排每日行程」中，前面幾個城市已經提出、還沒決定的安排（請避免重複類似的景點、餐廳或體驗）：\n${options.priorProposals.trim()}`
+      ? `\n同一次「一鍵排每日行程」中，前面幾段已經提出、還沒決定的安排（請避免重複類似的景點、餐廳或體驗）：\n${options.priorProposals.trim()}`
       : "",
     preferences.trim() ? `\n使用者的偏好：${preferences.trim().slice(0, 1000)}` : "",
   ]
@@ -236,9 +244,13 @@ export async function requestDailyProposal(
   const operations = await toOperations(db, deps, user, tripId, scope, result.output, cityNames);
   if (operations.length === 0) throw new AiUnavailableError("AI 認為這幾天不需要調整，請換個說法再試");
   const first = scope.days[0];
+  const last = scope.days[scope.days.length - 1];
+  const partial = "segmentId" in target && scope.days.length < first.segment.days.length;
   const label =
     "segmentId" in target
-      ? `排${cityNames.get(first.segment.cityPlaceId) ?? "這個城市"}的 ${scope.days.length} 天`
+      ? partial
+        ? `排${cityNames.get(first.segment.cityPlaceId) ?? "這個城市"}的第 ${first.day.dayIndex + 1}–${last.day.dayIndex + 1} 天`
+        : `排${cityNames.get(first.segment.cityPlaceId) ?? "這個城市"}的 ${scope.days.length} 天`
       : "variantId" in target
         ? `排 ${first.day.date} 的備案「${first.primary.label}」`
         : `排 ${first.day.date} 這一天`;

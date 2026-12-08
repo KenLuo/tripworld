@@ -812,13 +812,16 @@ export const dailyBatchSegments = pgTable(
       .notNull()
       .references(() => tripSegments.id, { onDelete: "cascade" }),
     position: integer().notNull(),
+    // 長的城市段拆成幾批排：從這一段的第幾天（0 起算）開始、排幾天；排幾天為空表示排到這一段最後一天。
+    dayFrom: integer().notNull().default(0),
+    dayCount: integer(),
     status: dailyBatchSegmentStatus().notNull().default("pending"),
     proposalId: uuid().references(() => proposals.id, { onDelete: "set null" }),
     error: text(),
     startedAt: timestamp({ withTimezone: true }),
     finishedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [primaryKey({ columns: [t.batchId, t.segmentId] })],
+  (t) => [primaryKey({ columns: [t.batchId, t.position] })],
 );
 
 // 各種上限的預設值。數值待里程碑一實測後訂定。

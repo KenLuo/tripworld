@@ -28,12 +28,15 @@ export function DailyBatchPanel({
   tripId,
   batch,
   segmentCount,
+  partCount,
   dayCount,
   quotaLeft,
 }: {
   tripId: string;
   batch: DailyBatchView | null;
   segmentCount: number;
+  /** 要呼叫幾次 AI：長的城市段會拆成幾批。 */
+  partCount: number;
   dayCount: number;
   quotaLeft: number;
 }) {
@@ -107,7 +110,7 @@ export function DailyBatchPanel({
         <div>
           <h2 className="font-semibold">一鍵排每日行程</h2>
           <p className="text-xs text-muted">
-            依城市段的順序一段一段請 AI 排。原本空白的段落排好直接採用，全部排完會跳到每日行程並標示；已經排過的段落成為提案，看過再勾選。頁面關掉會暫停。
+            依城市段的順序一段一段請 AI 排，超過 7 天的城市段拆成幾批。原本空白的段落排好直接採用，全部排完會跳到每日行程並標示；已經排過的段落成為提案，看過再勾選。頁面關掉會暫停。
           </p>
         </div>
         {!active && !open && (
@@ -120,7 +123,7 @@ export function DailyBatchPanel({
       {!active && open && (
         <div className="flex flex-col gap-2">
           <p className="text-sm" data-testid="daily-batch-estimate">
-            會依序排 {segmentCount} 段（共 {dayCount} 天），約用 {segmentCount} 次 AI；今天還剩 {quotaLeft} 次。
+            會依序排 {partCount} 段（共 {dayCount} 天{partCount > segmentCount ? "，超過 7 天的城市分批排" : ""}），約用 {partCount} 次 AI；今天還剩 {quotaLeft} 次。
           </p>
           <textarea
             className="field min-h-16 text-sm"
@@ -134,7 +137,7 @@ export function DailyBatchPanel({
               取消
             </button>
             <button type="button" disabled={busy} onClick={() => step(() => startDailyBatchAction(tripId, preferences))} className="btn-primary text-sm">
-              {pending ? "準備中…" : `排 ${segmentCount} 段`}
+              {pending ? "準備中…" : `排 ${partCount} 段`}
             </button>
           </div>
         </div>
@@ -163,10 +166,10 @@ export function DailyBatchPanel({
       {batch && batch.segments.length > 0 && (
         <ol className="flex flex-col gap-2">
           {batch.segments.map((s) => (
-            <li key={s.segmentId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line px-3 py-2 text-sm" data-testid="daily-batch-segment">
+            <li key={s.position} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line px-3 py-2 text-sm" data-testid="daily-batch-segment">
               <span>
                 <span className="font-medium">{s.city}</span>
-                <span className="text-muted"> · {s.days} 天</span>
+                <span className="text-muted"> · {s.range ? `${s.range}（${s.days} 天）` : `${s.days} 天`}</span>
               </span>
               <span className="flex flex-wrap items-center gap-2">
                 <span className={s.status === "failed" || s.status === "interrupted" ? "text-danger" : s.status === "done" ? "text-ok" : "text-muted"}>
@@ -187,7 +190,7 @@ export function DailyBatchPanel({
                     type="button"
                     className="btn-ghost text-xs"
                     disabled={busy || (!!active && active.id !== batch.id)}
-                    onClick={() => step(() => rerunBatchSegmentAction(tripId, s.segmentId))}
+                    onClick={() => step(() => rerunBatchSegmentAction(tripId, s.position))}
                   >
                     重新排這段
                   </button>

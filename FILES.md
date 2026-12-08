@@ -29,8 +29,9 @@
 | R | 12/01 | T14 AI 每日提案、T11 景點卡頁、T15 AI 景點卡與住宿建議（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #16 |
 | S | 12/02 | 一鍵排整趟每日行程（Claude Code 雲端工作階段） | 分支 `claude/bold-brown-66230a` | #17 |
 | T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | #20 |
-| U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | 待建立 |
-| T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | 待確認 |
+| U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
+| T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
+| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #26；拆批待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -183,6 +184,7 @@
 | `src/app/trips/drafts/[draftId]/interview-panel.tsx`、`generate-button.tsx` | 草案準備頁的提問與「請 AI 擬草案」 | T |
 | `drizzle/0009_arrangements_interview.sql`、`drizzle/meta/0009_snapshot.json` | 第十個遷移檔：訂位新增種類與當地日期時間、核對狀態；草案的安排與提問 | T |
 | `drizzle/0010_trip_place_website.sql`、`drizzle/meta/0010_snapshot.json` | 第十一個遷移檔：景點卡的官方網站 | U |
+| `drizzle/0011_daily_batch_parts.sql`、`drizzle/meta/0011_snapshot.json` | 第十二個遷移檔：一鍵排行程的段落可為城市段的其中幾天（`day_from`、`day_count`），主鍵改為批次加順序 | V |
 | `src/app/trips/[tripId]/highlight.ts` | 採用提案後的標示（分頁的 sessionStorage）與跳到第一個有變動的日子 | U |
 | `src/app/trips/[tripId]/proposals/proposal-review.tsx` | 一份待決定提案的勾選與採用（AI 提案分頁與卡片的問 AI 共用） | U |
 | `src/app/trips/[tripId]/proposals/view.ts` | 提案的差異說明與用量（畫面用） | U |
