@@ -32,6 +32,7 @@
 | U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
 | V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批；里程碑二 T17 手機閱覽頁、T21 行程資訊頁（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #31 |
+| W | 12/08 | 里程碑二 T18 離線：Service Worker、加入主畫面、離線提示（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #32 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -126,6 +127,11 @@
 | `src/trip/read.ts` | 畫面用的讀取查詢 | J |
 | `src/trip/travel-view.ts`、`src/trip/travel-view.test.ts`、`src/trip/today.ts` | 手機閱覽頁的整趟資料（依權限過濾、不含座標）與今天的判斷；測試 5 項（4 項需要資料庫） | V |
 | `src/app/trips/[tripId]/view/page.tsx`、`travel-view.tsx` | 手機閱覽頁（T17） | V |
+| `public/sw.js` | Service Worker（T18）：閱覽頁與行程列表先連網、連不上用存的那一份；網站程式存過直接用；沒存過的頁面顯示離線清單 | W |
+| `src/app/_ui/service-worker.tsx` | 註冊 Service Worker（正式建置）、登出與登入前清除存的頁面 | W |
+| `src/app/trips/[tripId]/view/offline-notice.tsx` | 離線提示與恢復連線後自動更新 | W |
+| `src/app/manifest.ts`、`public/icons/` | 加入主畫面的設定與圖示 | W |
+| `e2e/offline.spec.ts` | 離線的端對端測試，1 項 | W |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |

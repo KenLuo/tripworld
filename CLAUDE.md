@@ -71,7 +71,9 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-尚不存在、之後才會建立的模組：里程碑二的離線、密碼分享、天氣預報、示意插畫等（見 `docs/milestone-2.md`）。
+離線（T18）：`public/sw.js`（Service Worker，自己寫，不用套件）、`src/app/manifest.ts`、`src/app/_ui/service-worker.tsx`；登出與登入前清除手機上存的頁面。
+
+尚不存在、之後才會建立的模組：里程碑二的密碼分享、天氣預報、示意插畫等（見 `docs/milestone-2.md`）。
 
 ## 指令
 
