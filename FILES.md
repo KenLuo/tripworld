@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
-- 日期：2026-12-02
-- 範圍：`main` 的全部檔案（#1 至 #16 已合併），加上分支 `claude/bold-brown-66230a` 新增與修改的檔案（標示 S）
+- 日期：2026-12-08
+- 範圍：`main` 的全部檔案（#1 至 #19 已合併），加上分支 `claude/pensive-ptolemy-rzxlt7` 新增與修改的檔案（標示 T）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -28,6 +28,7 @@
 | Q | 12/01 | AI 用量與費用、出發地與往返日期、城市名稱、草案列表（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #14 |
 | R | 12/01 | T14 AI 每日提案、T11 景點卡頁、T15 AI 景點卡與住宿建議（Claude Code 雲端工作階段） | 分支 `claude/upbeat-keller-yoewqg` | #16 |
 | S | 12/02 | 一鍵排整趟每日行程（Claude Code 雲端工作階段） | 分支 `claude/bold-brown-66230a` | #17 |
+| T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | 待建立 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | 待確認 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
@@ -169,6 +170,16 @@
 | `drizzle/0005_trip_draft.sql`、`drizzle/meta/0005_snapshot.json` | 第六個遷移檔：行程草案與版本 | P |
 | `src/app/trips/ai-actions.ts` | 請 AI 提案的 Server Action（骨架、卡片諮詢、每日、景點卡、住宿、一鍵排行程的開始／繼續／重新排／結束） | O 建立，P、S 修改 |
 | `src/app/trips/[tripId]/ai-skeleton-form.tsx` | 行程頁的「請 AI 建議城市與天數」 | O |
+| `src/ai/interview.ts`、`src/ai/interview.test.ts` | 規劃前的提問（Sonnet、每輪一題、可多選、每十題確認）；測試 4 項（2 項需要資料庫） | T |
+| `src/bookings/arrangement.ts` | 已確定的安排：格式、文字描述、與城市段日期的衝突檢查 | T |
+| `src/bookings/bookings.ts` | 行程的已確定安排（訂位）：新增、修改、核對、刪除、對應的行程項目；權限經權限模組 | T |
+| `src/bookings/parse.ts`、`src/bookings/import.ts` | 確認信解析（PDF、截圖、文字，原始檔不保存）與存成待核對 | T |
+| `src/bookings/bookings.test.ts` | 已確定安排與匯入測試，5 項（4 項需要資料庫），替身模型 | T |
+| `src/app/api/import/route.ts` | 匯入確認信的路由處理器（一次一份，4 MB 以內） | T |
+| `src/app/_ui/arrangements-panel.tsx` | 已確定的安排面板（草案與行程共用）：自己填、核對、修改、刪除、多檔匯入 | T |
+| `src/app/trips/arrangement-actions.ts` | 已確定安排的 Server Action | T |
+| `src/app/trips/drafts/[draftId]/interview-panel.tsx`、`generate-button.tsx` | 草案準備頁的提問與「請 AI 擬草案」 | T |
+| `drizzle/0009_arrangements_interview.sql`、`drizzle/meta/0009_snapshot.json` | 第十個遷移檔：訂位新增種類與當地日期時間、核對狀態；草案的安排與提問 | T |
 
 ## 4.10 提案引擎
 

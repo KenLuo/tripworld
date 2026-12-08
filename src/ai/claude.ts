@@ -22,6 +22,9 @@ export type AiResult<T> = { output: T; usage: AiUsage | null };
 
 export type AiRequest = { instructions: string; request: string };
 
+/** 使用者訊息可以是文字，或附上檔案（PDF、圖片）的內容區塊。 */
+export type AiContent = string | Anthropic.Beta.BetaContentBlockParam[];
+
 export function usageOf(response: Anthropic.Beta.BetaMessage): AiUsage {
   return {
     model: response.model,
@@ -38,18 +41,18 @@ export function usageOf(response: Anthropic.Beta.BetaMessage): AiUsage {
 export async function structuredCall<T extends z.ZodType>(
   client: Anthropic,
   schema: T,
-  input: AiRequest & { maxTokens?: number },
+  input: AiRequest & { maxTokens?: number; model?: string; effort?: "low" | "medium" | "high"; content?: AiContent },
 ): Promise<AiResult<z.infer<T>>> {
   try {
     const stream = client.beta.messages.stream({
-      model: AI_MODEL,
+      model: input.model ?? AI_MODEL,
       max_tokens: input.maxTokens ?? 32000,
       // 遇到安全分類拒絕時，由伺服器自動改用合適的模型重試。
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
+      output_config: { effort: input.effort ?? "medium", format: betaZodOutputFormat(schema) },
       system: [{ type: "text", text: input.instructions, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: input.request }],
+      messages: [{ role: "user", content: input.content ?? input.request }],
     });
     const response = await stream.finalMessage();
     const usage = usageOf(response);

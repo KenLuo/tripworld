@@ -3,11 +3,29 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { type Actor, PermissionError } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { aiCalls, places, quotas, tripDraftVersions, usageEvents, users, wishItems } from "@/db/schema";
+import { aiCalls, bookings, places, quotas, tripDrafts, tripDraftVersions, usageEvents, users, wishItems } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
 import { getTripView } from "@/trip/core";
 
-import { checkDraft, createTripFromDraft, type DraftInput, draftDates, draftInputSchema, editDraft, getDraft, reviseDraft, revertDraft, startDraft, toContent } from "./draft";
+import {
+  addDraftArrangements,
+  checkDraft,
+  confirmDraftArrangement,
+  createDraftShell,
+  createTripFromDraft,
+  type DraftInput,
+  draftDates,
+  draftInputSchema,
+  editDraft,
+  generateDraft,
+  getDraft,
+  removeDraftArrangement,
+  reviseDraft,
+  revertDraft,
+  startDraft,
+  toContent,
+  updateDraftArrangement,
+} from "./draft";
 import type { DraftModel, DraftOutput, DraftRequest } from "./draft-model";
 import { AiUnavailableError } from "./skeleton-model";
 import { tripAiUsage } from "./usage";
@@ -60,6 +78,7 @@ const draft = (departDate: string, cities: ReturnType<typeof city>[], nights = c
       returnNote: "約 16 小時，隔天晚上回到桃園",
     },
     cities,
+    arrangementPlans: [],
   };
 };
 
@@ -158,7 +177,7 @@ describe.skipIf(!testDatabaseUrl)("建立行程的 AI 草案", () => {
     expect(await db.select().from(usageEvents)).toHaveLength(2);
 
     const view = await getDraft(db, owner, id);
-    expect(view.content.cities.map((c) => c.city)).toEqual(["里斯本", "波多"]);
+    expect(view.content!.cities.map((c) => c.city)).toEqual(["里斯本", "波多"]);
     expect(view.versions).toHaveLength(1);
     expect(view.versions[0].usage).toMatchObject({ calls: 2, inputTokens: 2000, outputTokens: 1000, cacheReadTokens: 4000 });
     expect(view.usage.costUsd).toBeCloseTo(FAKE_COST * 2, 6);
@@ -181,30 +200,30 @@ describe.skipIf(!testDatabaseUrl)("建立行程的 AI 草案", () => {
     ]);
     const id = await startDraft(db, { model, places: null }, owner, fixed);
     const first = await getDraft(db, owner, id);
-    first.content.cities[0].sights[1].selected = false;
-    await editDraft(db, owner, id, first.content);
+    first.content!.cities[0].sights[1].selected = false;
+    await editDraft(db, owner, id, first.content!);
 
     await reviseDraft(db, { model, places: null }, owner, id, "加一站辛特拉");
     expect(requests[1].request).toContain("使用者想這樣修改：加一站辛特拉");
     expect(requests[1].request).toContain('"selected":false');
     expect(requests[1].request).toContain('"homeDate":"2027-02-14"');
     const second = await getDraft(db, owner, id);
-    expect(second.content.cities.map((c) => `${c.city}${c.nights}`)).toEqual(["里斯本3", "辛特拉2", "波多4"]);
+    expect(second.content!.cities.map((c) => `${c.city}${c.nights}`)).toEqual(["里斯本3", "辛特拉2", "波多4"]);
     expect(second.versions.map((v) => [v.version, v.instruction, v.usage?.calls])).toEqual([
       [1, null, 1],
       [2, "加一站辛特拉", 1],
     ]);
 
     // 自己改晚數：總晚數依城市重算，回到家日跟著移動。
-    second.content.cities[2].nights = 5;
-    await editDraft(db, owner, id, second.content);
-    const edited = (await getDraft(db, owner, id)).content;
+    second.content!.cities[2].nights = 5;
+    await editDraft(db, owner, id, second.content!);
+    const edited = (await getDraft(db, owner, id)).content!;
     expect(edited.period.nights).toBe(10);
     expect(draftDates(edited.period).homeDate).toBe("2027-02-15");
 
     await revertDraft(db, owner, id, 1);
-    expect((await getDraft(db, owner, id)).content.cities.map((c) => c.city)).toEqual(["里斯本", "波多"]);
-    await expect(editDraft(db, other, id, second.content)).rejects.toThrow(PermissionError);
+    expect((await getDraft(db, owner, id)).content!.cities.map((c) => c.city)).toEqual(["里斯本", "波多"]);
+    await expect(editDraft(db, other, id, second.content!)).rejects.toThrow(PermissionError);
   });
 
   it("用草案建立行程：往返資訊、城市的當地與英文名稱、勾選的景點放進未排入；草案的用量併入行程", async () => {
@@ -213,7 +232,7 @@ describe.skipIf(!testDatabaseUrl)("建立行程的 AI 草案", () => {
     const lisbon = { ...city("里斯本", 5, ["貝倫塔", "百年蛋塔"], "Lisbon"), localName: "Lisboa" };
     const { model } = fakeModel([draft("2027-02-03", [lisbon, withArrival])]);
     const id = await startDraft(db, { model, places: null }, owner, fixed);
-    const content = (await getDraft(db, owner, id)).content;
+    const content = (await getDraft(db, owner, id)).content!;
     content.cities[0].sights[1].selected = false;
     content.cities[1].sights.push({ name: "法朵之家", why: "聽法朵", selected: true, addedBy: "user" });
     await editDraft(db, owner, id, content);
@@ -250,5 +269,80 @@ describe.skipIf(!testDatabaseUrl)("建立行程的 AI 草案", () => {
     await expect(editDraft(db, owner, id, content)).rejects.toThrow("已經建立行程");
     await expect(createTripFromDraft(db, { places: null }, other, id)).rejects.toThrow(PermissionError);
     expect(await db.select().from(tripDraftVersions).where(eq(tripDraftVersions.draftId, id))).toHaveLength(1);
+  });
+
+  describe("已確定的安排與提問", () => {
+    // 2/3 晚上起飛、2/4 早上抵達里斯本；2/13 回程。里斯本住 2/4–2/9（5 晚），波多 2/9–2/13。
+    const outbound = { kind: "flight", title: "TK 25 台北 → 伊斯坦堡", startDate: "2027-02-03", startTime: "23:30", endDate: "2027-02-04", endTime: "06:10", from: "桃園 TPE", to: "伊斯坦堡 IST", confirmationCode: "ABC123" };
+    const hotel = { kind: "lodging", title: "Hotel Avenida", city: "里斯本", startDate: "2027-02-04", startTime: "15:00", endDate: "2027-02-09" };
+    const wrongHotel = { kind: "lodging", title: "Porto Inn", city: "波多", startDate: "2027-02-08", endDate: "2027-02-11" };
+
+    it("準備中的草案：先填安排、回答提問，再請 AI 擬；只用核對過的安排，衝突會附上問題重試", async () => {
+      const id = await createDraftShell(db, owner, fixed);
+      expect((await getDraft(db, owner, id)).content).toBeNull();
+      await addDraftArrangements(db, owner, id, [outbound, hotel], "user");
+      const [pendingId] = await addDraftArrangements(db, owner, id, [wrongHotel], "parsed");
+      await expect(addDraftArrangements(db, other, id, [hotel], "user")).rejects.toThrow(PermissionError);
+      await expect(addDraftArrangements(db, owner, id, [{ ...hotel, endDate: undefined }], "user")).rejects.toThrow("住宿要填入住日與退房日");
+      await db.update(tripDrafts).set({
+        interview: [
+          { question: "每天想走多少？", why: "", options: ["慢慢走", "多看一點"], answer: { chosen: ["慢慢走"], other: "長輩膝蓋不好", skipped: false } },
+          { question: "要租車嗎？", why: "", options: ["要", "不要"], answer: { chosen: [], other: "", skipped: true } },
+        ],
+      }).where(eq(tripDrafts.id, id));
+
+      // 第一次把住宿放在波多那幾晚（里斯本只排 4 晚），第二次修正。
+      const plans = [{ index: 0, plan: "06:10 抵達後搭地鐵紅線約 40 分到市區" }, { index: 1, plan: "從機場搭計程車約 25 分" }];
+      const { model, requests } = fakeModel([
+        { ...draft("2027-02-03", [city("里斯本", 4, []), city("波多", 5, [])]), arrangementPlans: plans },
+        { ...draft("2027-02-03", [city("里斯本", 5, ["貝倫塔"]), city("波多", 4, [])]), arrangementPlans: plans },
+      ]);
+      await generateDraft(db, { model, places: null }, owner, id);
+      expect(requests[0].request).toContain("#0 機票：TK 25 台北 → 伊斯坦堡，桃園 TPE → 伊斯坦堡 IST，2/3 23:30 出發，2/4 06:10 抵達");
+      expect(requests[0].request).toContain("#1 住宿：Hotel Avenida，里斯本，2/4 15:00 入住，2/9 退房，5 晚");
+      expect(requests[0].request).not.toContain("Porto Inn");
+      expect(requests[0].request).not.toContain("ABC123");
+      expect(requests[0].request).toContain("答：慢慢走；長輩膝蓋不好");
+      expect(requests[0].request).not.toContain("要租車嗎");
+      expect(requests[0].instructions).toContain("已確定的安排");
+      expect(requests[1].request).toContain("住宿「Hotel Avenida」2/4 入住、2/9 退房，沒有落在同一個城市段的日期內");
+      await expect(generateDraft(db, { model, places: null }, owner, id)).rejects.toThrow("草案已經擬好了");
+
+      const view = await getDraft(db, owner, id);
+      expect(view.content!.arrangementPlans.map((p) => p.plan)).toEqual(plans.map((p) => p.plan));
+      expect(view.conflicts).toEqual([]);
+
+      // 核對解析出來的住宿後，它和草案的城市日期衝突，會列出來。
+      await confirmDraftArrangement(db, owner, id, pendingId);
+      expect((await getDraft(db, owner, id)).conflicts).toEqual(["住宿「Porto Inn」2/8 入住、2/11 退房，沒有落在同一個城市段的日期內"]);
+      await updateDraftArrangement(db, owner, id, pendingId, { ...wrongHotel, startDate: "2027-02-09" });
+      expect((await getDraft(db, owner, id)).conflicts).toEqual([]);
+      await removeDraftArrangement(db, owner, id, pendingId);
+
+      // 建立行程：安排成為訂位，在對應的日子產生項目（鐘點來自確定的時刻），附上 AI 的銜接方式。
+      const tripId = await createTripFromDraft(db, { places: null }, owner, id);
+      const tripView = await getTripView(db, tripId);
+      const items = tripView.segments.flatMap((s) => s.days.flatMap((d) => d.variants.flatMap((v) => v.items.map((i) => ({ ...i, date: d.date })))));
+      expect(items.map((i) => [i.date, i.kind, i.title, i.time])).toEqual([
+        ["2027-02-04", "flight", "TK 25 台北 → 伊斯坦堡（抵達）", { type: "clock", start: "06:10" }],
+        ["2027-02-04", "lodging", "入住 Hotel Avenida", { type: "clock", start: "15:00" }],
+        ["2027-02-09", "lodging", "退房 Hotel Avenida", undefined],
+      ].map(([date, kind, title, time]) => [date, kind, title, time ?? null]));
+      expect(items[0].description).toContain("搭地鐵紅線");
+      const tripBookings = await db.select().from(bookings).where(eq(bookings.tripId, tripId));
+      expect(tripBookings.map((b) => [b.kind, b.reviewed, b.confirmationCode])).toEqual(
+        expect.arrayContaining([["flight", true, "ABC123"], ["lodging", true, null]]),
+      );
+      expect(tripBookings.find((b) => b.kind === "lodging")!.segmentId).toBe(tripView.segments[0].id);
+      await expect(addDraftArrangements(db, owner, id, [hotel], "user")).rejects.toThrow("已經建立行程");
+    });
+
+    it("有航班時，日期以航班為準，不檢查原本的日期條件", () => {
+      const output = { ...draft("2027-02-05", [city("里斯本", 5, [])]), arrangementPlans: [{ index: 0, plan: "x" }] };
+      const flight = { kind: "flight" as const, title: "TK 1", startDate: "2027-02-05" };
+      expect(checkDraft(output, fixed, [])).toContain("出發日必須是 2027-02-03");
+      expect(checkDraft(output, fixed, [flight])).toEqual([]);
+      expect(checkDraft({ ...output, arrangementPlans: [] }, fixed, [flight])).toEqual(["arrangementPlans 缺少已確定安排 #0 的銜接方式"]);
+    });
   });
 });

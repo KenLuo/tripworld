@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { type ReactNode, useRef, useState, useTransition } from "react";
 
 import { draftDates } from "@/ai/draft-dates";
 import type { DraftContent } from "@/ai/draft-model";
@@ -15,6 +15,9 @@ import { createTripFromDraftAction, editDraftAction, reviseDraftAction, revertDr
 type City = DraftContent["cities"][number];
 type Version = { version: number; instruction: string | null; createdAt: string; usage: UsageTotals | null };
 
+/** 「依已確定的安排重排」送給 AI 的指示。 */
+export const REPLAN_INSTRUCTION = "依最新的已確定安排（機票、住宿、門票、交通票）調整日期、城市與晚數，並更新每筆安排的銜接方式；其餘盡量維持不變。";
+
 const IDEAS = ["少一個城市，步調再慢一點", "加一個海邊的地方", "多推薦在地市場與小吃", "改成十天就好"];
 
 // 草案編輯：卡片式呈現，自己的修改自動儲存；跟 AI 說要怎麼改會產生新版本，可以回到先前的版本。
@@ -24,12 +27,17 @@ export function DraftEditor({
   versions,
   origin,
   usage,
+  arrangementsPanel,
+  hasArrangements,
 }: {
   draftId: string;
   initial: DraftContent;
   versions: Version[];
   origin: string;
   usage: UsageTotals;
+  /** 已確定的安排（伺服器端組好的面板）。 */
+  arrangementsPanel?: ReactNode;
+  hasArrangements?: boolean;
 }) {
   const [content, setContent] = useState(initial);
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,6 +68,20 @@ export function DraftEditor({
         setSaveState("");
       } else setSaveState("saved");
     }, 600);
+  };
+  const revise = (text: string) => {
+    setError(null);
+    setNotice(null);
+    startAi(async () => {
+      await flushSave();
+      const result = await reviseDraftAction(draftId, text);
+      if (result.error) setError(result.error);
+      else if (result.content) {
+        setContent(result.content);
+        setInstruction("");
+        setNotice(result.usage ? `AI 已修改：這次用了 ${usageText(result.usage)}` : "AI 已修改");
+      }
+    });
   };
   const updateCity = (index: number, patch: Partial<City>) =>
     commit({ ...content, cities: content.cities.map((c, i) => (i === index ? { ...c, ...patch } : c)) });
@@ -268,18 +290,7 @@ export function DraftEditor({
           className="flex flex-col gap-3 rounded-3xl border border-brand/40 bg-card p-5 shadow-soft"
           onSubmit={(event) => {
             event.preventDefault();
-            setError(null);
-            setNotice(null);
-            startAi(async () => {
-              await flushSave();
-              const result = await reviseDraftAction(draftId, instruction);
-              if (result.error) setError(result.error);
-              else if (result.content) {
-                setContent(result.content);
-                setInstruction("");
-                setNotice(result.usage ? `AI 已修改：這次用了 ${usageText(result.usage)}` : "AI 已修改");
-              }
-            });
+            revise(instruction);
           }}
         >
           <h2 className="font-semibold">跟 AI 說要怎麼改</h2>
@@ -307,7 +318,14 @@ export function DraftEditor({
             </p>
           )}
           <p className="text-xs text-muted">你取消勾選的地方 AI 不會再推薦回來，自己加的地方會保留。每次請 AI 修改都會花費 token。</p>
+          {hasArrangements && (
+            <button type="button" disabled={busy} className="btn-ghost text-sm" onClick={() => revise(REPLAN_INSTRUCTION)}>
+              依已確定的安排重排
+            </button>
+          )}
         </form>
+
+        {arrangementsPanel}
 
         {versions.length > 0 && (
           <section className="rounded-3xl border border-line bg-card p-5" aria-label="版本">

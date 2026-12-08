@@ -6,6 +6,8 @@ import { bookings, places } from "@/db/schema";
 import { airportLabel } from "@/places/airports";
 import { getTripView } from "@/trip/core";
 import { tripTravelDates } from "@/trip/travel";
+import { describeArrangement, sortArrangements } from "@/bookings/arrangement";
+import { arrangementOf } from "@/bookings/bookings";
 
 // 把整趟行程整理成給 AI 看的文字背景：城市與日期、每天已排的項目、航班與住宿、未排入。
 // withIds 為真時附上識別碼，讓 AI 能在提案中指名要改哪一項（每日與單一項目的提案使用）。
@@ -50,20 +52,16 @@ export async function describeTripForAi(db: Db, tripId: string, options: { withI
       `${view.trip.returnNote ? `（${view.trip.returnNote}）` : ""}。改變總晚數時，回到家的日期會跟著移動。`,
   );
 
-  const flights = tripBookings.filter((b) => b.kind === "flight");
-  if (flights.length) {
-    lines.push("航班（日期已定）：");
-    for (const f of flights) {
-      const when = [f.departAt && `${f.departAt.toISOString().slice(0, 10)} 起飛`, f.arriveAt && `${f.arriveAt.toISOString().slice(0, 10)} 抵達`]
-        .filter(Boolean)
-        .join("、");
-      lines.push(`- ${[f.airline, f.flightNumber].filter(Boolean).join(" ") || "航班"}${when ? `：${when}` : ""}`);
-    }
+  // 已確定的安排（使用者核對過的訂位）：日期與時刻是真的，可以用來排銜接的交通。
+  const fixed = sortArrangements(tripBookings.filter((b) => b.reviewed).flatMap((b) => arrangementOf(b) ?? []));
+  if (fixed.length) {
+    lines.push("已確定的安排（使用者已訂好，不可更動；時刻是當地時間）：");
+    for (const a of fixed) lines.push(`- ${describeArrangement(a)}${a.note ? `（備註：${a.note}）` : ""}`);
   }
 
   for (const [index, segment] of view.segments.entries()) {
     const first = segment.days[0]?.date;
-    const lodging = tripBookings.filter((b) => b.kind === "lodging" && b.segmentId === segment.id);
+    const lodging = tripBookings.filter((b) => b.kind === "lodging" && b.reviewed && b.segmentId === segment.id);
     lines.push("");
     lines.push(
       `第 ${index + 1} 站：${name(segment.cityPlaceId) ?? "城市"}${id(segment.id)}，${segment.nights} 晚（${first ? md(first) : "?"} 起）` +

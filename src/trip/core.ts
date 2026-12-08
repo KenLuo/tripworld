@@ -915,6 +915,38 @@ export async function addBooking(
   });
 }
 
+export type BookingChanges = Partial<Omit<z.input<typeof bookingInput>, "tripId">>;
+
+/** 修改訂位（未提供的欄位不改，值為 null 的清除）。訂位不在還原範圍內。 */
+export async function updateBooking(db: Db, tripId: string, bookingId: string, changes: BookingChanges) {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.tripId, tripId)));
+    if (!current) throw new TripRuleError("找不到這筆訂位");
+    const merged: Record<string, unknown> = { ...current, ...changes, tripId };
+    delete merged.id;
+    delete merged.createdAt;
+    const data = parseOrThrow(bookingInput.safeParse(Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== null))));
+    if (data.segmentId) await segmentOf(tx, tripId, data.segmentId);
+    const nulls = Object.fromEntries(Object.entries(changes).filter(([, v]) => v === null).map(([k]) => [k, null]));
+    await tx
+      .update(bookings)
+      .set({ ...data, ...nulls })
+      .where(eq(bookings.id, bookingId));
+  });
+}
+
+/** 刪除訂位；連到它的項目保留，只解除連結（項目由呼叫端決定是否一併移除）。 */
+export async function removeBooking(db: Db, tripId: string, bookingId: string) {
+  const deleted = await db
+    .delete(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.tripId, tripId)))
+    .returning({ id: bookings.id });
+  if (deleted.length === 0) throw new TripRuleError("找不到這筆訂位");
+}
+
 // ---------- 成員 ----------
 //
 // 成員變動不列入還原。誰可以管理成員由權限模組判斷（trip.manageMembers）。

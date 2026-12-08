@@ -9,7 +9,7 @@ import { e2eDatabaseUrl } from "./env";
 
 // 建立行程的 AI 草案（畫面部分）：以固定的假草案（不依賴 AI）勾選、增減後建立行程。
 
-test("AI 草案：沒有設定 AI 服務時說明原因", async ({ page }) => {
+test("AI 草案：先填已確定的安排、提問，再請 AI 擬；沒有設定 AI 服務時說明原因", async ({ page }) => {
   await page.goto("/trips/new");
   await expect(page.getByRole("tab", { name: "AI 幫我擬草案" })).toHaveAttribute("aria-selected", "true");
   await page.getByLabel("想去哪裡").fill("葡萄牙");
@@ -18,8 +18,35 @@ test("AI 草案：沒有設定 AI 服務時說明原因", async ({ page }) => {
   await expect(page.getByLabel("出發地機場")).toHaveValue("TPE");
   await page.getByLabel("出發日").fill("2027-02-03");
   await page.getByLabel("回到家的日期").fill("2027-02-28");
+  await page.getByRole("button", { name: "下一步：已確定的安排與提問" }).click();
+  await expect(page).toHaveURL(/\/trips\/drafts\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("region", { name: "條件" })).toContainText("葡萄牙");
+
+  // 自己填一筆航班。
+  const fixed = page.getByRole("region", { name: "已確定的安排" });
+  await fixed.getByRole("button", { name: "自己填一筆" }).click();
+  const form = fixed.getByRole("form", { name: "新增安排" });
+  await form.getByLabel("名稱（例如 TK 25 台北 → 伊斯坦堡）").fill("TK 25 台北 → 伊斯坦堡");
+  await form.getByLabel("起飛日期").fill("2027-02-03");
+  await form.getByLabel("起飛時間（選填）").fill("23:30");
+  await form.getByLabel("訂位代號").fill("ABC123");
+  await form.getByRole("button", { name: "儲存" }).click();
+  await expect(fixed.getByRole("listitem")).toContainText(["機票：TK 25 台北 → 伊斯坦堡，2/3 23:30 出發"]);
+  await expect(fixed).toContainText("訂位代號 ABC123");
+
+  // 貼上確認信、開始提問、擬草案：沒有 AI 服務時各自說明。
+  await fixed.getByLabel("貼上確認信").fill("Hotel Avenida 2/4 check-in");
+  await fixed.getByRole("button", { name: "解析貼上的文字" }).click();
+  await expect(fixed.getByRole("list", { name: "匯入進度" })).toContainText("尚未設定 AI 服務");
+  const interview = page.getByRole("region", { name: "規劃前的提問" });
+  await interview.getByRole("button", { name: "開始提問" }).click();
+  await expect(interview.getByRole("alert")).toContainText("尚未設定 AI 服務");
   await page.getByRole("button", { name: "請 AI 擬草案" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("尚未設定 AI 服務");
+  await expect(page.getByRole("main").getByRole("alert").last()).toContainText("尚未設定 AI 服務");
+
+  // 準備中的草案列在建立行程頁。
+  await page.goto("/trips/new");
+  await expect(page.getByRole("region", { name: "還沒完成的草案" })).toContainText("準備中：還沒請 AI 擬草案");
 });
 
 test("AI 草案：勾選、自己加景點、調整晚數後建立行程，景點放進未排入", async ({ page }) => {
@@ -64,10 +91,18 @@ test("AI 草案：勾選、自己加景點、調整晚數後建立行程，景�
           sights: [{ name: "萊羅書店", why: "百年書店" }],
         },
       ],
+      arrangementPlans: [],
     });
     const [row] = await db
       .insert(tripDrafts)
-      .values({ userId: owner.id, input: { destination: "葡萄牙", originAirport: "TPE", dates: { mode: "fixed", departDate: "2027-02-03", homeDate: "2027-02-14" } }, content })
+      .values({
+        userId: owner.id,
+        input: { destination: "葡萄牙", originAirport: "TPE", dates: { mode: "fixed", departDate: "2027-02-03", homeDate: "2027-02-14" } },
+        content,
+        arrangements: [
+          { id: "6f1c2b8e-1d6a-4f0e-9a51-3c7d2e9b8a10", source: "user", reviewed: true, kind: "lodging", title: "Hotel Avenida", city: "里斯本", startDate: "2027-02-04", startTime: "15:00", endDate: "2027-02-09" },
+        ],
+      })
       .returning();
     await db.insert(tripDraftVersions).values({ draftId: row.id, version: 1, content });
     // 第一版草案的 AI 用量（就像真的呼叫過一次）：1000×$4 + 500×$20 + 2000×$0.2 每百萬 token = $0.0144
@@ -114,6 +149,8 @@ test("AI 草案：勾選、自己加景點、調整晚數後建立行程，景�
   await expect(page.getByRole("region", { name: "城市段" }).getByTestId("segment-city-names").first()).toHaveText("Lisboa・Lisbon");
   await expect(page.getByTestId("trip-travel")).toContainText("2/15（一）");
   await expect(page.getByTestId("hero-dates").last()).toContainText("2/3（三） 從台北（TPE）出發 – 2/15（一） 回到家");
+  // 已確定的安排成為行程的訂位。
+  await expect(page.getByRole("region", { name: "已確定的安排" })).toContainText("住宿：Hotel Avenida，2/4 15:00 入住，2/9 退房，5 晚");
 
   // 草案階段的用量併入行程的 AI 用量總表。
   await page.getByRole("link", { name: "AI 用量" }).click();

@@ -31,10 +31,11 @@ export const DAILY_INSTRUCTIONS = `你是一位資深的自助旅行規劃顧問
 - 這幾天已經排好的項目一律保留：用 existingItemId 放回它所在的那一天（照抄名稱與類型），可以調整時段，或移到要排的另一天；不要漏掉，也不要重複。
 - 「未排入」裡適合的項目，用 existingItemId 排進來；不適合的不要動。
 - 新項目要具體：景點、餐廳、市場、體驗；同一天的地點盡量在同一區，減少來回。
-- 不要編造精確時刻、營業時間或票價；時間只用時段（上午、中午、下午、傍晚、晚上、全天、早餐、午餐、晚餐），沒把握就留空。
+- 除了上述由確定時刻推算的銜接，不要編造精確時刻、營業時間或票價；時間只用時段（上午、中午、下午、傍晚、晚上、全天、早餐、午餐、晚餐），沒把握就留空。
 - 如何抵達：寫從上一個地點怎麼去、大約多久（例如「步行約 15 分鐘」「28 號電車約 20 分鐘」）；不要編造班次。
 - 每天最多一兩個重點。
-- 已經訂好的航班與住宿不要更動；考慮住宿的位置與季節天氣。
+- 已確定的安排（航班、住宿、門票、交通票）不可更動，也不可移到別天；它們的時刻是真的。依這些時刻安排銜接：航班抵達後怎麼到市區、離開前幾點要出發去機場或車站、門票時間前後的行程，寫進相關項目的「如何抵達」或說明（由確定時刻推算的時間可以寫鐘點，例如「11:05 起飛，建議 8:30 從飯店出發」）。
+- 考慮住宿的位置與季節天氣。
 - 名稱與說明用繁體中文（台灣用語），地名用台灣常見譯名，必要時括號附當地名稱。`;
 
 export type DailyDeps = { model: DailyModel | null; places: PlacesProvider | null; now?: () => Date };
@@ -82,6 +83,10 @@ export function checkDaily(output: DailyOutput, scope: Scope) {
           problems.push(`項目識別碼 ${item.existingItemId} 不存在或不在範圍內`);
         }
         if (used.has(item.existingItemId)) problems.push("同一個既有項目不可排兩次");
+        const current = scope.existing.get(item.existingItemId);
+        if (current?.item.bookingId && current.variantId !== day.variantId) {
+          problems.push(`「${current.item.title}」是已確定的安排，不可移到其他天`);
+        }
         used.add(item.existingItemId);
       } else if (!item.title.trim()) {
         problems.push("新項目要有名稱");

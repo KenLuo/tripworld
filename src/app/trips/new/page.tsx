@@ -59,6 +59,20 @@ async function RequireLogin({ searchParams }: { searchParams: PageProps<"/trips/
           </div>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {drafts.map((d) => {
+              if (d.preparing) {
+                return (
+                  <li key={d.id}>
+                    <Link
+                      href={`/trips/drafts/${d.id}`}
+                      className="flex h-full flex-col gap-1.5 rounded-2xl border border-line bg-card p-4 transition hover:-translate-y-0.5 hover:border-brand hover:shadow-soft"
+                    >
+                      <span className="font-display text-lg">{d.destination}</span>
+                      <span className="text-sm text-muted">準備中：還沒請 AI 擬草案</span>
+                      <span className="mt-auto pt-2 text-sm font-medium text-brand">繼續準備 →</span>
+                    </Link>
+                  </li>
+                );
+              }
               const dates = draftDates(d.period);
               return (
                 <li key={d.id}>

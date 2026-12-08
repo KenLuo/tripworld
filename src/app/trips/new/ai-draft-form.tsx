@@ -46,7 +46,7 @@ export function AiDraftForm({ defaultAirport }: { defaultAirport: string }) {
       <div>
         <h2 className="font-display text-2xl">請 AI 擬一份草案</h2>
         <p className="mt-1 text-sm text-muted">
-          AI 會建議往返日期（含長途航班的跨日）、城市與晚數，以及每個城市值得去的地方。你可以勾選、增減，或直接跟 AI 說要怎麼改，滿意了再建立行程。
+          先給條件；下一步可以填已經訂好的機票、住宿、門票（或匯入確認信），也可以讓 AI 先問你幾個問題，再請 AI 擬草案。AI 會建議往返日期、城市與晚數，以及每個城市值得去的地方；你可以勾選、增減，或直接跟 AI 說要怎麼改。
         </p>
       </div>
 
@@ -146,7 +146,7 @@ export function AiDraftForm({ defaultAirport }: { defaultAirport: string }) {
         </p>
       )}
       <button type="submit" disabled={pending} className="btn-primary py-3 text-base">
-        {pending ? "AI 正在擬草案，約需一分鐘…" : "請 AI 擬草案"}
+        {pending ? "建立中…" : "下一步：已確定的安排與提問"}
       </button>
     </form>
   );
