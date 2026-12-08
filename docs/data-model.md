@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.7
+# TripWorld 資料結構 v0.3.8
 
 - 日期：2026-12-02
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.8 | 2026-12-08：`AiCall.feature` 新增 `intake`（未排入貼地圖連結由 AI 填寫）；`PlaceLookup.query` 在連結帶座標時加上位置；文件的 feature 清單補上先前新增的 `interview`、`import`。不需遷移（文字欄位） |
 | v0.3.7 | 2026-12-08：`TripPlace` 新增 `website`（官方網站）；`upsert_trip_place` 的景點卡可含 `website`；遷移檔 `0010_trip_place_website` |
 | v0.3.6 | 2026-12-08：`Booking` 新增 `ticket`、`transport` 兩種，新增顯示名稱與當地日期時間（`title`、`startDate`、`startTime`、`endDate`、`endTime`、`fromName`、`toName`）與 `reviewed`（確認信解析出來、尚未核對為 false）；`TripDraft.content` 可為空（準備中），新增 `arrangements`（已確定的安排）與 `interview`（規劃前的提問）；`AiCall.feature` 新增 `interview`、`import`；遷移檔 `0009_arrangements_interview` |
 | v0.3.5 | 2026-12-02：新增 `DailyBatch` 與 `DailyBatchSegment`（一鍵排整趟每日行程的批次與各段進度）；遷移檔 `0008_daily_batch` |
@@ -116,7 +117,7 @@ type PlaceIllustration = {   // 每個地點生成一次，跨行程共用
 ```ts
 type PlaceLookup = {         // 查詢快取：同一段查詢文字只呼叫地圖服務一次
   provider: "google";
-  query: string;             // 正規化後的查詢文字
+  query: string;             // 正規化後的查詢文字；地圖連結帶座標時加上「 @緯度,經度」（取到小數第三位），同名連鎖店依位置分開快取
   providerPlaceId?: string;  // 查不到時為空，同樣快取
 };
 ```
@@ -549,7 +550,7 @@ type DailyBatchSegment = {
 ```ts
 type AiCall = {
   id: string; userId?: string; tripId?: string; draftId?: string; draftVersion?: number; proposalId?: string;
-  feature: "draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging";
+  feature: "draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging" | "interview" | "import" | "intake";
   model: string;            // 實際回答的模型（伺服器端改用其他模型時以此計價）
   inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number;
   costUsd: number;          // 依公開價格估算

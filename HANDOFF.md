@@ -1,6 +1,6 @@
 # TripWorld 進度交接
 
-- 交接日期：2026-12-08（AI 提案直接採用與標示、景點卡與住宿等 12 項改善，以及每日畫面的匯入確認信完成後更新）
+- 交接日期：2026-12-08（未排入貼地圖連結由 AI 填寫、AI 以指定地點的位置判斷順路、列表直接開每日行程完成後更新）
 - 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9、介面改版、T7、T10、T12、T13、AI 草案與卡片諮詢由 Claude Code 雲端工作階段完成
 - 只記載已確認的事實；不確定處標示「待確認」
 
@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #21 已合併進 `main`（#20 為已確定的安排、匯入確認信、規劃前的提問，含第十個遷移 `0009_arrangements_interview`；#21 為 AI 提案直接採用與標示等 12 項改善與每日畫面的匯入確認信，含第十一個遷移 `0010_trip_place_website`，2026-12-08 合併）。
+#1 至 #21 已合併進 `main`（#20 為已確定的安排、匯入確認信、規劃前的提問，含第十個遷移 `0009_arrangements_interview`；#21 為 AI 提案直接採用與標示等 12 項改善與每日畫面的匯入確認信，含第十一個遷移 `0010_trip_place_website`，2026-12-08 合併）。未排入貼地圖連結由 AI 填寫、AI 參考地點位置、列表直接開每日行程在分支 `claude/optimistic-franklin-iyw135`（合併請求待建立），沒有新的遷移。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -65,7 +65,7 @@
 | 刪除行程 | 行程列表卡片上的刪除按鈕（只有擁有者看得到，權限 `trip.delete`）；卡片上確認一次；附屬資料由串聯刪除一併移除，地點與願望條目保留，條目不再排在任何一天時回到「想去」；無法還原，沒有新的遷移 | `src/trip/core.ts`（`deleteTrip`）、`src/app/trips/delete-trip-button.tsx`、`src/app/trips/actions.ts`（`deleteTripAction`）、`src/auth/permissions.ts`（`roleCan`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-單元與整合測試共 227 項（12/08 的 12 項改善新增 `src/proposals/engine.test.ts` 3、`src/trip/core.test.ts` 1、`src/ai/daily.test.ts` 1、`src/ai/daily-batch.test.ts` 1、`src/app/_ui/linked-text.test.ts` 2；已確定的安排與提問新增 `src/bookings/bookings.test.ts` 5、`src/ai/interview.test.ts` 4、草案測試 2；刪除行程新增 `src/trip/core.test.ts` 1；一鍵排行程新增 `src/ai/daily-batch.test.ts` 6；T11 新增 `src/trip/read.test.ts` 1、T15 新增 `src/ai/cards.test.ts` 3；T14 每日提案新增 `src/ai/daily.test.ts` 4；AI 用量與往返新增 `src/places/airports.test.ts` 3、`src/ai/pricing.test.ts` 2，草案測試改寫為 9 項；AI 草案新增 `src/ai/draft.test.ts` 7、卡片諮詢新增 `src/ai/consult.test.ts` 4、骨架背景 1；T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 125 項需要 `TEST_DATABASE_URL`。端對端測試 16 項（12/08 每日畫面匯入確認信新增 `e2e/days.spec.ts` 1；12/08 改善新增 `e2e/places.spec.ts` 住宿加入行程 1，並改寫每日畫面拖到別的時段、提案採用後跳轉與標示、原頁面景點卡；刪除行程新增 `e2e/trip.spec.ts` 1；`e2e/daily-batch.spec.ts` 1、`e2e/places.spec.ts` 1、`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 3、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2、`e2e/drafts.spec.ts` 3，草案測試另檢查往返日期、城市名稱、用量），以 `npm run test:e2e` 執行，CI 會跑。
+單元與整合測試共 231 項（12/08 貼地圖連結新增 `src/ai/intake.test.ts` 3、`src/places/service.test.ts` 1；12/08 的 12 項改善新增 `src/proposals/engine.test.ts` 3、`src/trip/core.test.ts` 1、`src/ai/daily.test.ts` 1、`src/ai/daily-batch.test.ts` 1、`src/app/_ui/linked-text.test.ts` 2；已確定的安排與提問新增 `src/bookings/bookings.test.ts` 5、`src/ai/interview.test.ts` 4、草案測試 2；刪除行程新增 `src/trip/core.test.ts` 1；一鍵排行程新增 `src/ai/daily-batch.test.ts` 6；T11 新增 `src/trip/read.test.ts` 1、T15 新增 `src/ai/cards.test.ts` 3；T14 每日提案新增 `src/ai/daily.test.ts` 4；AI 用量與往返新增 `src/places/airports.test.ts` 3、`src/ai/pricing.test.ts` 2，草案測試改寫為 9 項；AI 草案新增 `src/ai/draft.test.ts` 7、卡片諮詢新增 `src/ai/consult.test.ts` 4、骨架背景 1；T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 125 項需要 `TEST_DATABASE_URL`。端對端測試 17 項（12/08 貼地圖連結新增 `e2e/days.spec.ts` 1；12/08 每日畫面匯入確認信新增 `e2e/days.spec.ts` 1；12/08 改善新增 `e2e/places.spec.ts` 住宿加入行程 1，並改寫每日畫面拖到別的時段、提案採用後跳轉與標示、原頁面景點卡；刪除行程新增 `e2e/trip.spec.ts` 1；`e2e/daily-batch.spec.ts` 1、`e2e/places.spec.ts` 1、`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 4、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2、`e2e/drafts.spec.ts` 3，草案測試另檢查往返日期、城市名稱、用量），以 `npm run test:e2e` 執行，CI 會跑。
 
 非程式的產出：
 

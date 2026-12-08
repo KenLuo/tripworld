@@ -10,12 +10,12 @@ import { purgeExpiredGeo, resolvePlace, timezoneAt, tripPlacesUsage } from "./se
 
 // 地圖服務以替身代替：記錄每次呼叫，回傳固定結果。
 function fakeProvider(directory: Record<string, { id: string; at: LatLng }>) {
-  const calls = { search: [] as { query: string; bias?: LatLng }[], location: [] as string[] };
+  const calls = { search: [] as { query: string; bias?: LatLng; radius?: number }[], location: [] as string[] };
   let failing = false;
   const provider: PlacesProvider = {
     name: "google",
     async searchText(query, options) {
-      calls.search.push({ query, bias: options?.bias });
+      calls.search.push({ query, bias: options?.bias, ...(options?.radius ? { radius: options.radius } : {}) });
       if (failing) throw new PlacesProviderError("地點服務暫時無法使用（503）");
       const hit = Object.entries(directory).find(([key]) => query.includes(key.toLowerCase()));
       return hit ? [hit[1].id] : [];
@@ -33,6 +33,7 @@ const directory = {
   "itsukushima": { id: "g-itsukushima", at: { lat: 34.2959, lng: 132.3198 } },
   "belém": { id: "g-belem", at: { lat: 38.6916, lng: -9.2160 } },
   "jerónimos": { id: "g-jeronimos", at: { lat: 38.6979, lng: -9.2068 } },
+  "chain shop": { id: "g-chain", at: { lat: 38.697, lng: -9.206 } },
 };
 
 describe.skipIf(!testDatabaseUrl)("地點服務", () => {
@@ -109,7 +110,18 @@ describe.skipIf(!testDatabaseUrl)("地點服務", () => {
       { provider: fake.provider },
       { ...base(), input: "https://www.google.com/maps/place/Bel%C3%A9m+Tower/@38.69,-9.21,17z" },
     );
-    expect(fake.calls.search).toEqual([{ query: "belém tower", bias: { lat: 38.69, lng: -9.21 } }]);
+    expect(fake.calls.search).toEqual([{ query: "belém tower", bias: { lat: 38.69, lng: -9.21 }, radius: 300 }]);
+  });
+
+  it("連鎖店：同名但連結座標不同時，各自在座標附近查詢，不共用快取", async () => {
+    const link = (at: string) => `https://www.google.com/maps/place/Chain+Shop/@${at},17z`;
+    await resolvePlace(db, { provider: fake.provider }, { ...base(), input: link("38.697,-9.206") });
+    await resolvePlace(db, { provider: fake.provider }, { ...base(), input: link("38.710,-9.140") });
+    await resolvePlace(db, { provider: fake.provider }, { ...base(), input: link("38.697,-9.206") });
+    expect(fake.calls.search.map((c) => c.bias)).toEqual([
+      { lat: 38.697, lng: -9.206 },
+      { lat: 38.71, lng: -9.14 },
+    ]);
   });
 
   it("短網址先展開再解析", async () => {

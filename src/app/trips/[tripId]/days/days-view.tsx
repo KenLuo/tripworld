@@ -27,7 +27,7 @@ import { CloudIcon, GripIcon, PinIcon, PlusIcon, SparkleIcon, StarIcon, TicketIc
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import type { ActionResult } from "../../action-utils";
-import { addVariantWithAiAction } from "../../ai-actions";
+import { addPlaceWithAiAction, addVariantWithAiAction } from "../../ai-actions";
 import { describeArrival, mapsLink, shortDate } from "../../format";
 import {
   addItemAction,
@@ -684,7 +684,7 @@ function PeriodGroup({ group, dragging, children }: { group: Group; dragging: bo
         }`}
       >
         <span className="font-semibold text-season-deep">{PERIOD_LABELS[group.period]}</span>
-        <span data-testid="period-dropzone">{dragging ? `放到這裡改成${PERIOD_LABELS[group.period]}` : "還沒有安排"}</span>
+        <span data-testid="period-dropzone">{dragging ? `放到這裡改成${PERIOD_LABELS[group.period]}` : group.period === "all_day" ? "尚無全日行程" : "還沒有安排"}</span>
       </section>
     );
   }
@@ -887,6 +887,7 @@ function UnscheduledTray({ items, day, ctx }: { items: DayItem[]; day: NavDay; c
               ))}
           </ul>
         )}
+        {ctx.canEdit && ctx.canUseAi && <AiPlaceIntake ctx={ctx} />}
         {ctx.canEdit &&
           (adding ? (
             <div className="mt-3">
@@ -908,6 +909,58 @@ function UnscheduledTray({ items, day, ctx }: { items: DayItem[]; day: NavDay; c
           ))}
       </div>
     </aside>
+  );
+}
+
+/** 貼上 Google 地圖連結（或名稱），由 AI 查資料寫成一項；可選擇直接排進最順路的日子與時段。 */
+function AiPlaceIntake({ ctx }: { ctx: Ctx }) {
+  const [input, setInput] = useState("");
+  const [working, setWorking] = useState<"add" | "schedule" | null>(null);
+  const submit = async (schedule: boolean) => {
+    const value = input.trim();
+    if (!value) return;
+    setWorking(schedule ? "schedule" : "add");
+    try {
+      const result = await addPlaceWithAiAction(ctx.tripId, value, schedule);
+      if (result.error) ctx.showError(result.error);
+      else {
+        setInput("");
+        ctx.onAccepted(result.outcome, result.message);
+      }
+    } finally {
+      setWorking(null);
+    }
+  };
+  return (
+    <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3" aria-label="貼上地圖連結由 AI 填寫">
+      <p className="text-xs text-muted">貼上 Google 地圖的分享連結（或輸入名稱），AI 會查資料寫好名稱與說明，以連結上的那一家為準。</p>
+      <input
+        className="field text-sm"
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder="https://maps.app.goo.gl/…"
+        aria-label="要加入的地圖連結或名稱"
+        disabled={working !== null}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-ghost text-sm" disabled={working !== null || !input.trim()} onClick={() => submit(false)}>
+          AI 整理後加入
+        </button>
+        <button
+          type="button"
+          className="btn-primary inline-flex items-center gap-1 text-sm"
+          disabled={working !== null || !input.trim()}
+          onClick={() => submit(true)}
+        >
+          <SparkleIcon size={14} /> 排入最佳時間
+        </button>
+      </div>
+      <BusyOverlay
+        show={working !== null}
+        message={working === "schedule" ? "AI 查資料並找最順路的時段中，約需半分鐘…" : "AI 查資料中，約需半分鐘…"}
+        hint="完成前請先不要離開這一頁"
+      />
+    </div>
   );
 }
 

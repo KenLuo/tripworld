@@ -54,6 +54,9 @@ export type PlaceServiceDeps = {
   now?: () => Date;
 };
 
+/** 連結帶座標時的搜尋半徑（公尺）：分享連結的座標就在那一家附近。 */
+const PINNED_RADIUS = 300;
+
 const normalizeQuery = (text: string) => text.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 
 async function defaultExpand(url: string) {
@@ -119,7 +122,11 @@ export async function resolvePlace(db: Db, deps: PlaceServiceDeps, input: Resolv
   try {
     let providerPlaceId = parsed.type === "link" ? parsed.providerPlaceId : undefined;
     if (!providerPlaceId) {
-      const query = normalizeQuery(parsed.type === "link" ? (parsed.name ?? raw) : parsed.text);
+      // 連結帶有座標時（地圖上點的那一家），只在附近找同名的地點，快取也依位置區分，
+      // 避免連鎖店對到別的分店。
+      const pinned = parsed.type === "link" ? parsed.near : undefined;
+      const text = normalizeQuery(parsed.type === "link" ? (parsed.name ?? raw) : parsed.text);
+      const query = pinned ? `${text} @${pinned.lat.toFixed(3)},${pinned.lng.toFixed(3)}` : text;
       const [cached] = await db
         .select()
         .from(placeLookups)
@@ -129,8 +136,8 @@ export async function resolvePlace(db: Db, deps: PlaceServiceDeps, input: Resolv
         providerPlaceId = cached.providerPlaceId;
       } else {
         await chargeOrThrow(db, input, 1);
-        const near = input.near ?? (parsed.type === "link" ? parsed.near : undefined);
-        const [first] = await provider.searchText(query, near ? { bias: near } : undefined);
+        const near = pinned ?? input.near;
+        const [first] = await provider.searchText(text, near ? { bias: near, ...(pinned ? { radius: PINNED_RADIUS } : {}) } : undefined);
         await db
           .insert(placeLookups)
           .values({ provider: provider.name, query, providerPlaceId: first ?? null })

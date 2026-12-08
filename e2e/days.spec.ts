@@ -14,8 +14,9 @@ test("廣島範例行程：六天的標題與項目和舊行程逐項一致", as
   await page.goto("/trips");
   await page.getByRole("button", { name: /加入範例行程/ }).click();
   await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  // 已經排過的行程，從列表點進去直接是每日行程。
   await page.getByRole("link", { name: /廣島散步/ }).click();
-  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
   await expect(page.getByTestId("day-tab")).toHaveCount(6);
 
   const days = hiroshima.segments.flatMap((s) => s.days);
@@ -80,6 +81,7 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   const ramen = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序或時段" });
   const evening = dayPanel(page).getByTestId("period-evening");
   await expect(evening).toContainText("還沒有安排");
+  await expect(dayPanel(page).getByTestId("period-all_day")).toContainText("尚無全日行程");
   await evening.scrollIntoViewIfNeeded();
   const start = (await ramen.boundingBox())!;
   const zone = (await evening.boundingBox())!;
@@ -151,4 +153,21 @@ test("每日畫面匯入確認信：自己填一筆最後一天的送機，核�
 
   await expect(page.getByTestId("day-date")).toHaveText("4/3（六）");
   await expect(titles(page).filter({ hasText: "送機 尾道飯店 → 廣島機場" })).toBeVisible();
+});
+
+test("未排入：貼上地圖連結由 AI 填寫；沒有設定 AI 服務時說明原因", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("尾道連結");
+  await page.getByLabel("出發日期").fill("2027-04-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("尾道");
+  await page.getByLabel("第 1 個城市的晚數").fill("1");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+
+  const tray = page.getByRole("complementary", { name: "未排入" });
+  await tray.getByLabel("要加入的地圖連結或名稱").fill("https://www.google.com/maps/place/Senkoji/@34.4106,133.1977,17z");
+  await tray.getByRole("button", { name: "排入最佳時間" }).click();
+  await expect(dayPanel(page).getByRole("alert")).toContainText("尚未設定 AI 服務");
 });
