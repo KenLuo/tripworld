@@ -1,0 +1,44 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// 里程碑二 T17：手機閱覽頁。以廣島範例行程（手機尺寸）檢查日期切換、備案、訂位、景點卡。
+
+const view = (page: Page) => page.getByTestId("travel-view");
+
+test("手機閱覽頁：從行程頁「帶出門看」進入，切換日期、看備案、訂位與景點卡", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  await page.getByRole("link", { name: "帶出門看 →" }).click();
+  await expect(page).toHaveURL(/\/view(\?|$)/);
+
+  // 不在旅途中：從第一天開始，網址記住看的那一天。
+  await expect(view(page).getByTestId("travel-day-tab")).toHaveCount(6);
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/4（四）");
+  await expect(page).toHaveURL(/day=2026-06-04/);
+
+  // 第一天的航班附訂位資訊（班次）
+  const flight = view(page).getByTestId("travel-item").filter({ hasText: "CI112" }).first();
+  await expect(flight.getByTestId("travel-booking")).toContainText("中華航空 CI112");
+
+  // 6/8 有兔子島備案，展開看說明
+  await view(page).getByTestId("travel-day-tab").nth(4).click();
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/8（一）");
+  const alternate = view(page).getByTestId("travel-alternate");
+  await alternate.getByText("備案：兔子島").click();
+  await expect(alternate.getByText("大久野島（兔子島）")).toBeVisible();
+
+  // 景點卡在項目下方展開
+  await view(page).getByTestId("travel-day-tab").nth(1).click();
+  const withCard = view(page).getByTestId("travel-item").filter({ has: page.getByRole("button", { name: /的景點卡$/ }) }).first();
+  await withCard.getByRole("button", { name: /的景點卡$/ }).click();
+  await expect(withCard.getByTestId("place-card")).toBeVisible();
+  await expect(withCard.getByRole("button", { name: /^收起/ })).toBeVisible();
+
+  // 重新整理後回到同一天；成員可以回到規劃畫面
+  await page.reload();
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/5（五）");
+  await view(page).getByRole("link", { name: "回到規劃" }).click();
+  await expect(page).toHaveURL(/\/days\?day=2026-06-05/);
+});

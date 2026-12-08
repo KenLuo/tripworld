@@ -51,6 +51,9 @@ export function TripHero({ trip, segments, active }: HeroProps) {
             <span className="flex items-center gap-1.5">
               <MoonIcon size={16} />在當地 {totalNights} 晚
             </span>
+            <Link href={`/trips/${trip.id}/view`} className="rounded-full border border-season-accent bg-card/70 px-3 py-1 text-season-deep hover:bg-card">
+              帶出門看 →
+            </Link>
           </div>
           {/* 季節色帶：每段依晚數佔比，顏色是入住當時的季節 */}
           <div className="mt-3 flex flex-col gap-1.5" aria-label="各城市段的季節">

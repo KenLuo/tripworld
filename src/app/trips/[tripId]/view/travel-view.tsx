@@ -1,0 +1,300 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+import { ARRANGEMENT_KIND_LABEL } from "@/bookings/arrangement";
+import type { TripArrangement } from "@/bookings/bookings";
+import { initialDayDate, todayIn } from "@/trip/today";
+import type { TravelDay, TravelItem, TravelView as TravelData } from "@/trip/travel-view";
+
+import { CloudIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
+import { LinkedText } from "../../../_ui/linked-text";
+import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
+import { describeArrival, mapsLink, shortDate } from "../../format";
+import { KIND_META } from "../days/kinds";
+import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
+import { Card } from "../places/place-cards";
+
+// 手機閱覽頁（T17）：帶出門看的唯讀畫面。手機直式優先；旅途中一打開就是今天。
+// 只用伺服器給的一份資料畫面，之後離線（T18）可以直接換成存在手機上的那一份。
+
+const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
+
+export function TravelView({ data, initialDate }: { data: TravelData; initialDate?: string }) {
+  const dates = data.days.map((d) => d.date);
+  // 伺服器繪製時先顯示指定的日子或第一天，到了瀏覽器再依當地日期跳到今天，避免伺服器與手機的時間不一致。
+  const [selected, setSelected] = useState(() => (initialDate && dates.includes(initialDate) ? initialDate : (dates[0] ?? null)));
+  useEffect(() => {
+    if (initialDate && dates.includes(initialDate)) return;
+    const start = initialDayDate(dates, todayIn(data.trip.timezone));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 今天的日期只有在瀏覽器才知道
+    if (start) setSelected(start);
+    // 只在第一次載入時決定。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const day = data.days.find((d) => d.date === selected) ?? data.days[0];
+  useEffect(() => {
+    if (!day) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("day", day.date);
+    window.history.replaceState(null, "", url);
+  }, [day]);
+
+  if (!day) {
+    return <p className="mx-auto max-w-2xl px-4 py-10 text-muted">這趟行程還沒有排日子。</p>;
+  }
+  const today = todayIn(data.trip.timezone);
+  const season = seasonOf(day.date, data.trip.timezone);
+
+  return (
+    <div className={`${seasonClass(season)} mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-4 pb-16`} data-testid="travel-view">
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl leading-tight">{data.trip.title}</h1>
+          {data.trip.subtitle && <p className="text-sm text-muted">{data.trip.subtitle}</p>}
+        </div>
+        {data.canEdit && (
+          <Link href={`/trips/${data.trip.id}/days?day=${day.date}`} className="shrink-0 text-sm text-muted underline underline-offset-4 hover:text-ink">
+            回到規劃
+          </Link>
+        )}
+      </header>
+
+      <DayStrip days={data.days} selected={day.date} today={today} timezone={data.trip.timezone} onSelect={setSelected} />
+
+      <section className="flex flex-col gap-4" aria-label="這一天" data-testid="travel-day">
+        <header className="flex flex-col gap-2 rounded-3xl bg-[linear-gradient(135deg,var(--s-soft),var(--s-bg)_70%)] p-5">
+          <p className="text-sm text-season-deep">
+            Day {day.number}・{day.city}第 {day.cityDay} 天・{seasonName(season)}
+            {day.date === today && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink">今天</span>}
+          </p>
+          <h2 className="font-display text-3xl" data-testid="travel-date">
+            {shortDate(day.date)}
+          </h2>
+          {day.primary.title && (
+            <p className="text-lg font-medium" data-testid="travel-title">
+              {day.primary.title}
+              {day.primary.localTitle && <span className="ml-2 text-sm font-normal text-muted">{day.primary.localTitle}</span>}
+            </p>
+          )}
+          {day.primary.summary && <LinkedText text={day.primary.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
+          {day.weather && (
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink/80">
+              <CloudIcon size={16} />
+              {Math.round(day.weather.highC)}° / {Math.round(day.weather.lowC)}°・降雨 {day.weather.rainProbability}%
+              <span className="w-full text-xs text-muted">
+                資料來源：{day.weather.provider}，取得於 {new Date(day.weather.fetchedAt).toLocaleDateString("zh-TW")}
+              </span>
+            </p>
+          )}
+        </header>
+
+        <Items items={day.primary.items} data={data} />
+
+        {day.alternates.map((alt) => (
+          <details key={alt.id} className="rounded-3xl border border-line bg-card p-4" data-testid="travel-alternate">
+            <summary className="cursor-pointer font-medium">
+              {alt.label}
+              {alt.condition && <span className="ml-2 text-sm font-normal text-muted">適用：{alt.condition}</span>}
+            </summary>
+            <div className="mt-3 flex flex-col gap-3">
+              {alt.title && <p className="font-medium">{alt.title}</p>}
+              {alt.summary && <LinkedText text={alt.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
+              {alt.items.length > 0 && <Items items={alt.items} data={data} />}
+            </div>
+          </details>
+        ))}
+      </section>
+
+      {data.arrangements.length > 0 && <Arrangements list={data.arrangements} />}
+
+      <p className="text-center text-xs text-muted">資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}</p>
+    </div>
+  );
+}
+
+function DayStrip({
+  days,
+  selected,
+  today,
+  timezone,
+  onSelect,
+}: {
+  days: TravelDay[];
+  selected: string;
+  today: string;
+  timezone: string;
+  onSelect: (date: string) => void;
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [selected]);
+  return (
+    <nav aria-label="選擇日期" className="sticky top-0 z-10 -mx-4 bg-paper/95 px-4 py-2 backdrop-blur">
+      <ol className="flex gap-2 overflow-x-auto pb-1">
+        {days.map((d) => {
+          const current = d.date === selected;
+          return (
+            <li key={d.id} className={`${seasonClass(seasonOf(d.date, timezone))} shrink-0`}>
+              <button
+                type="button"
+                ref={current ? ref : undefined}
+                onClick={() => onSelect(d.date)}
+                aria-current={current ? "date" : undefined}
+                data-testid="travel-day-tab"
+                className={`flex flex-col rounded-2xl px-3 py-1.5 text-left ${current ? "bg-season-soft text-season-deep" : "bg-card"}`}
+              >
+                <span className="text-xs text-muted">
+                  Day {d.number}
+                  {d.date === today && "・今天"}
+                </span>
+                <span className="text-sm font-medium whitespace-nowrap">{shortDate(d.date)}</span>
+                <span className="text-xs text-muted">{d.city}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
+  if (items.length === 0) return <p className="rounded-3xl border border-dashed border-line p-5 text-center text-sm text-muted">這天沒有安排項目。</p>;
+  return (
+    <div className="flex flex-col gap-4">
+      {groupByPeriod(items).map((group) => (
+        <div key={group.period} className="flex flex-col gap-2">
+          <h3 className="text-xs font-semibold tracking-wide text-season-deep">{PERIOD_LABELS[group.period]}</h3>
+          <ul className="flex flex-col gap-2">
+            {group.items.map((item) => (
+              <ItemCard key={item.id} item={item} data={data} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
+  const [open, setOpen] = useState(false);
+  const meta = KIND_META[item.kind];
+  const time = timeLabel(item.time, true);
+  const arrival = describeArrival(item.arrival, data.lines);
+  const card = item.place && CARD_KINDS.has(item.kind) ? data.placeCards[item.place.id] : undefined;
+
+  return (
+    <li className={`flex flex-col gap-2 rounded-2xl border bg-card p-3.5 shadow-soft ${item.isKey ? "border-season-accent" : "border-line"}`} data-testid="travel-item">
+      <div className="flex gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-season-soft text-season-deep" title={meta.label}>
+          <meta.Icon size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            {time && <span className="text-sm font-semibold text-season-deep tabular-nums">{time}</span>}
+            <span className="font-medium" data-testid="travel-item-title">
+              {item.title}
+            </span>
+            {item.isKey && (
+              <span className="inline-flex items-center gap-0.5 text-xs text-season-deep">
+                <StarIcon size={12} filled /> 重點
+              </span>
+            )}
+          </p>
+          {item.place && (
+            <p className="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted">
+              <PinIcon size={14} className="shrink-0" />
+              <a href={mapsLink(item.place)} target="_blank" rel="noreferrer" className="truncate underline decoration-line underline-offset-2" title="在地圖 App 開啟">
+                {item.place.name}
+                {item.place.localName && item.place.localName !== item.place.name && `・${item.place.localName}`}
+              </a>
+            </p>
+          )}
+          {item.choices.length > 1 && (
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
+              <span className="text-muted">{item.choices.length === 2 ? "二擇一" : `${item.choices.length} 選 1`}</span>
+              {item.choices.map((choice) => (
+                <a key={choice.id} href={mapsLink(choice)} target="_blank" rel="noreferrer" className="rounded-full bg-season-bg px-2.5 py-0.5 text-season-deep">
+                  {choice.name}
+                </a>
+              ))}
+            </p>
+          )}
+          {item.description && <LinkedText text={item.description} className="mt-1 block text-sm whitespace-pre-line text-ink/80" />}
+          {arrival && (
+            <p className="mt-1.5 flex items-start gap-1 text-xs text-muted">
+              <TrainIcon size={14} className="mt-px shrink-0" />
+              <LinkedText text={arrival} />
+            </p>
+          )}
+          {item.booking && <BookingLine booking={item.booking} />}
+          {card && (
+            <button
+              type="button"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              className="mt-1.5 text-sm text-season-deep underline underline-offset-2"
+              aria-label={`${open ? "收起" : "看"}「${card.name}」的景點卡`}
+            >
+              {open ? "收起景點卡" : "景點卡"}
+            </button>
+          )}
+        </div>
+      </div>
+      {card && open && <Card tripId={data.trip.id} place={card} canEdit={false} />}
+    </li>
+  );
+}
+
+/** 項目對應的訂位：時間、班次、確認碼（看不到的欄位伺服器不會給）。 */
+function BookingLine({ booking }: { booking: TripArrangement }) {
+  const parts = [
+    [booking.carrier, booking.number].filter(Boolean).join(" "),
+    [booking.from, booking.to].filter(Boolean).join(" → "),
+    booking.startTime && (booking.endTime ? `${booking.startTime}–${booking.endTime}` : booking.startTime),
+  ].filter(Boolean);
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 rounded-xl bg-paper px-2.5 py-1.5 text-xs" data-testid="travel-booking">
+      <TicketIcon size={14} className="shrink-0 text-season-deep" />
+      {parts.length > 0 && <span>{parts.join("・")}</span>}
+      {booking.confirmationCode && (
+        <span>
+          確認碼 <span className="font-semibold tracking-wide">{booking.confirmationCode}</span>
+        </span>
+      )}
+    </p>
+  );
+}
+
+function Arrangements({ list }: { list: TripArrangement[] }) {
+  return (
+    <details className="rounded-3xl border border-line bg-card p-4" data-testid="travel-arrangements">
+      <summary className="cursor-pointer font-medium">已確定的安排（{list.length}）</summary>
+      <ul className="mt-3 flex flex-col gap-2 text-sm">
+        {list.map((a) => (
+          <li key={a.id} className="flex flex-col gap-0.5 rounded-2xl bg-paper p-3">
+            <span className="text-xs text-muted">
+              {ARRANGEMENT_KIND_LABEL[a.kind]}・{shortDate(a.startDate)}
+              {a.startTime && ` ${a.startTime}`}
+              {a.endDate && a.endDate !== a.startDate && ` – ${shortDate(a.endDate)}`}
+              {a.endTime && ` ${a.endTime}`}
+            </span>
+            <span className="font-medium">{a.title}</span>
+            {(a.from || a.to) && <span className="text-ink/80">{[a.from, a.to].filter(Boolean).join(" → ")}</span>}
+            {a.address && <span className="text-ink/80">{a.address}</span>}
+            {a.confirmationCode && (
+              <span>
+                確認碼 <span className="font-semibold tracking-wide">{a.confirmationCode}</span>
+              </span>
+            )}
+            {a.note && <LinkedText text={a.note} className="block text-xs whitespace-pre-line text-muted" />}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
