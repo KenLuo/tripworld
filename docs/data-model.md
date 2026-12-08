@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.9 | 2026-12-08：`DailyBatchSegment` 新增 `dayFrom`、`dayCount`，超過 7 天的城市段拆成幾列分批排；主鍵由批次加城市段改為批次加 `position`；遷移檔 `0011_daily_batch_parts` |
 | v0.3.8 | 2026-12-08：`AiCall.feature` 新增 `intake`（未排入貼地圖連結由 AI 填寫）；`PlaceLookup.query` 在連結帶座標時加上位置；文件的 feature 清單補上先前新增的 `interview`、`import`。不需遷移（文字欄位） |
 | v0.3.7 | 2026-12-08：`TripPlace` 新增 `website`（官方網站）；`upsert_trip_place` 的景點卡可含 `website`；遷移檔 `0010_trip_place_website` |
 | v0.3.6 | 2026-12-08：`Booking` 新增 `ticket`、`transport` 兩種，新增顯示名稱與當地日期時間（`title`、`startDate`、`startTime`、`endDate`、`endTime`、`fromName`、`toName`）與 `reviewed`（確認信解析出來、尚未核對為 false）；`TripDraft.content` 可為空（準備中），新增 `arrangements`（已確定的安排）與 `interview`（規劃前的提問）；`AiCall.feature` 新增 `interview`、`import`；遷移檔 `0009_arrangements_interview` |
@@ -532,8 +533,10 @@ type DailyBatch = {
 };
 type DailyBatchSegment = {
   batchId: string;
-  segmentId: string;         // 城市段刪除時一併刪除
-  position: number;          // 依建立批次時的城市段順序
+  position: number;          // 依建立批次時的城市段順序；與 batchId 合為主鍵
+  segmentId: string;         // 城市段刪除時一併刪除；拆批時同一城市段有好幾列
+  dayFrom: number;           // 從城市段內第幾天排起（0 起算）
+  dayCount?: number;         // 排幾天；空值表示排到城市段最後一天
   status: "pending" | "running" | "done" | "failed" | "skipped";
   proposalId?: string;       // 這一段產生的提案（scope 為 segment）
   error?: string;            // 失敗原因，可直接顯示
@@ -544,6 +547,7 @@ type DailyBatchSegment = {
 - 每趟行程同時只有一個 `active` 的批次（部分唯一索引）。沒有 `pending`、`running`、`failed` 的段落時，批次改為 `finished`；使用者結束批次時，剩下的段落標為 `skipped`。
 - 由瀏覽器逐段推動：每次請求只排一段。以條件更新把段落從 `pending` 改為 `running`，同一段不會被兩個分頁重複排；`running` 超過 10 分鐘視為中斷，可再認領。
 - 批次只是進度紀錄，不是行程內容；行程的修改仍然只經由提案。
+- 超過 7 天的城市段在建立批次時平均拆成幾列（例如 12 天拆成 6、6），每列一次 AI、一份提案。最後一列的 `dayCount` 為空，之後城市段增減晚數也排到最後一天。
 
 ### AI 用量
 

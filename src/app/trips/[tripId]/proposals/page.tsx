@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { aiQuotaLeft, getDailyBatchView } from "@/ai/daily-batch";
+import { aiQuotaLeft, getDailyBatchView, planDailyBatch } from "@/ai/daily-batch";
 import { getTripAccess } from "@/auth/permissions";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
@@ -39,6 +39,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
   const aiUser = actor.kind === "user" && access.can("trip.useAi") ? actor : null;
   const batch = aiUser ? await getDailyBatchView(db, aiUser, tripId) : null;
   const quota = aiUser ? await aiQuotaLeft(db, aiUser.userId) : null;
+  const plan = aiUser ? await planDailyBatch(db, tripId) : null;
 
   return (
     <>
@@ -49,7 +50,8 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
             tripId={tripId}
             batch={batch}
             segmentCount={page.segments.length}
-            dayCount={page.trip.totalNights + 1}
+            partCount={plan?.parts.length ?? 0}
+            dayCount={plan?.days ?? 0}
             quotaLeft={quota.left}
           />
         )}

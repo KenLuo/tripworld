@@ -246,9 +246,9 @@ export async function continueDailyBatchAction(tripId: string): Promise<ActionRe
   });
 }
 
-export async function rerunBatchSegmentAction(tripId: string, segmentId: string): Promise<ActionResult> {
+export async function rerunBatchSegmentAction(tripId: string, position: number): Promise<ActionResult> {
   return batchStep(async () => {
-    await rerunBatchSegment(getDb(), await getActor(), tripId, segmentId);
+    await rerunBatchSegment(getDb(), await getActor(), tripId, position);
     return "重新排這一段";
   });
 }
