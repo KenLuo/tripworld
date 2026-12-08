@@ -31,7 +31,7 @@
 | T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | #20 |
 | U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
-| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #28 |
+| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #29 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -270,6 +270,7 @@
 | `docs/product-spec.md` | 產品規格 v0.4.1 | 11/27 規劃對話；C 入庫，D 併入旅行日期，H 加入晚數調配 |
 | `docs/data-model.md` | 資料結構 v0.3.1 | 11/27 規劃對話；C 入庫，E 補充說明，H 加入 `localTitle`，I 補登入說明 |
 | `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E、H、I 更新 |
+| `docs/milestone-2.md` | 里程碑二任務拆解與進度（T17 至 T24） | V |
 | `docs/seed-data.md` | 種子資料的用法、對應方式與無法表達的內容 | H |
 | `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |
 | `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正，I 更新 Google Cloud 狀態與 `ADMIN_EMAILS` |
