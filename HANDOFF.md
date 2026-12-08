@@ -1,6 +1,6 @@
 # TripWorld 進度交接
 
-- 交接日期：2026-12-08（未排入貼地圖連結由 AI 填寫、AI 以指定地點的位置判斷順路、列表直接開每日行程完成後更新）
+- 交接日期：2026-12-08（#23 合併後更新：里程碑一開發完成，只剩 T16 驗收）
 - 交接自：claude.ai 對話（2026-11-27 至 11-30）；T6、T4、T8、T9、介面改版、T7、T10、T12、T13、AI 草案與卡片諮詢由 Claude Code 雲端工作階段完成
 - 只記載已確認的事實；不確定處標示「待確認」
 
@@ -13,7 +13,7 @@
 
 ### 分支與合併請求
 
-#1 至 #21 已合併進 `main`（#20 為已確定的安排、匯入確認信、規劃前的提問，含第十個遷移 `0009_arrangements_interview`；#21 為 AI 提案直接採用與標示等 12 項改善與每日畫面的匯入確認信，含第十一個遷移 `0010_trip_place_website`，2026-12-08 合併）。未排入貼地圖連結由 AI 填寫、AI 參考地點位置、列表直接開每日行程在分支 `claude/optimistic-franklin-iyw135`（合併請求待建立），沒有新的遷移。
+#1 至 #23 已合併進 `main`（#20 為已確定的安排、匯入確認信、規劃前的提問，含第十個遷移 `0009_arrangements_interview`；#21 為 AI 提案直接採用與標示等 12 項改善與每日畫面的匯入確認信，含第十一個遷移 `0010_trip_place_website`，2026-12-08 合併）。#23 為未排入貼地圖連結由 AI 填寫、AI 參考地點位置、列表直接開每日行程，沒有新的遷移（2026-12-08 合併）。目前沒有進行中的分支。
 
 | 合併請求 | 內容 | 狀態 |
 |---|---|---|
@@ -38,6 +38,8 @@
 | #19 | 行程列表可刪除行程（只有擁有者） | 已合併 |
 | #20 | 已確定的安排、匯入確認信、規劃前的提問 | 已合併 |
 | #21 | AI 提案第一次直接採用與標示、景點卡官網與實景照片、住宿加入行程、拖到別的時段、每日畫面匯入確認信 | 已合併（2026-12-08） |
+| #22 | 文件：交接補上合併請求編號 #21 | 已合併（2026-12-08） |
+| #23 | 未排入貼地圖連結由 AI 填寫（可排入最佳時間）、AI 以指定地點的位置判斷順路、列表直接開每日行程 | 已合併（2026-12-08） |
 
 正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案的第六個遷移 `0005_trip_draft` 隨 #13 合併。第七個遷移 `0006_ai_usage_travel`（`ai_call` 表、行程的往返欄位、地點的英文名稱）隨 #14 合併。T14 每日提案沒有新的遷移。T15 新增第八個遷移 `0007_lodging_search`（`lodging_advice` 表、`ai_call.web_searches`），隨 #16 合併部署時套用。一鍵排整趟每日行程新增第九個遷移 `0008_daily_batch`（`daily_batch`、`daily_batch_segment` 兩張表），合併部署時套用。
 
@@ -62,6 +64,7 @@
 | T14 延伸：一鍵排整趟每日行程 | 「AI 提案」分頁一鍵依城市段逐段排（瀏覽器逐段呼叫路由處理器）；每段一份提案；後段附前段待決定提案的摘要；失敗停下、中斷後詢問才繼續、結束這次；前段變動時提示重新排；每段計一次並預檢 | `src/ai/daily-batch.ts`、`src/app/api/trips/[tripId]/daily-batch/route.ts`、`src/app/trips/[tripId]/proposals/daily-batch-panel.tsx`、`drizzle/0008_daily_batch.sql` |
 | 已確定的安排、匯入確認信、規劃前的提問（12/08） | 建立行程三步：條件 → 已確定的安排 → 提問 → AI 擬草案；安排可自己填或匯入確認信（一次 5 份、逐份解析、待核對、原始檔不保存），AI 照確定日期時刻規劃並寫銜接方式；建立行程後成為訂位與對應項目，行程頁可隨時加並列出日期衝突；提問用 Sonnet、可多選、每十題確認、不計入每日次數 | `src/bookings/`、`src/ai/interview.ts`、`src/ai/draft.ts`、`src/app/api/import/route.ts`、`src/app/_ui/arrangements-panel.tsx`、`drizzle/0009_arrangements_interview.sql` |
 | AI 提案與景點卡等 12 項改善（12/08） | 第一次的提案（只在空白日子或新備案加內容、為沒有卡的地點寫卡）直接採用，其餘仍勾選；採用後跳到第一個有變動的日子，變動項目虛線框加標記、日期列標點，可清除；卡片的問 AI 在原頁面確認；每日畫面在原頁面開景點卡、沒有卡可請 AI 寫；景點卡加官網（AI 搜尋或自填）與實景照片連結，卡片內網址可點；新增備案可請 AI 排；住宿建議可選一家加入行程（第一天的入住項目）；等待 AI 時整頁凍結並顯示動畫；項目可拖到別的時段 | `src/proposals/engine.ts`（`isFirstTimeProposal`、`autoAcceptIfFirstTime`、`summarizeChanges`）、`src/app/trips/[tripId]/highlight.ts`、`src/app/trips/[tripId]/proposals/proposal-review.tsx`、`view.ts`、`src/app/trips/[tripId]/days/place-card-dialog.tsx`、`src/app/_ui/busy-overlay.tsx`、`linked-text.tsx`、`src/trip/core.ts`（`moveItem` 可一併改時間）、`src/ai/daily.ts`（備案）、`drizzle/0010_trip_place_website.sql` |
+| 未排入貼地圖連結、AI 參考地點位置（12/08） | 未排入可貼 Google 地圖連結或名稱，AI 上網查資料寫成一項，或「排入最佳時間」直接排進最順路的一天與時段（直接採用）；給 AI 的行程背景附上使用者指定地點的位置，不改用同名分店；地圖連結帶座標時只在附近 300 公尺內搜尋；問 AI 寫出同一地點名稱時保留原本那一家；行程列表點進已排過每日項目的行程直接開每日行程 | `src/ai/intake.ts`、`src/ai/intake-model.ts`、`src/ai/context.ts`、`src/ai/consult.ts`、`src/places/service.ts`、`src/app/trips/ai-actions.ts`、`src/app/trips/[tripId]/days/days-view.tsx` |
 | 刪除行程 | 行程列表卡片上的刪除按鈕（只有擁有者看得到，權限 `trip.delete`）；卡片上確認一次；附屬資料由串聯刪除一併移除，地點與願望條目保留，條目不再排在任何一天時回到「想去」；無法還原，沒有新的遷移 | `src/trip/core.ts`（`deleteTrip`）、`src/app/trips/delete-trip-button.tsx`、`src/app/trips/actions.ts`（`deleteTripAction`）、`src/auth/permissions.ts`（`roleCan`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
@@ -98,11 +101,11 @@
 
 | 順序 | 任務 | 前置 | 備註 |
 |---|---|---|---|
-| 1 | T16 里程碑驗收 | 全部 | 先在正式環境實際跑一次 AI 草案、每日提案、一鍵排整趟行程、卡片諮詢、景點卡、住宿建議 |
+| 1 | T16 里程碑驗收 | 全部 | 擁有者操作，清單見 `docs/milestone-1.md`。先在正式環境實際跑一次 AI 草案、每日提案、一鍵排整趟行程、卡片諮詢、景點卡、住宿建議、確認信解析、Sonnet 提問、貼地圖連結；第 5 項需先在 `/admin/invites` 加入家人信箱 |
 
 里程碑二（目標 2027-01-10，底線 01-20）與里程碑三（目標 2027-01-24）尚未拆解任務。
 
-Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `ANTHROPIC_API_KEY`（2026-12-01）；`CRON_SECRET` 已設定。擁有者尚未申請的帳號：Cloudflare R2（里程碑三之前）。
+Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `ANTHROPIC_API_KEY`（2026-12-01）；`CRON_SECRET` 已設定（與技術債段落的說法不一致，是否已加入 Vercel 正式環境：待確認）。擁有者尚未申請的帳號：Cloudflare R2（里程碑三之前）。
 
 ## 重要設計決策與理由
 
@@ -164,7 +167,7 @@ Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `AN
 - 行程頁目前不能修改行程名稱、出發日、城市段的抵達方式與建議天數（核心邏輯已有，畫面未做）；也不能刪除行程。
 - 城市段的建議天數與理由只顯示，要等 AI 骨架提案（T13）填入。
 - 實際呼叫 Google Places 只能在正式環境驗證（開發環境沒有金鑰、也連不到）；測試以替身代替。請擁有者在正式環境新增一個帶地點的項目，確認顯示「已驗證」（沒有「未驗證」標籤）。
-- `CRON_SECRET` 需由擁有者加入 Vercel 正式環境，否則座標不會在 30 天後清除。
+- `CRON_SECRET` 需在 Vercel 正式環境設定，否則座標不會在 30 天後清除。上方「未開始的待辦」記為已設定，兩處說法不一致：待確認。
 - 合併後清除預覽部署（`.github/workflows/cleanup-preview.yml`）需由擁有者在 GitHub 加入 `VERCEL_TOKEN`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` 三個 Secrets（見 `docs/setup-guide.md` 第 2 節），尚未實際執行過。
 - 已存在的種子資料與先前建立的城市都是未驗證；目前沒有「補查」既有地點的操作。
 - 地點的國家代碼沒有寫入（地圖服務回傳的內容不保存）。
