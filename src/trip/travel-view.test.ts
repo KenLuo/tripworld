@@ -65,6 +65,7 @@ describe.skipIf(!testDatabaseUrl)("手機閱覽頁的資料", () => {
     expect(view.days[2].primary.items.some((i) => i.choices.length === 2)).toBe(true);
     expect(Object.keys(view.placeCards).length).toBeGreaterThanOrEqual(12);
     expect(view.canEdit).toBe(true);
+    expect(view.tips.map((t) => t.title)).toEqual(["嚴島神社・潮汐", "交通建議", "小提醒"]);
     // 不帶座標
     expect(JSON.stringify(view)).not.toMatch(/geoLat|geoLng/);
   });

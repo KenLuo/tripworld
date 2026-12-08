@@ -34,7 +34,7 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行） |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁、`[tripId]/tips` 行程資訊）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`） |

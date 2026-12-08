@@ -15,6 +15,7 @@ import { describeArrival, mapsLink, shortDate } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
+import { TipSectionView } from "../tips/tip-sections";
 
 // 手機閱覽頁（T17）：帶出門看的唯讀畫面。手機直式優先；旅途中一打開就是今天。
 // 只用伺服器給的一份資料畫面，之後離線（T18）可以直接換成存在手機上的那一份。
@@ -109,6 +110,23 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
       </section>
 
       {data.arrangements.length > 0 && <Arrangements list={data.arrangements} />}
+
+      {data.tips.length > 0 && (
+        <section className="flex flex-col gap-2" aria-label="行程資訊" data-testid="travel-tips">
+          <h2 className="text-sm font-semibold text-season-deep">行程資訊</h2>
+          {data.tips.map((tip) => (
+            <details key={tip.id} className="rounded-3xl border border-line bg-card p-4">
+              <summary className="cursor-pointer font-medium">
+                {tip.title}
+                {tip.localTitle && <span className="ml-2 text-sm font-normal text-muted">{tip.localTitle}</span>}
+              </summary>
+              <div className="mt-3">
+                <TipSectionView section={tip} />
+              </div>
+            </details>
+          ))}
+        </section>
+      )}
 
       <p className="text-center text-xs text-muted">資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}</p>
     </div>
