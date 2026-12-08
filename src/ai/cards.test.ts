@@ -46,6 +46,7 @@ const card = (placeId: string, patch: Partial<CardsOutput["cards"][number]> = {}
   tips: ["早上開門時人最少"],
   ticketInfo: "成人 €8",
   hoursInfo: "10:00–18:30，週一休",
+  website: "https://www.torrebelem.gov.pt/",
   ...patch,
 });
 
@@ -99,7 +100,7 @@ describe.skipIf(!testDatabaseUrl)("AI 景點卡與住宿建議", () => {
   it("為還沒有景點卡的地點寫卡：門票與時間附取得日期；結果是提案，採用後出現在景點頁", async () => {
     const { tripId, tower, tart, fado } = await trip();
     const now = new Date("2026-12-01T08:00:00Z");
-    const fake = fakeModel([{ cards: [card(tower), card(tart, { area: "貝倫區", isMustSee: false, ticketInfo: null, hoursInfo: "08:00–23:00" })] }]);
+    const fake = fakeModel([{ cards: [card(tower), card(tart, { area: "貝倫區", isMustSee: false, ticketInfo: null, hoursInfo: "08:00–23:00", website: "不是網址" })] }]);
     const { proposalId, remaining } = await requestPlaceCards(db, { model: fake.model, places: null, now: () => now }, owner, tripId);
     expect(remaining).toBe(0);
     expect(fake.requests[0].request).toContain(`- 貝倫塔，在里斯本，排在 2027-02-05 [${tower}]`);
@@ -114,7 +115,15 @@ describe.skipIf(!testDatabaseUrl)("AI 景點卡與住宿建議", () => {
     await acceptProposal(db, editor, proposalId, [0, 1]);
     const page = (await getTripPlaceCards(db, owner, tripId))!;
     const towerCard = page.places.find((p) => p.placeId === tower)!.card!;
-    expect(towerCard).toMatchObject({ isMustSee: true, ticketInfo: "成人 €8", source: "ai", infoFetchedAt: now.toISOString() });
+    expect(towerCard).toMatchObject({
+      isMustSee: true,
+      ticketInfo: "成人 €8",
+      source: "ai",
+      infoFetchedAt: now.toISOString(),
+      website: "https://www.torrebelem.gov.pt/",
+    });
+    // 不是網址的官網不寫入
+    expect(page.places.find((p) => p.placeId === tart)!.card!.website).toBeNull();
     expect(page.places.find((p) => p.placeId === fado)!.card!.blurb).toBe("聽法朵");
 
     // 搜尋費用計入用量

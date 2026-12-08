@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import type { DailyBatchView } from "@/ai/daily-batch";
+import type { AcceptOutcome } from "@/proposals/engine";
 
 import type { ActionResult } from "../../action-utils";
 import { continueDailyBatchAction, finishDailyBatchAction, rerunBatchSegmentAction, startDailyBatchAction } from "../../ai-actions";
+import { daysUrl, saveHighlight } from "../highlight";
 
 // 一鍵排整趟每日行程：依城市段順序逐段請 AI 排，每段一份提案，排好一段就能先審閱。
 // 由這個頁面逐段呼叫路由處理器推動；頁面關掉就停，回來時詢問才繼續。
@@ -44,12 +46,22 @@ export function DailyBatchPanel({
   const busy = looping || pending;
 
   // 逐段呼叫，直到沒有待排的段落、某段失敗，或連線中斷。
+  // 原本空白的段落排好後直接採用：記下標示，全部排完時跳到第一個有變動的日子。
   const runLoop = async () => {
     setLooping(true);
+    let firstDate: string | null = null;
+    let finished = false;
+    let saved = false;
     try {
       for (let i = 0; i < 60; i++) {
         const response = await fetch(`/api/trips/${tripId}/daily-batch`, { method: "POST" });
-        const body = (await response.json().catch(() => ({}))) as { state?: string; error?: string };
+        const body = (await response.json().catch(() => ({}))) as { state?: string; error?: string; outcome?: AcceptOutcome | null };
+        if (body.outcome) {
+          // 這次一鍵排的第一段蓋掉舊標示，之後各段合併。
+          saveHighlight(tripId, body.outcome, saved);
+          saved = true;
+          if (body.outcome.firstDate && (!firstDate || body.outcome.firstDate < firstDate)) firstDate = body.outcome.firstDate;
+        }
         router.refresh();
         if (!response.ok) {
           setError(body.error ?? `排行程時發生錯誤（${response.status}），請按「繼續」再試`);
@@ -59,13 +71,17 @@ export function DailyBatchPanel({
           setError(body.error ?? "這一段沒有排成功");
           break;
         }
-        if (body.state !== "ran") break;
+        if (body.state !== "ran") {
+          finished = true;
+          break;
+        }
       }
     } catch {
       setError("連線中斷，請按「繼續」接著排");
     } finally {
       setLooping(false);
-      router.refresh();
+      if (finished && firstDate) router.push(daysUrl(tripId, firstDate));
+      else router.refresh();
     }
   };
 
@@ -91,7 +107,7 @@ export function DailyBatchPanel({
         <div>
           <h2 className="font-semibold">一鍵排每日行程</h2>
           <p className="text-xs text-muted">
-            依城市段的順序一段一段請 AI 排，每段各是一份提案，排好一段就可以先看。已經排好的項目會保留。頁面關掉會暫停。
+            依城市段的順序一段一段請 AI 排。原本空白的段落排好直接採用，全部排完會跳到每日行程並標示；已經排過的段落成為提案，看過再勾選。頁面關掉會暫停。
           </p>
         </div>
         {!active && !open && (

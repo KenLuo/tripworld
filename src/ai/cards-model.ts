@@ -19,6 +19,7 @@ export const cardsOutputSchema = z.object({
         tips: z.array(z.string()).describe("二到四個實用小撇步"),
         ticketInfo: z.string().nullable().describe("門票，例如「成人 €12，65 歲以上 €6」；查不到就 null"),
         hoursInfo: z.string().nullable().describe("開放時間與公休日；查不到就 null"),
+        website: z.string().nullable().describe("官方網站的完整網址（https://…）；確認是官方網站才填，查不到就 null"),
       }),
     )
     .describe("每個地點一張景點卡"),

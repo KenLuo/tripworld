@@ -285,6 +285,7 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
         ticketInfo: card.ticketInfo,
         hoursInfo: card.hoursInfo,
         infoFetchedAt: card.infoFetchedAt?.toISOString() ?? null,
+        website: card.website,
         source: card.source,
       },
     };

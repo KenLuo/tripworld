@@ -40,7 +40,8 @@ export const DAILY_INSTRUCTIONS = `你是一位資深的自助旅行規劃顧問
 
 export type DailyDeps = { model: DailyModel | null; places: PlacesProvider | null; now?: () => Date };
 
-export type DailyTarget = { segmentId: string } | { dayId: string };
+/** 要排的範圍：整個城市段、某一天的主行程，或某一天的某個備案。 */
+export type DailyTarget = { segmentId: string } | { dayId: string } | { variantId: string };
 
 type User = Extract<Actor, { kind: "user" }>;
 
@@ -48,10 +49,23 @@ const MAX_ITEMS_PER_DAY = 15;
 
 /** 要排的日子（每天的主行程）、這幾天已排的項目、未排入的項目。 */
 export function dailyScope(view: TripView, target: DailyTarget) {
+  // 「primary」是這次要排的版本：一般是主行程；排備案時換成那個備案。
   const days = view.segments.flatMap((segment) =>
-    segment.days.map((day) => ({ segment, day, primary: day.variants.find((v) => v.isPrimary) ?? day.variants[0] })),
+    segment.days.map((day) => ({
+      segment,
+      day,
+      primary:
+        ("variantId" in target ? day.variants.find((v) => v.id === target.variantId) : undefined) ??
+        day.variants.find((v) => v.isPrimary) ??
+        day.variants[0],
+    })),
   );
-  const chosen = "segmentId" in target ? days.filter((d) => d.segment.id === target.segmentId) : days.filter((d) => d.day.id === target.dayId);
+  const chosen =
+    "segmentId" in target
+      ? days.filter((d) => d.segment.id === target.segmentId)
+      : "dayId" in target
+        ? days.filter((d) => d.day.id === target.dayId)
+        : days.filter((d) => d.primary.id === target.variantId);
   if (chosen.length === 0) throw new ProposalError("找不到要排的日子");
   return {
     days: chosen,
@@ -178,12 +192,20 @@ export async function requestDailyProposal(
   const wanted = scope.days.map(
     (d) => `- ${d.day.date}（${cityNames.get(d.segment.cityPlaceId) ?? "城市"}第 ${d.day.dayIndex + 1} 天）[${d.primary.id}]${d.primary.items.length ? `，已排 ${d.primary.items.length} 項` : ""}`,
   );
+  const backup = "variantId" in target ? scope.days[0] : null;
+  const mainPlan = backup?.day.variants.find((v) => v.isPrimary);
   const request = [
     "目前的行程（方括號內是識別碼）：",
     background,
     "",
-    `請排這 ${scope.days.length} 天：`,
-    ...wanted,
+    ...(backup
+      ? [
+          `請為 ${backup.day.date} 排一個備案「${backup.primary.label}」${backup.primary.condition ? `（適用：${backup.primary.condition}）` : ""}，識別碼用 [${backup.primary.id}]。`,
+          backup.primary.summary ? `備案的說明：${backup.primary.summary}` : "",
+          `這一天的主行程是：${mainPlan?.items.map((i) => i.title).join("、") || "（還沒排）"}。`,
+          "備案要能取代主行程，符合適用條件（例如下雨就以室內為主）；同一區域、同樣步調，不要和主行程重複。已確定的安排（航班、住宿、門票）在主行程裡，備案不用再列。",
+        ]
+      : [`請排這 ${scope.days.length} 天：`, ...wanted]),
     options.priorProposals?.trim()
       ? `\n同一次「一鍵排每日行程」中，前面幾個城市已經提出、還沒決定的安排（請避免重複類似的景點、餐廳或體驗）：\n${options.priorProposals.trim()}`
       : "",
@@ -217,7 +239,9 @@ export async function requestDailyProposal(
   const label =
     "segmentId" in target
       ? `排${cityNames.get(first.segment.cityPlaceId) ?? "這個城市"}的 ${scope.days.length} 天`
-      : `排 ${first.day.date} 這一天`;
+      : "variantId" in target
+        ? `排 ${first.day.date} 的備案「${first.primary.label}」`
+        : `排 ${first.day.date} 這一天`;
   const proposalId = await createProposal(db, actor, tripId, {
     scope: "segmentId" in target ? "segment" : "day",
     prompt: [label, preferences.trim()].filter(Boolean).join("：").slice(0, 1000),

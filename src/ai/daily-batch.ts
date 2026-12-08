@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Actor, assertCanOnTrip } from "@/auth/permissions";
 import type { Db } from "@/db/client";
 import { dailyBatches, dailyBatchSegments, places, proposals, tripDays, tripSegments } from "@/db/schema";
-import { ProposalError, rejectProposal } from "@/proposals/engine";
+import { type AcceptOutcome, autoAcceptIfFirstTime, ProposalError, rejectProposal } from "@/proposals/engine";
 import { operationsSchema } from "@/proposals/operations";
 import { TripRuleError } from "@/trip/core";
 
@@ -190,7 +190,7 @@ async function cityNamesOf(db: Db, segmentIds: string[]) {
 }
 
 export type RunResult =
-  | { state: "ran"; segmentId: string; proposalId: string; remaining: number }
+  | { state: "ran"; segmentId: string; proposalId: string; remaining: number; outcome: AcceptOutcome | null }
   | { state: "failed"; segmentId: string; error: string }
   | { state: "idle"; remaining: number };
 
@@ -224,7 +224,9 @@ export async function runNextBatchSegment(db: Db, deps: DailyDeps, actor: Actor,
     const proposalId = await requestDailyProposal(db, deps, actor, tripId, { segmentId: claimed.segmentId }, batch.preferences, { priorProposals });
     await db.update(dailyBatchSegments).set({ status: "done", proposalId, finishedAt: new Date() }).where(where);
     await db.update(dailyBatches).set({ updatedAt: new Date() }).where(eq(dailyBatches.id, batch.id));
-    return { state: "ran", segmentId: claimed.segmentId, proposalId, remaining: await settle(db, batch.id, now) };
+    // 這一段原本是空白的（第一次排），直接採用；否則留給使用者勾選。
+    const outcome = await autoAcceptIfFirstTime(db, actor, proposalId);
+    return { state: "ran", segmentId: claimed.segmentId, proposalId, remaining: await settle(db, batch.id, now), outcome };
   } catch (error) {
     const known =
       error instanceof AiUnavailableError || error instanceof AiQuotaError || error instanceof ProposalError || error instanceof TripRuleError;

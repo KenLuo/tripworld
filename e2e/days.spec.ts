@@ -62,7 +62,7 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await expect(titles(page)).toHaveText(["千光寺", "貓之細道", "尾道拉麵"]);
 
   // 把「尾道拉麵」拖到最前面
-  const handle = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序" });
+  const handle = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序或時段" });
   await handle.scrollIntoViewIfNeeded();
   const from = (await handle.boundingBox())!;
   const to = (await dayPanel(page).getByTestId("item").first().boundingBox())!;
@@ -76,6 +76,24 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await page.reload();
   await expect(titles(page)).toHaveText(["尾道拉麵", "千光寺", "貓之細道"]);
 
+  // 拖到另一個時段：把「尾道拉麵」拖到空著的「傍晚」，時間跟著改成傍晚
+  const ramen = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序或時段" });
+  const evening = dayPanel(page).getByTestId("period-evening");
+  await expect(evening).toContainText("還沒有安排");
+  await evening.scrollIntoViewIfNeeded();
+  const start = (await ramen.boundingBox())!;
+  const zone = (await evening.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, start.y + 10, { steps: 5 });
+  await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2, { steps: 20 });
+  await page.mouse.up();
+  await expect(dayPanel(page).getByTestId("period-evening").getByTestId("item-title")).toHaveText(["尾道拉麵"]);
+  await saved(page);
+  await page.reload();
+  await expect(dayPanel(page).getByTestId("period-evening").getByTestId("item-title")).toHaveText(["尾道拉麵"]);
+  await expect(dayPanel(page).getByTestId("period-afternoon").getByTestId("item-title")).toHaveText(["千光寺", "貓之細道"]);
+
   // 編輯：設為重點、改用鐘點，並移到未排入
   await page.getByRole("button", { name: "編輯「千光寺」" }).click();
   await page.getByRole("radio", { name: "鐘點" }).click();
@@ -84,7 +102,7 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await page.getByLabel("排在哪一天").selectOption({ label: "未排入（暫存區）" });
   await page.getByRole("button", { name: "儲存" }).click();
   await saved(page);
-  await expect(titles(page)).toHaveText(["尾道拉麵", "貓之細道"]);
+  await expect(titles(page)).toHaveText(["貓之細道", "尾道拉麵"]);
   await expect(page.getByTestId("unscheduled")).toContainText("千光寺");
 
   // 項目加上地點：測試環境沒有地圖服務金鑰，地點建為未驗證並提示原因

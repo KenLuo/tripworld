@@ -1,0 +1,1 @@
+ALTER TABLE "trip_place" ADD COLUMN "website" text;

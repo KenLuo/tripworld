@@ -143,3 +143,32 @@ body {
 .btn-ghost:hover {
   border-color: var(--muted);
 }
+
+/* 等待 AI 時的小動畫：三個點繞圈；減少動態效果時改為淡入淡出。 */
+.busy-orbit {
+  position: relative;
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  animation: busy-spin 1.4s linear infinite;
+}
+.busy-orbit > span {
+  position: absolute;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 9999px;
+  background: var(--brand);
+}
+.busy-orbit > span:nth-child(1) { top: 0; left: calc(50% - 0.35rem); }
+.busy-orbit > span:nth-child(2) { bottom: 0.2rem; left: 0.15rem; opacity: 0.65; }
+.busy-orbit > span:nth-child(3) { bottom: 0.2rem; right: 0.15rem; opacity: 0.35; }
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-orbit { animation: busy-fade 1.6s ease-in-out infinite alternate; }
+  @keyframes busy-fade {
+    from { opacity: 0.4; }
+    to { opacity: 1; }
+  }
+}

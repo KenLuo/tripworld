@@ -119,11 +119,14 @@ export async function removeItemAction(tripId: string, itemId: string) {
   });
 }
 
-/** 搬移項目到某個版本的指定位置；variantId 為 null 代表移到未排入。 */
-export async function moveItemAction(tripId: string, itemId: string, variantId: string | null, toIndex?: number) {
+/**
+ * 搬移項目到某個版本的指定位置；variantId 為 null 代表移到未排入。
+ * 拖到另一個時段時一併傳入新的時間（null 為未定時段），同一步完成。
+ */
+export async function moveItemAction(tripId: string, itemId: string, variantId: string | null, toIndex?: number, time?: ItemTime | null) {
   return run(async () => {
     const actor = await authorize(tripId, "trip.edit");
-    await moveItem(getDb(), tripId, actor.userId, itemId, variantId, toIndex);
+    await moveItem(getDb(), tripId, actor.userId, itemId, variantId, toIndex, time === undefined ? {} : { time });
   });
 }
 

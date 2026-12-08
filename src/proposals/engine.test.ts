@@ -5,10 +5,20 @@ import { type Actor, PermissionError } from "@/auth/permissions";
 import type { Db } from "@/db/client";
 import { changeLogs, places, proposals, tripMembers, users } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
-import { addItem, createTrip, getTripView, setSegmentNights, type TripView } from "@/trip/core";
+import { addItem, createTrip, getTripView, setSegmentNights, type TripView, upsertTripPlace } from "@/trip/core";
 
 import { describeOperation } from "./describe";
-import { acceptProposal, createProposal, listProposals, ProposalError, rejectProposal, undoAcceptedProposal } from "./engine";
+import {
+  acceptProposal,
+  autoAcceptIfFirstTime,
+  createProposal,
+  firstTimeState,
+  isFirstTimeProposal,
+  listProposals,
+  ProposalError,
+  rejectProposal,
+  undoAcceptedProposal,
+} from "./engine";
 
 // 全部以固定的假提案測試，不依賴 AI。
 
@@ -119,6 +129,18 @@ describe.skipIf(!testDatabaseUrl)("提案引擎", () => {
     await expect(undoAcceptedProposal(db, owner, id)).rejects.toThrow("已經還原過");
   });
 
+  it("增加晚數多出的一天不算變動；新增的備案算", async () => {
+    const { tripId, view } = await portugal();
+    const id = await propose(tripId, [
+      { op: "update_segment", segmentId: view.segments[0].id, changes: { nights: 6 } },
+      { op: "add_variant", dayId: view.segments[0].days[2].id, variant: { label: "雨天備案" } },
+    ]);
+    const outcome = await acceptProposal(db, owner, id, [0, 1]);
+    expect(outcome.changedDayIds).toEqual([view.segments[0].days[2].id]);
+    expect(outcome.firstDate).toBe(view.segments[0].days[2].date);
+    expect(outcome.changedItemIds).toEqual([]);
+  });
+
   it("任何一項無法套用時全部不套用，提案維持待決定", async () => {
     const { tripId, view } = await portugal();
     const id = await propose(tripId, [
@@ -144,6 +166,56 @@ describe.skipIf(!testDatabaseUrl)("提案引擎", () => {
     await expect(acceptProposal(db, owner, other, [0])).rejects.toThrow("已經決定過");
     const list = await listProposals(db, editor, tripId);
     expect(list.map((p) => p.status)).toEqual(["rejected", "accepted"]);
+  });
+
+  it("只在空白日子加內容、排入未排入項目、寫新景點卡的提案視為第一次", async () => {
+    const { tripId, view } = await portugal();
+    const empty = primary(view, 0, 1).id;
+    const filled = primary(view, 0, 2).id;
+    await addItem(db, tripId, "owner", { kind: "sight", title: "已排的", source: "user", variantId: filled });
+    const loose = await addItem(db, tripId, "owner", { kind: "sight", title: "未排入", source: "user" });
+    const [spot] = await db.insert(places).values({ kind: "sight", name: "貝倫塔" }).returning();
+    const [carded] = await db.insert(places).values({ kind: "sight", name: "有卡的" }).returning();
+    await upsertTripPlace(db, tripId, { placeId: carded.id, blurb: "已經有卡", source: "user" });
+    const now = await getTripView(db, tripId);
+    const state = firstTimeState(now, [carded.id]);
+    const add = (variantId: string) => ({ op: "add_item" as const, variantId, item: { kind: "sight" as const, title: "新的" } });
+
+    expect(isFirstTimeProposal([add(empty), { op: "update_variant", variantId: empty, changes: { title: "第一天" } }], state)).toBe(true);
+    expect(
+      isFirstTimeProposal(
+        [
+          { op: "move_item", itemId: loose, toVariantId: empty },
+          { op: "update_item", itemId: loose, changes: { time: { type: "slot", slot: "morning" } } },
+        ],
+        state,
+      ),
+    ).toBe(true);
+    expect(isFirstTimeProposal([{ op: "upsert_trip_place", placeId: spot.id, card: { blurb: "新卡" } }], state)).toBe(true);
+    // 已經有內容的日子、已經有卡的地點、修改既有內容，都要使用者自己勾選
+    expect(isFirstTimeProposal([add(filled)], state)).toBe(false);
+    expect(isFirstTimeProposal([{ op: "upsert_trip_place", placeId: carded.id, card: { blurb: "改寫" } }], state)).toBe(false);
+    expect(isFirstTimeProposal([{ op: "update_segment", segmentId: view.segments[0].id, changes: { nights: 6 } }], state)).toBe(false);
+  });
+
+  it("第一次的提案直接全部採用並回報第一個有變動的日子；不是第一次的維持待決定", async () => {
+    const { tripId, view } = await portugal();
+    const day2 = primary(view, 0, 1).id;
+    const day3 = primary(view, 0, 2).id;
+    const first = await propose(tripId, [
+      { op: "add_item", variantId: day3, item: { kind: "sight", title: "貝倫塔" } },
+      { op: "add_item", variantId: day2, item: { kind: "meal", title: "蛋塔" } },
+    ]);
+    const outcome = await autoAcceptIfFirstTime(db, owner, first);
+    expect(outcome?.changedVariantIds.sort()).toEqual([day2, day3].sort());
+    expect(outcome?.firstDate).toBe(view.segments[0].days[1].date);
+    expect(outcome?.changedItemIds).toHaveLength(2);
+    expect(outcome?.changedDayIds.sort()).toEqual([view.segments[0].days[1].id, view.segments[0].days[2].id].sort());
+    expect((await db.select().from(proposals).where(eq(proposals.id, first)))[0].status).toBe("accepted");
+
+    const second = await propose(tripId, [{ op: "add_item", variantId: day2, item: { kind: "sight", title: "再加一個" } }]);
+    expect(await autoAcceptIfFirstTime(db, owner, second)).toBeNull();
+    expect((await db.select().from(proposals).where(eq(proposals.id, second)))[0].status).toBe("pending");
   });
 
   it("差異說明寫得出來源與結果", async () => {

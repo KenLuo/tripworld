@@ -7,7 +7,7 @@ import { lodgingAdvice, places } from "@/db/schema";
 import type { PlacesProvider } from "@/places/provider";
 import { resolvePlace } from "@/places/service";
 import { createProposal, ProposalError } from "@/proposals/engine";
-import type { Operation } from "@/proposals/operations";
+import { type Operation, webUrl } from "@/proposals/operations";
 import { getTripView, TripRuleError } from "@/trip/core";
 import { getTripPlaceCards } from "@/trip/read";
 
@@ -28,6 +28,7 @@ export const CARDS_INSTRUCTIONS = `你是一位資深的旅遊作家與自助旅
 
 規則：
 - 門票與開放時間請用網路搜尋查官方網站或可靠來源，寫成簡短的一行；查不到或不確定就填 null，不要猜。
+- 官方網站：填搜尋確認過的官方網址（完整的 https:// 網址）；沒有官網或不確定就填 null，不要填旅遊網站或維基百科。
 - 介紹要具體、有畫面，避免空泛的形容詞；小撇步要實用（避開人潮的時段、怎麼買票、附近順遊）。
 - 餐廳與市場也可以寫卡：介紹招牌、氣氛、點餐方式。
 - 全部用繁體中文（台灣用語），地名用台灣常見譯名。
@@ -112,6 +113,7 @@ export async function requestPlaceCards(db: Db, deps: CardsDeps, actor: Actor, t
   const operations: Operation[] = result.output.cards.map((card) => {
     const ticketInfo = clip(card.ticketInfo, 200);
     const hoursInfo = clip(card.hoursInfo, 200);
+    const website = webUrl.safeParse(card.website?.trim()).data;
     return {
       op: "upsert_trip_place",
       placeId: card.placeId,
@@ -127,6 +129,7 @@ export async function requestPlaceCards(db: Db, deps: CardsDeps, actor: Actor, t
         ...(ticketInfo ? { ticketInfo } : {}),
         ...(hoursInfo ? { hoursInfo } : {}),
         ...(ticketInfo || hoursInfo ? { infoFetchedAt: fetchedAt } : {}),
+        ...(website ? { website } : {}),
       },
     };
   });
@@ -230,6 +233,10 @@ export async function getLodgingAdvice(db: Db, actor: Actor, tripId: string) {
     const parsed = lodgingContentSchema.safeParse(row.content);
     if (parsed.success) latest.set(row.segmentId, { content: parsed.data, createdAt: row.createdAt });
   }
+  const view = latest.size ? await getTripView(db, tripId) : null;
+  const lodgingInTrip = new Set(
+    view?.segments.flatMap((s) => s.days.flatMap((d) => d.variants.flatMap((v) => v.items.filter((i) => i.kind === "lodging" && i.placeId).map((i) => `${s.id}:${i.placeId}`)))) ?? [],
+  );
   const placeIds = [...latest.values()].flatMap((a) => a.content.hotels.map((h) => h.placeId));
   const placeRows = placeIds.length
     ? await db
@@ -250,6 +257,8 @@ export async function getLodgingAdvice(db: Db, actor: Actor, tripId: string) {
             ...h,
             verified: place?.verification === "verified",
             providerPlaceId: place?.provider === "google" ? (place.providerPlaceId ?? null) : null,
+            /** 已經以住宿項目加入這個城市段。 */
+            inTrip: lodgingInTrip.has(`${segmentId}:${h.placeId}`),
           };
         }),
       },

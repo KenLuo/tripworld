@@ -5,7 +5,7 @@ import type { Db } from "@/db/client";
 import { places, quotas, usageEvents, users } from "@/db/schema";
 import { acceptProposal, listProposals } from "@/proposals/engine";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
-import { addItem, createTrip, getTripView } from "@/trip/core";
+import { addItem, addVariant, createTrip, getTripView } from "@/trip/core";
 
 import { AiUnavailableError } from "./claude";
 import { requestDailyProposal } from "./daily";
@@ -189,6 +189,27 @@ describe.skipIf(!testDatabaseUrl)("AI 每日提案", () => {
     const proposal = (await listProposals(db, owner, tripId)).find((p) => p.id === proposalId)!;
     expect(proposal.scope).toBe("day");
     expect(proposal.prompt).toBe("排 2027-02-04 這一天");
+  });
+
+  it("排備案：只動那個備案，請求附上適用條件與主行程", async () => {
+    const { tripId, lisbon } = await portugal();
+    const day = lisbon.days[1];
+    const backup = await addVariant(db, tripId, "owner", day.id, { label: "雨天備案", condition: "下雨時" });
+    const answer: DailyOutput = {
+      summary: "雨天改走室內",
+      days: [{ variantId: backup, title: "雨天的貝倫", summary: "", items: [item({ title: "海事博物館", slot: "morning" })] }],
+    };
+    const fake = fakeModel([answer]);
+    const proposalId = await requestDailyProposal(db, { model: fake.model, places: null }, owner, tripId, { variantId: backup });
+    const request = fake.requests[0].request;
+    expect(request).toContain(`備案「雨天備案」（適用：下雨時），識別碼用 [${backup}]`);
+    expect(request).toContain("這一天的主行程是：貝倫塔");
+    const proposal = (await listProposals(db, owner, tripId)).find((p) => p.id === proposalId)!;
+    expect(proposal.prompt).toBe("排 2027-02-05 的備案「雨天備案」");
+    await acceptProposal(db, owner, proposalId, proposal.operations.map((_, i) => i));
+    const after = (await getTripView(db, tripId)).segments[0].days[1];
+    expect(after.variants.find((v) => v.id === backup)!.items.map((i) => i.title)).toEqual(["海事博物館"]);
+    expect(after.variants.find((v) => v.isPrimary)!.items.map((i) => i.title)).toEqual(["貝倫塔"]);
   });
 
   it("不是成員不能使用；沒設定 AI 時說明原因", async () => {

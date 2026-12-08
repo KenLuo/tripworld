@@ -71,6 +71,13 @@
       "when": 1796707154256,
       "tag": "0009_arrangements_interview",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796710506870,
+      "tag": "0010_trip_place_website",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-or
 import type { z } from "zod";
 
 import type { Db } from "@/db/client";
-import { arrivalSchema, weatherSnapshotSchema, type Arrival } from "@/db/json-types";
+import { arrivalSchema, type Arrival, type ItemTime, itemTimeSchema, weatherSnapshotSchema } from "@/db/json-types";
 import { dateOfDay, hasExactlyOnePrimary, nightsMatchTotal } from "@/db/rules";
 import {
   bookings,
@@ -815,11 +815,18 @@ export async function moveItem(
   itemId: string,
   toVariantId: string | null,
   toIndex?: number,
+  /** 一併改時間（例如拖到另一個時段）；同一步完成，還原一次即可。未提供表示不改，null 表示清除。 */
+  options: { time?: ItemTime | null } = {},
 ) {
+  const time = options.time ? itemTimeSchema.safeParse(options.time) : null;
+  if (time && !time.success) throw new TripRuleError("時間格式不正確");
   return mutate(db, tripId, actorId, { action: "move_item", itemId, toVariantId, toIndex }, async (tx) => {
     const item = await itemOf(tx, tripId, itemId);
     if (toVariantId) await variantOf(tx, tripId, toVariantId);
     const fromVariantId = item.variantId;
+    if (options.time !== undefined) {
+      await tx.update(items).set({ time: time?.success ? time.data : null }).where(eq(items.id, itemId));
+    }
 
     const target = (await siblings(tx, tripId, toVariantId)).filter((i) => i.id !== itemId);
     const index = Math.min(Math.max(toIndex ?? target.length, 0), target.length);

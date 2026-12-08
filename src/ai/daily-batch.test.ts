@@ -6,7 +6,7 @@ import type { Db } from "@/db/client";
 import { dailyBatchSegments, places, proposals, quotas, usageEvents, users } from "@/db/schema";
 import { listProposals, rejectProposal } from "@/proposals/engine";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
-import { createTrip } from "@/trip/core";
+import { addItem, createTrip, getTripView } from "@/trip/core";
 
 import type { AiRequest } from "./claude";
 import {
@@ -24,7 +24,7 @@ import type { DailyModel, DailyOutput } from "./daily-model";
 // 以替身模型測試，不呼叫 AI。替身依請求裡「請排這 N 天」列出的識別碼，每天排一個新項目。
 const FAKE_USAGE = { model: "claude-opus-5-5", inputTokens: 3000, outputTokens: 4000, cacheWriteTokens: 0, cacheReadTokens: 0 };
 
-function planner(options: { badTimes?: number } = {}) {
+function planner(options: { badTimes?: number; keep?: Map<string, string> } = {}) {
   const requests: AiRequest[] = [];
   let bad = options.badTimes ?? 0;
   let n = 0;
@@ -40,7 +40,13 @@ function planner(options: { badTimes?: number } = {}) {
           variantId,
           title: `第 ${++n} 個安排`,
           summary: "",
-          items: [{ existingItemId: null, kind: "sight", title: `景點${n}`, description: "", slot: "afternoon", place: null, isKey: false, arrival: null }],
+          items: [
+            // 已排的項目要放回原本那一天。
+            ...(options.keep?.has(variantId)
+              ? [{ existingItemId: options.keep.get(variantId)!, kind: "sight" as const, title: "已排", description: "", slot: null, place: null, isKey: false, arrival: null }]
+              : []),
+            { existingItemId: null, kind: "sight", title: `景點${n}`, description: "", slot: "afternoon", place: null, isKey: false, arrival: null },
+          ],
         })),
       };
       return { output, usage: FAKE_USAGE };
@@ -73,6 +79,17 @@ describe.skipIf(!testDatabaseUrl)("一鍵排整趟每日行程", () => {
     await db.delete(quotas);
   });
 
+  // 每個城市段第一天先排一個項目，讓 AI 的安排不是「第一次」，提案維持待決定。
+  const planned = async (tripId: string) => {
+    const view = await getTripView(db, tripId);
+    const keep = new Map<string, string>();
+    for (const segment of view.segments) {
+      const variantId = segment.days[0].variants[0].id;
+      keep.set(variantId, await addItem(db, tripId, "owner", { kind: "sight", title: "已排", source: "user", variantId }));
+    }
+    return keep;
+  };
+
   // 里斯本 2 晚（2 天）、波多 1 晚（2 天，含離開當天）。
   const portugal = () =>
     createTrip(db, "owner", {
@@ -87,11 +104,11 @@ describe.skipIf(!testDatabaseUrl)("一鍵排整趟每日行程", () => {
 
   it("依城市段順序一段一段排，每段一份 segment 提案；後段參考前段待決定的安排；排完批次結束", async () => {
     const tripId = await portugal();
-    const fake = planner();
+    const fake = planner({ keep: await planned(tripId) });
     await startDailyBatch(db, owner, tripId, "不要太早出門");
 
     const first = await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
-    expect(first).toMatchObject({ state: "ran", remaining: 1 });
+    expect(first).toMatchObject({ state: "ran", remaining: 1, outcome: null });
     expect(fake.requests[0].request).toContain("里斯本第 1 天");
     expect(fake.requests[0].request).not.toContain("前面幾個城市");
     expect(fake.requests[0].request).toContain("使用者的偏好：不要太早出門");
@@ -117,6 +134,23 @@ describe.skipIf(!testDatabaseUrl)("一鍵排整趟每日行程", () => {
     expect(await db.select().from(usageEvents)).toHaveLength(2);
     // 結束後可以再開始新的一次
     await expect(startDailyBatch(db, owner, tripId)).resolves.toBeTruthy();
+  });
+
+  it("原本空白的段落排好直接採用，回報第一個有變動的日子；後段以已採用的內容為背景", async () => {
+    const tripId = await portugal();
+    const fake = planner();
+    await startDailyBatch(db, owner, tripId);
+    const first = await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    expect(first).toMatchObject({ state: "ran", outcome: { firstDate: "2027-02-04" } });
+    await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    // 前段已採用，不再列為「還沒決定的安排」，而是出現在行程內容裡
+    expect(fake.requests[1].request).not.toContain("前面幾個城市");
+    expect(fake.requests[1].request).toContain("景點1");
+    const view = await getDailyBatchView(db, owner, tripId);
+    expect(view!.segments.map((s) => [s.status, s.proposalStatus, s.priorChanged])).toEqual([
+      ["done", "accepted", false],
+      ["done", "accepted", false],
+    ]);
   });
 
   it("開始前預檢今天的次數；同一趟行程同時只有一次進行中", async () => {
@@ -171,7 +205,7 @@ describe.skipIf(!testDatabaseUrl)("一鍵排整趟每日行程", () => {
 
   it("前段的提案被拒絕時，後段提示可重新排；重新排會把還沒決定的舊提案標為拒絕", async () => {
     const tripId = await portugal();
-    const fake = planner();
+    const fake = planner({ keep: await planned(tripId) });
     await startDailyBatch(db, owner, tripId);
     await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
     await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);

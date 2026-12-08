@@ -14,6 +14,8 @@ import {
 const id = z.uuid();
 const text = (max: number) => z.string().trim().min(1).max(max);
 const nights = z.number().int().min(1).max(60);
+/** 網址只接受 http 與 https。 */
+export const webUrl = z.url({ protocol: /^https?$/ }).max(500);
 
 const itemKinds = ["flight", "lodging", "meal", "sight", "shopping", "transit", "activity", "free", "note"] as const;
 
@@ -100,6 +102,7 @@ export const operationSchema = z.discriminatedUnion("op", [
       ticketInfo: text(200).optional(),
       hoursInfo: text(200).optional(),
       infoFetchedAt: z.iso.datetime().optional(),
+      website: webUrl.optional(),
     }),
   }),
   z.strictObject({
