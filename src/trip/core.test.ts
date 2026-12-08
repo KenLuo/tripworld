@@ -2,11 +2,12 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Db } from "@/db/client";
-import { changeLogs, places, tipSections, tripMembers, tripPlaces, users, wishItems } from "@/db/schema";
+import { changeLogs, items, places, tipSections, tripMembers, tripPlaces, trips, tripSegments, users, wishItems } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
 
 import {
   addBooking,
+  addEditor,
   addItem,
   addSegment,
   addTipSection,
@@ -14,6 +15,7 @@ import {
   addVariant,
   checkTrip,
   createTrip,
+  deleteTrip,
   getTripView,
   moveItem,
   moveSegment,
@@ -529,6 +531,41 @@ describe.skipIf(!testDatabaseUrl)("行程核心邏輯", () => {
         "住宿訂位必須指定地點",
       );
       await checkTrip(db, tripId);
+    });
+  });
+
+  describe("刪除行程", () => {
+    it("連同所有附屬資料一起刪除，不影響其他行程；地點保留，願望條目回到想去", async () => {
+      const tripId = await hiroshima();
+      const other = await hiroshima();
+      const view = await getTripView(db, tripId);
+      const [wish] = await db.insert(wishItems).values({ userId: ACTOR, rawInput: "宮島牡蠣" }).returning();
+      const [spot] = await db.insert(places).values({ kind: "sight", name: "嚴島神社" }).returning();
+      const flight = await addBooking(db, tripId, { kind: "flight", source: "parsed" });
+      await addItem(db, tripId, ACTOR, {
+        ...sight("烤牡蠣", primaryOf(view, 0, 0).id),
+        wishItemId: wish.id,
+        bookingId: flight,
+      });
+      await addVariant(db, tripId, ACTOR, view.segments[1].days[0].id, { label: "雨天備案" });
+      await upsertTripPlace(db, tripId, { placeId: spot.id, source: "parsed" });
+      await addTipSection(db, tripId, { title: "潮汐", items: [{ text: "看潮汐表" }] });
+      await db.insert(users).values({ id: "user-editor-del", name: "同行者", email: "editor-del@example.com" });
+      await addEditor(db, tripId, "editor-del@example.com");
+      expect((await db.select().from(wishItems).where(eq(wishItems.id, wish.id)))[0].status).toBe("scheduled");
+
+      await deleteTrip(db, tripId);
+
+      expect(await db.select().from(trips).where(eq(trips.id, tripId))).toEqual([]);
+      expect(await db.select().from(tripSegments).where(eq(tripSegments.tripId, tripId))).toEqual([]);
+      expect(await db.select().from(items).where(eq(items.tripId, tripId))).toEqual([]);
+      expect(await db.select().from(tripMembers).where(eq(tripMembers.tripId, tripId))).toEqual([]);
+      expect(await db.select().from(changeLogs).where(eq(changeLogs.tripId, tripId))).toEqual([]);
+      expect(await db.select().from(places).where(eq(places.id, spot.id))).toHaveLength(1);
+      expect((await db.select().from(wishItems).where(eq(wishItems.id, wish.id)))[0].status).toBe("open");
+      await checkTrip(db, other);
+
+      await expect(deleteTrip(db, tripId)).rejects.toThrow("找不到這趟行程");
     });
   });
 

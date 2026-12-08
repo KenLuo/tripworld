@@ -14,6 +14,7 @@ import {
   addEditor,
   addSegment,
   createTrip,
+  deleteTrip,
   getTripView,
   moveSegment,
   removeEditor,
@@ -172,5 +173,14 @@ export async function updateTravelAction(
       ...(travel.arriveOffsetDays !== view.trip.arriveOffsetDays ? { startDate: shiftDate(departDate, travel.arriveOffsetDays) } : {}),
     });
     return "已更新往返資訊";
+  });
+}
+
+/** 刪除整趟行程（只有擁有者）。刪除後無法還原，畫面上要先確認。 */
+export async function deleteTripAction(tripId: string): Promise<ActionResult> {
+  return run(async () => {
+    await authorize(tripId, "trip.delete");
+    await deleteTrip(getDb(), tripId);
+    return "已刪除行程";
   });
 }

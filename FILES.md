@@ -1,7 +1,7 @@
 # TripWorld 檔案清單
 
 - 日期：2026-12-08
-- 範圍：`main` 的全部檔案（#1 至 #18 已合併），加上分支 `claude/pensive-ptolemy-rzxlt7` 新增與修改的檔案（標示 T）
+- 範圍：`main` 的全部檔案（#1 至 #19 已合併），加上分支 `claude/pensive-ptolemy-rzxlt7` 新增與修改的檔案（標示 T）
 - 所有程式檔都已完整提交到 `KenLuo/tripworld`，**沒有只存在於對話中的片段**
 - 「產出」欄：對話階段、最後修改的提交、所屬合併請求
 
@@ -115,7 +115,7 @@
 
 | 路徑 | 用途 | 產出 |
 |---|---|---|
-| `src/app/trips/page.tsx`、`load-samples-button.tsx` | 行程列表、管理者加入範例行程 | J |
+| `src/app/trips/page.tsx`、`load-samples-button.tsx`、`delete-trip-button.tsx` | 行程列表、管理者加入範例行程、擁有者刪除行程（卡片上確認後刪除） | J |
 | `src/app/trips/new/` | 建立行程：AI 草案（預設）或自己安排、還沒完成的草案 | J 建立，P 修改 |
 | `src/app/trips/drafts/` | 行程草案頁（卡片編輯、請 AI 修改、版本、建立行程）與其 Server Action | P |
 | `src/app/trips/[tripId]/` | 行程頁：城市段編輯（`segment-editor.tsx`）、成員（`members.tsx`） | J |

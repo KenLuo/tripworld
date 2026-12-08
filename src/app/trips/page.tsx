@@ -9,6 +9,7 @@ import { listTripSummaries } from "@/trip/read";
 import { PlusIcon } from "../_ui/icons";
 import { seasonClass, seasonName, seasonOf } from "../_ui/season";
 import { shortDate } from "./format";
+import { DeleteTripButton } from "./delete-trip-button";
 import { LoadSamplesButton } from "./load-samples-button";
 
 export default function TripsPage() {
@@ -48,7 +49,7 @@ async function TripList() {
           {trips.map((trip) => {
             const season = seasonOf(trip.startDate, trip.timezone);
             return (
-              <li key={trip.id}>
+              <li key={trip.id} className="relative">
                 <Link
                   href={`/trips/${trip.id}`}
                   className={`${seasonClass(season)} group flex h-full flex-col overflow-hidden rounded-3xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5`}
@@ -67,6 +68,7 @@ async function TripList() {
                     <span className="mt-auto pt-2 text-sm text-ink/80">{trip.cities.join(" → ")}</span>
                   </div>
                 </Link>
+                {trip.canDelete && <DeleteTripButton tripId={trip.id} title={trip.title} />}
               </li>
             );
           })}
