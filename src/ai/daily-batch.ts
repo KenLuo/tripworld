@@ -9,7 +9,10 @@ import { TripRuleError } from "@/trip/core";
 
 import { AiUnavailableError } from "./claude";
 import { type DailyDeps, requestDailyProposal } from "./daily";
+import { splitDays } from "./daily-parts";
 import { aiUsedToday, AiQuotaError, dailyAiLimit } from "./quota";
+
+export { MAX_DAYS_PER_PART, splitDays } from "./daily-parts";
 
 // 一鍵排整趟每日行程（T14 延伸）：依城市段順序，由瀏覽器逐段請 AI 排，每段一份提案。
 // - 一次只排一段，沿用 requestDailyProposal（範圍 segment）；行程長達 30 天時，一次排完會太長、太久。
@@ -19,24 +22,6 @@ import { aiUsedToday, AiQuotaError, dailyAiLimit } from "./quota";
 // - 後段的請求附上前段「待決定」提案新增的項目，避免重複；前段被拒絕或部分採用時只提示，不自動重排。
 // - 批次只是進度紀錄；行程的修改仍然只經由提案。
 // 設計說明見 docs/milestone-1.md「T14 延伸」。
-
-/** 一次 AI 最多排幾天；更長的城市段拆成幾批。 */
-export const MAX_DAYS_PER_PART = 7;
-
-/** 把 n 天平均拆成每批不超過 MAX_DAYS_PER_PART 天（例如 12 天拆成 6、6）。最後一批排到這一段最後一天。 */
-export function splitDays(days: number): { dayFrom: number; dayCount: number | null }[] {
-  const parts = Math.max(1, Math.ceil(days / MAX_DAYS_PER_PART));
-  const base = Math.floor(days / parts);
-  const extra = days % parts;
-  const result: { dayFrom: number; dayCount: number | null }[] = [];
-  let from = 0;
-  for (let i = 0; i < parts; i++) {
-    const count = base + (i < extra ? 1 : 0);
-    result.push({ dayFrom: from, dayCount: i === parts - 1 ? null : count });
-    from += count;
-  }
-  return result;
-}
 
 /** 依目前的城市段算出要排的段落（城市段順序；長的城市段拆成幾批）。 */
 export async function planDailyBatch(db: Db, tripId: string) {
@@ -98,13 +83,17 @@ const isUniqueViolation = (error: unknown) =>
     ? (error as { cause?: { code?: string } }).cause?.code === "23505"
     : (error as { code?: string } | null)?.code === "23505";
 
-/** 開始一鍵排整趟：依目前的城市段順序建立批次。回傳批次識別碼。 */
-export async function startDailyBatch(db: Db, actor: Actor, tripId: string, preferences = "", now = new Date()) {
+/**
+ * 開始一鍵排整趟：依目前的城市段順序建立批次。回傳批次識別碼。
+ * 指定 segmentId 時只排那一個城市段（每日畫面「排整個城市段」超過 7 天時用）。
+ */
+export async function startDailyBatch(db: Db, actor: Actor, tripId: string, preferences = "", now = new Date(), segmentId?: string) {
   await assertCanOnTrip(db, actor, tripId, "trip.useAi");
   const user = actor as User;
   if (await activeBatch(db, tripId)) throw new DailyBatchError("這趟行程還有一次一鍵排行程沒有完成，請先繼續或結束它");
-  const { parts } = await planDailyBatch(db, tripId);
-  if (parts.length === 0) throw new DailyBatchError("這趟行程還沒有城市段，請先排城市與晚數");
+  const planned = (await planDailyBatch(db, tripId)).parts;
+  const parts = segmentId ? planned.filter((p) => p.segmentId === segmentId) : planned;
+  if (parts.length === 0) throw new DailyBatchError(segmentId ? "找不到這個城市段" : "這趟行程還沒有城市段，請先排城市與晚數");
   await assertQuotaFor(db, user.userId, parts.length, now);
   try {
     return await db.transaction(async (tx) => {

@@ -301,6 +301,33 @@ describe.skipIf(!testDatabaseUrl)("一鍵排整趟每日行程", () => {
     ]);
   });
 
+  it("指定城市段時只排那一段（每日畫面排超過 7 天的城市段）", async () => {
+    const tripId = await createTrip(db, "owner", {
+      title: "葡萄牙只排波多",
+      startDate: "2027-02-04",
+      timezone: "Europe/Lisbon",
+      segments: [
+        { cityPlaceId: city["里斯本"], nights: 2 },
+        { cityPlaceId: city["波多"], nights: 10 },
+      ],
+    });
+    const view = await getTripView(db, tripId);
+    const porto = view.segments[1].id;
+    await expect(startDailyBatch(db, owner, tripId, "", new Date(), "00000000-0000-0000-0000-000000000000")).rejects.toThrow("找不到這個城市段");
+    await startDailyBatch(db, owner, tripId, "", new Date(), porto);
+    const batch = await getDailyBatchView(db, owner, tripId);
+    // 波多 10 晚加離開當天共 11 天，拆成 6、5
+    expect(batch!.segments.map((s) => [s.city, s.range])).toEqual([
+      ["波多", "第 1–6 天"],
+      ["波多", "第 7–11 天"],
+    ]);
+    const fake = planner();
+    await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    const last = await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId);
+    expect(last).toMatchObject({ state: "ran", remaining: 0, outcome: { firstDate: "2027-02-12" } });
+    expect(await runNextBatchSegment(db, { model: fake.model, places: null }, owner, tripId)).toEqual({ state: "idle", remaining: 0 });
+  });
+
   it("不是擁有者不能使用", async () => {
     const tripId = await portugal();
     await expect(startDailyBatch(db, stranger, tripId)).rejects.toThrow(PermissionError);

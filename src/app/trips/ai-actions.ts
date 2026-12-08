@@ -232,9 +232,10 @@ async function batchStep(work: () => Promise<string>): Promise<ActionResult> {
   });
 }
 
-export async function startDailyBatchAction(tripId: string, preferences: string): Promise<ActionResult> {
+/** 開始一鍵排；指定 segmentId 時只排那一個城市段（每日畫面排超過 7 天的城市段）。 */
+export async function startDailyBatchAction(tripId: string, preferences: string, segmentId?: string): Promise<ActionResult> {
   return batchStep(async () => {
-    await startDailyBatch(getDb(), await getActor(), tripId, preferences);
+    await startDailyBatch(getDb(), await getActor(), tripId, preferences, new Date(), segmentId);
     return "開始排了";
   });
 }

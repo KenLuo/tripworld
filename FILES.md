@@ -31,7 +31,7 @@
 | T | 12/08 | 已確定的安排、匯入確認信、規劃前的提問（Claude Code 雲端工作階段） | 分支 `claude/pensive-ptolemy-rzxlt7` | #20 |
 | U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
-| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #27 |
+| V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #27；每日畫面分批待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -151,7 +151,8 @@
 | `src/app/trips/[tripId]/places/` | 「景點與住宿」分頁：景點卡（檢視、篩選、編輯）、AI 寫卡按鈕、住宿建議 | R |
 | `e2e/places.spec.ts` | 景點卡與住宿建議的端對端測試，1 項 | R |
 | `drizzle/0007_lodging_search.sql`、`drizzle/meta/0007_snapshot.json` | 第八個遷移檔：住宿建議、網路搜尋次數 | R |
-| `src/app/trips/[tripId]/days/ai-daily.tsx` | 每日畫面的「請 AI 排行程」 | R |
+| `src/app/trips/[tripId]/days/ai-daily.tsx` | 每日畫面的「請 AI 排行程」；超過 7 天的城市段改用一鍵排行程逐批排 | R、V |
+| `src/ai/daily-parts.ts` | 一鍵排行程的拆批規則（每批最多 7 天），伺服器與畫面共用 | V |
 | `src/ai/daily-batch.ts` | 一鍵排整趟每日行程：批次、逐段認領與排程、前段提案摘要、預檢次數、繼續與結束、重新排一段、畫面用的進度 | S |
 | `src/ai/daily-batch.test.ts` | 一鍵排行程測試，6 項，需要資料庫，替身模型 | S |
 | `src/app/api/trips/[tripId]/daily-batch/route.ts` | 逐段排行程的路由處理器（瀏覽器逐段呼叫，時間上限 300 秒） | S |
