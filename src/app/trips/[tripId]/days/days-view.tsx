@@ -21,8 +21,9 @@ import type { ItemTime } from "@/db/json-types";
 import type { AcceptOutcome } from "@/proposals/engine";
 import type { DayItem, TripDays } from "@/trip/read";
 
+import type { ArrangementView } from "../../../_ui/arrangements-panel";
 import { BusyOverlay } from "../../../_ui/busy-overlay";
-import { CloudIcon, GripIcon, PinIcon, PlusIcon, SparkleIcon, StarIcon, TrainIcon } from "../../../_ui/icons";
+import { CloudIcon, GripIcon, PinIcon, PlusIcon, SparkleIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import type { ActionResult } from "../../action-utils";
@@ -41,6 +42,7 @@ import {
 } from "./actions";
 import { AiConsult } from "./ai-consult";
 import { AiDailyPanel } from "./ai-daily";
+import { ArrangementsDialog } from "./arrangements-dialog";
 import { clearHighlight, type Highlight, saveHighlight, useHighlight } from "../highlight";
 import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
@@ -69,7 +71,9 @@ type Ctx = {
 const UNSCHEDULED = "unscheduled";
 const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
 
-export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: string }) {
+type Arrangements = { list: ArrangementView[]; conflicts: string[]; pending: number };
+
+export function DaysView({ data, initialDate, arrangements }: { data: TripDays; initialDate?: string; arrangements?: Arrangements | null }) {
   const days = useMemo(
     () =>
       data.segments.flatMap((segment) =>
@@ -87,6 +91,23 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
   const tripId = data.trip.id;
   const highlight = useHighlight(tripId);
   const closePlaceCard = useCallback(() => setPlaceCard(null), []);
+  const [importOpen, setImportOpen] = useState(false);
+  const [placed, setPlaced] = useState<string | null>(null);
+  const closeImport = useCallback(() => {
+    setImportOpen(false);
+    setPlaced(null);
+  }, []);
+
+  /** 安排核對或修改後，跳到它放進的那一天（交通先看出發日，不在行程內再看抵達日）。 */
+  const onArrangementChanged = (dates: (string | undefined)[]) => {
+    const index = dates.map((date) => days.findIndex((d) => d.date === date)).find((i) => i >= 0);
+    if (index === undefined) {
+      setPlaced(null);
+      return;
+    }
+    setSelectedId(days[index].id);
+    setPlaced(`Day ${index + 1}・${shortDate(days[index].date)}`);
+  };
 
   const onAccepted = (outcome: AcceptOutcome | undefined, message?: string) => {
     setError(null);
@@ -162,6 +183,21 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
             {notice}
           </p>
         )}
+        {arrangements && (
+          <button
+            type="button"
+            className="btn-ghost inline-flex items-center justify-center gap-1.5 self-start text-sm"
+            onClick={() => setImportOpen(true)}
+          >
+            <TicketIcon size={15} />
+            匯入確認信（已確定的安排）
+            {arrangements.pending > 0 && (
+              <span className="rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink" aria-label={`${arrangements.pending} 筆待核對`}>
+                {arrangements.pending}
+              </span>
+            )}
+          </button>
+        )}
         {data.access.canUseAi && (
           <AiDailyPanel
             key={`ai-${day.id}`}
@@ -191,6 +227,18 @@ export function DaysView({ data, initialDate }: { data: TripDays; initialDate?: 
       </section>
       <UnscheduledTray items={data.unscheduled} day={day} ctx={ctx} />
       {placeCard && <PlaceCardDialog tripId={tripId} placeId={placeCard} onClose={closePlaceCard} />}
+      {importOpen && arrangements && (
+        <ArrangementsDialog
+          tripId={tripId}
+          items={arrangements.list}
+          conflicts={arrangements.conflicts}
+          canEdit={data.access.canEdit}
+          canImport={data.access.canUseAi}
+          placed={placed}
+          onChanged={onArrangementChanged}
+          onClose={closeImport}
+        />
+      )}
     </div>
   );
 }

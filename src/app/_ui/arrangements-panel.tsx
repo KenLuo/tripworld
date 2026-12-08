@@ -35,7 +35,7 @@ const FIELD_LABELS: Record<ArrangementKind, { title: string; start: string; end?
   flight: { title: "名稱（例如 TK 25 台北 → 伊斯坦堡）", start: "起飛", end: "抵達", route: true, carrier: "航空公司" },
   lodging: { title: "飯店名稱", start: "入住", end: "退房", place: true },
   ticket: { title: "活動或場館名稱", start: "日期與時間", place: true },
-  transport: { title: "名稱（例如 CP 火車 里斯本 → 波多）", start: "出發", end: "抵達", route: true, carrier: "營運者" },
+  transport: { title: "名稱（例如 CP 火車 里斯本 → 波多、送機 飯店 → 里斯本機場）", start: "出發", end: "抵達", route: true, carrier: "營運者" },
 };
 
 function toFields(a?: ArrangementView): Fields {
@@ -76,6 +76,7 @@ export function ArrangementsPanel({
   canImport,
   plans = {},
   footer,
+  onChanged,
 }: {
   target: ArrangementTarget;
   items: ArrangementView[];
@@ -85,6 +86,8 @@ export function ArrangementsPanel({
   /** AI 寫的銜接方式（以安排的識別碼為鍵）。 */
   plans?: Record<string, string>;
   footer?: React.ReactNode;
+  /** 新增、修改或核對一筆安排成功後通知（帶出日期），例如每日畫面跳到那一天。 */
+  onChanged?: (dates: (string | undefined)[]) => void;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<string | "new" | null>(null);
@@ -156,7 +159,15 @@ export function ArrangementsPanel({
                     lockKind
                     busy={pending}
                     onCancel={() => setEditing(null)}
-                    onSave={(input) => act(() => updateArrangementAction(target, a.id, input), () => setEditing(null))}
+                    onSave={(input) =>
+                      act(
+                        () => updateArrangementAction(target, a.id, input),
+                        () => {
+                          setEditing(null);
+                          onChanged?.([input.startDate, input.endDate]);
+                        },
+                      )
+                    }
                   />
                 </li>
               );
@@ -178,7 +189,7 @@ export function ArrangementsPanel({
                 {canEdit && (
                   <div className="mt-2 flex flex-wrap gap-3 pl-6 text-xs">
                     {!a.reviewed && (
-                      <button type="button" disabled={pending} className="font-medium text-brand underline underline-offset-4" onClick={() => act(() => confirmArrangementAction(target, a.id))}>
+                      <button type="button" disabled={pending} className="font-medium text-brand underline underline-offset-4" onClick={() => act(() => confirmArrangementAction(target, a.id), () => onChanged?.([a.startDate, a.endDate]))}>
                         核對無誤
                       </button>
                     )}
@@ -229,7 +240,15 @@ export function ArrangementsPanel({
             {...form({ kind: "flight" })}
             busy={pending}
             onCancel={() => setEditing(null)}
-            onSave={(input) => act(() => addArrangementAction(target, input), () => setEditing(null))}
+            onSave={(input) =>
+              act(
+                () => addArrangementAction(target, input),
+                () => {
+                  setEditing(null);
+                  onChanged?.([input.startDate, input.endDate]);
+                },
+              )
+            }
           />
         ) : (
           <button type="button" className="btn-ghost inline-flex items-center justify-center gap-1 text-sm" onClick={() => setEditing("new")}>
@@ -387,8 +406,8 @@ function ArrangementForm({
       </div>
       {labels.route && (
         <div className="grid grid-cols-2 gap-2">
-          {text("from", "出發地（機場或車站）")}
-          {text("to", "目的地（機場或車站）")}
+          {text("from", kind === "transport" ? "出發地（車站、飯店或機場）" : "出發地（機場）")}
+          {text("to", kind === "transport" ? "目的地（車站、飯店或機場）" : "目的地（機場）")}
           {text("carrier", labels.carrier ?? "營運者")}
           {text("number", "班次")}
         </div>

@@ -186,6 +186,7 @@
 | `src/app/trips/[tripId]/proposals/proposal-review.tsx` | 一份待決定提案的勾選與採用（AI 提案分頁與卡片的問 AI 共用） | U |
 | `src/app/trips/[tripId]/proposals/view.ts` | 提案的差異說明與用量（畫面用） | U |
 | `src/app/trips/[tripId]/days/place-card-dialog.tsx` | 每日畫面在原頁面打開景點卡，沒有卡時可請 AI 寫 | U |
+| `src/app/trips/[tripId]/days/arrangements-dialog.tsx` | 每日畫面的匯入確認信：在原頁面打開已確定的安排，核對後跳到放進的那一天 | U |
 | `src/app/_ui/busy-overlay.tsx` | 等待 AI 時凍結整頁的遮罩與動畫 | U |
 | `src/app/_ui/linked-text.tsx`、`linked-text.test.ts` | 文字中的網址變成可點的連結；測試 2 項 | U |
 
