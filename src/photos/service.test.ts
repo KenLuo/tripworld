@@ -173,3 +173,59 @@ describe.skipIf(!testDatabaseUrl)("照片上傳", () => {
     await expect(assertCanRemovePhoto(db, guest, tripId, byEditor.photoId)).rejects.toThrow(PermissionError);
   });
 });
+
+describe.skipIf(!testDatabaseUrl)("離線重送照片（T28）", () => {
+  let db: Db;
+  let cleanup: () => Promise<void>;
+  let tripId: string;
+  let itemId: string;
+
+  beforeAll(async () => {
+    ({ db, cleanup } = await createTestDatabase());
+    await db.insert(users).values([
+      { id: "o-owner", name: "爸爸", email: "o-owner@example.com" },
+      { id: "o-editor", name: "媽媽", email: "o-editor@example.com" },
+    ]);
+    const [{ id: cityId }] = await db.insert(places).values({ kind: "city", name: "波爾圖" }).returning();
+    tripId = await createTrip(db, "o-owner", { title: "葡萄牙", startDate: "2027-02-04", timezone: "Europe/Lisbon", segments: [{ cityPlaceId: cityId, nights: 1 }] });
+    await db.insert(tripMembers).values({ tripId, userId: "o-editor", role: "editor" });
+    const view = await getTripView(db, tripId);
+    itemId = await addItem(db, tripId, "o-owner", { variantId: view.segments[0].days[0].variants[0].id, kind: "sight", title: "路易一世鐵橋", source: "user" });
+  });
+  afterAll(async () => cleanup());
+
+  const upload = async (actorId: string, photoId: string, recordId: string, fake: ReturnType<typeof fakeStorage>) =>
+    uploadTripPhoto(db, storage, { tripId, timezone: "Europe/Lisbon", actorId, itemId, photoId, recordId, data: await phonePhoto() }, fake.fetchImpl);
+
+  it("手機端約定的記錄識別碼還不存在時以它建立；同一批照片放進同一筆", async () => {
+    const fake = fakeStorage();
+    const recordId = crypto.randomUUID();
+    const first = await upload("o-editor", crypto.randomUUID(), recordId, fake);
+    const second = await upload("o-editor", crypto.randomUUID(), recordId, fake);
+    expect(first.recordId).toBe(recordId);
+    expect(second.recordId).toBe(recordId);
+    expect(await db.select().from(photos).where(eq(photos.recordId, recordId))).toHaveLength(2);
+  });
+
+  it("同一張照片重送不重複，也不再存檔", async () => {
+    const fake = fakeStorage();
+    const photoId = crypto.randomUUID();
+    const recordId = crypto.randomUUID();
+    const first = await upload("o-editor", photoId, recordId, fake);
+    const stored = fake.stored.size;
+    const again = await upload("o-editor", photoId, recordId, fake);
+    expect(again).toEqual(first);
+    expect(first.photoId).toBe(photoId);
+    expect(fake.stored.size).toBe(stored);
+    expect(await db.select().from(photos).where(eq(photos.id, photoId))).toHaveLength(1);
+  });
+
+  it("別人用過的照片或記錄識別碼不能拿來用", async () => {
+    const fake = fakeStorage();
+    const photoId = crypto.randomUUID();
+    const recordId = crypto.randomUUID();
+    await upload("o-editor", photoId, recordId, fake);
+    await expect(upload("o-owner", photoId, crypto.randomUUID(), fake)).rejects.toThrow("照片識別碼重複");
+    await expect(upload("o-owner", crypto.randomUUID(), recordId, fake)).rejects.toThrow("只能把照片加到自己在這個項目的記錄");
+  });
+});

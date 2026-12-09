@@ -18,6 +18,7 @@ export function SignInButton() {
           setPending(true);
           setError(null);
           // 換人登入前清掉手機上存的行程頁面（前一位沒有登出、登入已過期的情況）。
+          // 尚未送出的旅途記錄（T28）不清：登入過期的本人重新登入後還要送；每筆記著是誰記的，換人登入不會送出。
           await clearOfflineData().catch(() => undefined);
           try {
             const result = await authClient.signIn.social({

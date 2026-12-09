@@ -82,6 +82,8 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
 
   return {
     generatedAt: now.toISOString(),
+    /** 登入者（離線記錄的待送佇列只送本人的，T28）；訪客為 null。 */
+    viewerId: actor.kind === "user" ? actor.userId : null,
     canEdit: data.access.canEdit,
     canRecord: data.access.canRecord,
     /** 照片儲存空間有設定（T27）；沒有時不出現「加照片」。 */

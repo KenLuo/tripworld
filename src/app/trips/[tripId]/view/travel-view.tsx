@@ -17,8 +17,9 @@ import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
 import { TipSectionView } from "../tips/tip-sections";
-import { AddUnplanned, ItemRecords, StatusBadge } from "./item-records";
+import { AddUnplanned, ItemRecords, TravelStatusBadge } from "./item-records";
 import { OfflineNotice } from "./offline-notice";
+import { OutboxBanner, OutboxProvider, PendingUnplanned } from "./outbox-ui";
 
 // 手機閱覽頁（T17）：帶出門看的唯讀畫面。手機直式優先；旅途中一打開就是今天。
 // 只用伺服器給的一份資料畫面；離線時（T18）Service Worker 給的是手機上存的那一頁，資料一樣在頁面裡。
@@ -55,93 +56,97 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
   const season = seasonOf(day.date, data.trip.timezone);
 
   return (
-    <div className={`${seasonClass(season)} mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-4 pb-16`} data-testid="travel-view">
-      <OfflineNotice generatedAt={data.generatedAt} />
+    <OutboxProvider data={data}>
+      <div className={`${seasonClass(season)} mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-4 pb-16`} data-testid="travel-view">
+        <OfflineNotice generatedAt={data.generatedAt} />
+        <OutboxBanner />
 
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl leading-tight" data-testid="travel-trip-title">
-            {data.trip.title}
-          </h1>
-          {data.trip.subtitle && <p className="text-sm text-muted">{data.trip.subtitle}</p>}
-        </div>
-        {data.canEdit && (
-          <Link href={`/trips/${data.trip.id}/days?day=${day.date}`} className="shrink-0 text-sm text-muted underline underline-offset-4 hover:text-ink">
-            回到規劃
-          </Link>
-        )}
-      </header>
-
-      <DayStrip days={data.days} selected={day.date} today={today} timezone={data.trip.timezone} onSelect={setSelected} />
-
-      <section className="flex flex-col gap-4" aria-label="這一天" data-testid="travel-day">
-        <header className="flex flex-col gap-2 rounded-3xl bg-[linear-gradient(135deg,var(--s-soft),var(--s-bg)_70%)] p-5">
-          <p className="text-sm text-season-deep">
-            Day {day.number}・{day.city}第 {day.cityDay} 天・{seasonName(season)}
-            {day.date === today && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink">今天</span>}
-          </p>
-          <h2 className="font-display text-3xl" data-testid="travel-date">
-            {shortDate(day.date)}
-          </h2>
-          {day.primary.title && (
-            <p className="text-lg font-medium" data-testid="travel-title">
-              {day.primary.title}
-              {day.primary.localTitle && <span className="ml-2 text-sm font-normal text-muted">{day.primary.localTitle}</span>}
-            </p>
-          )}
-          {day.primary.summary && <LinkedText text={day.primary.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
-          {day.weather && (
-            <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink/80">
-              <CloudIcon size={16} />
-              {Math.round(day.weather.highC)}° / {Math.round(day.weather.lowC)}°・降雨 {day.weather.rainProbability}%
-              <span className="w-full text-xs text-muted">
-                資料來源：{day.weather.provider}，取得於 {new Date(day.weather.fetchedAt).toLocaleDateString("zh-TW")}
-              </span>
-            </p>
+        <header className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl leading-tight" data-testid="travel-trip-title">
+              {data.trip.title}
+            </h1>
+            {data.trip.subtitle && <p className="text-sm text-muted">{data.trip.subtitle}</p>}
+          </div>
+          {data.canEdit && (
+            <Link href={`/trips/${data.trip.id}/days?day=${day.date}`} className="shrink-0 text-sm text-muted underline underline-offset-4 hover:text-ink">
+              回到規劃
+            </Link>
           )}
         </header>
 
-        <Items items={day.primary.items} data={data} />
-        {data.canRecord && day.primary.id && <AddUnplanned key={day.id} tripId={data.trip.id} variantId={day.primary.id} />}
+        <DayStrip days={data.days} selected={day.date} today={today} timezone={data.trip.timezone} onSelect={setSelected} />
 
-        {day.alternates.map((alt) => (
-          <details key={alt.id} className="rounded-3xl border border-line bg-card p-4" data-testid="travel-alternate">
-            <summary className="cursor-pointer font-medium">
-              {alt.label}
-              {alt.condition && <span className="ml-2 text-sm font-normal text-muted">適用：{alt.condition}</span>}
-            </summary>
-            <div className="mt-3 flex flex-col gap-3">
-              {alt.title && <p className="font-medium">{alt.title}</p>}
-              {alt.summary && <LinkedText text={alt.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
-              {alt.items.length > 0 && <Items items={alt.items} data={data} />}
-            </div>
-          </details>
-        ))}
-      </section>
+        <section className="flex flex-col gap-4" aria-label="這一天" data-testid="travel-day">
+          <header className="flex flex-col gap-2 rounded-3xl bg-[linear-gradient(135deg,var(--s-soft),var(--s-bg)_70%)] p-5">
+            <p className="text-sm text-season-deep">
+              Day {day.number}・{day.city}第 {day.cityDay} 天・{seasonName(season)}
+              {day.date === today && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink">今天</span>}
+            </p>
+            <h2 className="font-display text-3xl" data-testid="travel-date">
+              {shortDate(day.date)}
+            </h2>
+            {day.primary.title && (
+              <p className="text-lg font-medium" data-testid="travel-title">
+                {day.primary.title}
+                {day.primary.localTitle && <span className="ml-2 text-sm font-normal text-muted">{day.primary.localTitle}</span>}
+              </p>
+            )}
+            {day.primary.summary && <LinkedText text={day.primary.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
+            {day.weather && (
+              <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink/80">
+                <CloudIcon size={16} />
+                {Math.round(day.weather.highC)}° / {Math.round(day.weather.lowC)}°・降雨 {day.weather.rainProbability}%
+                <span className="w-full text-xs text-muted">
+                  資料來源：{day.weather.provider}，取得於 {new Date(day.weather.fetchedAt).toLocaleDateString("zh-TW")}
+                </span>
+              </p>
+            )}
+          </header>
 
-      {data.arrangements.length > 0 && <Arrangements list={data.arrangements} />}
+          <Items items={day.primary.items} data={data} />
+          {day.primary.id && <PendingUnplanned variantId={day.primary.id} />}
+          {data.canRecord && day.primary.id && <AddUnplanned key={day.id} variantId={day.primary.id} />}
 
-      {data.tips.length > 0 && (
-        <section className="flex flex-col gap-2" aria-label="行程資訊" data-testid="travel-tips">
-          <h2 className="text-sm font-semibold text-season-deep">行程資訊</h2>
-          {data.tips.map((tip) => (
-            <details key={tip.id} className="rounded-3xl border border-line bg-card p-4">
+          {day.alternates.map((alt) => (
+            <details key={alt.id} className="rounded-3xl border border-line bg-card p-4" data-testid="travel-alternate">
               <summary className="cursor-pointer font-medium">
-                {tip.title}
-                {tip.localTitle && <span className="ml-2 text-sm font-normal text-muted">{tip.localTitle}</span>}
+                {alt.label}
+                {alt.condition && <span className="ml-2 text-sm font-normal text-muted">適用：{alt.condition}</span>}
               </summary>
-              <div className="mt-3">
-                <TipSectionView section={tip} />
+              <div className="mt-3 flex flex-col gap-3">
+                {alt.title && <p className="font-medium">{alt.title}</p>}
+                {alt.summary && <LinkedText text={alt.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
+                {alt.items.length > 0 && <Items items={alt.items} data={data} />}
               </div>
             </details>
           ))}
         </section>
-      )}
 
-      <p className="text-center text-xs text-muted" data-testid="travel-updated">
-        資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}
-      </p>
-    </div>
+        {data.arrangements.length > 0 && <Arrangements list={data.arrangements} />}
+
+        {data.tips.length > 0 && (
+          <section className="flex flex-col gap-2" aria-label="行程資訊" data-testid="travel-tips">
+            <h2 className="text-sm font-semibold text-season-deep">行程資訊</h2>
+            {data.tips.map((tip) => (
+              <details key={tip.id} className="rounded-3xl border border-line bg-card p-4">
+                <summary className="cursor-pointer font-medium">
+                  {tip.title}
+                  {tip.localTitle && <span className="ml-2 text-sm font-normal text-muted">{tip.localTitle}</span>}
+                </summary>
+                <div className="mt-3">
+                  <TipSectionView section={tip} />
+                </div>
+              </details>
+            ))}
+          </section>
+        )}
+
+        <p className="text-center text-xs text-muted" data-testid="travel-updated">
+          資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}
+        </p>
+      </div>
+    </OutboxProvider>
   );
 }
 
@@ -242,7 +247,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
                 <StarIcon size={12} filled /> 重點
               </span>
             )}
-            <StatusBadge records={item.records} />
+            <TravelStatusBadge item={item} />
           </p>
           {item.place && (
             <p className="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted">
