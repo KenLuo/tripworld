@@ -120,6 +120,13 @@ body {
   padding: 0.6rem 0.85rem;
   color: var(--ink);
 }
+/* iPhone Safari 在字級小於 16px 的輸入框聚焦時會自動放大畫面，放大後按不到按鈕（#52）。
+   觸控裝置上輸入框一律至少 16px；不在 layer 內，會蓋過 text-sm 等字級。桌機維持原字級。 */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select) {
+    font-size: max(16px, 1em);
+  }
+}
 .field:focus {
   outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent);
   outline-offset: 1px;
