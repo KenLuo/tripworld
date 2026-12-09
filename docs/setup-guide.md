@@ -111,7 +111,7 @@
 - 建立 OAuth 用戶端，類型選網頁應用程式，授權的重新導向網址填入：
   - 本機開發：`http://localhost:3000/api/auth/callback/google`
   - 正式網址：`https://<正式網域>/api/auth/callback/google`
-- 預覽部署的網址每次不同，無法逐一登記為重新導向網址；預覽環境的登入測試方式於任務 T4 決定。
+- 預覽部署的網址每次不同，無法逐一登記為重新導向網址；預覽網址的登入改經正式網站代轉，見下方「預覽網址登入」。
 
 | 環境變數 | 內容 |
 |---|---|
@@ -120,10 +120,28 @@
 | `BETTER_AUTH_SECRET` | 32 位元組以上的隨機字串，正式與開發環境各一組 |
 | `BETTER_AUTH_URL` | 網站網址，本機為 `http://localhost:3000` |
 | `ADMIN_EMAILS` | 管理者的 Google 信箱，多個以逗號分隔。不是金鑰，但同樣只放環境變數 |
+| `OAUTH_PROXY_SECRET` | 預覽網址登入代轉用的隨機字串（32 字元以上），正式與預覽環境填**同一組** |
 
 - 重新導向網址的路徑已在 T4 實測確認為 `/api/auth/callback/google`（Better Auth 1.7）。
 - 第一次登入：用 `ADMIN_EMAILS` 裡的信箱登入，即成為管理者；首頁出現「邀請名單」連結，在那裡加入家人的信箱。
-- 預覽環境沒有設定登入變數，預覽網址一律為未登入狀態。要在預覽環境測登入，需把變數也套用到預覽環境，並另外處理重新導向網址（待確認）。
+
+#### 預覽網址登入
+
+預覽網址按 Google 登入時，Google 先回到正式網站，正式網站再把加密過的登入資料轉回預覽網址，由預覽環境在自己的資料庫分支建立工作階段（Better Auth 的 `oAuthProxy`，`src/auth/auth.ts`）。邀請名單的檢查照常在預覽環境進行。Google 後台不需要改。
+
+在 Vercel 的 Settings → Environment Variables 設定：
+
+| 環境變數 | Production | Preview |
+|---|---|---|
+| `OAUTH_PROXY_SECRET` | 新增，隨機字串 | 新增，與 Production **相同** |
+| `BETTER_AUTH_URL` | 正式網址 | 也填**正式網址**（預覽的網站網址由程式依 `VERCEL_BRANCH_URL` 自動決定） |
+| `BETTER_AUTH_SECRET` | 原本那組 | 建議改成**另一組**：預覽環境執行 AI 寫的程式，不要與正式環境共用 |
+| `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`ADMIN_EMAILS` | 原本 | 與正式相同 |
+
+- 需要 Vercel 的「Automatically expose System Environment Variables」維持開啟（預設開啟），程式才讀得到 `VERCEL_ENV`、`VERCEL_BRANCH_URL`、`VERCEL_URL`。
+- 改完環境變數要重新部署才生效：正式環境 Redeploy 一次；預覽環境在下一次推送時生效（或對該預覽部署 Redeploy）。
+- 預覽部署建議開啟 Vercel 的 Deployment Protection（Settings → Deployment Protection → Vercel Authentication），只有登入 Vercel 的人打得開預覽網址。
+- 沒有設定 `OAUTH_PROXY_SECRET` 時與原本相同：預覽網址按登入會出現「Invalid origin」。
 
 ## 5. Claude API
 
@@ -190,6 +208,7 @@
 - [x] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] `CRON_SECRET` 已加入 Vercel（正式環境）
 - [ ] `GITHUB_FEEDBACK_TOKEN` 已加入 Vercel（正式環境），權杖只開 `tripworld` 的 Issues 讀寫
+- [ ] `OAUTH_PROXY_SECRET` 已加入 Vercel 正式與預覽環境（同一組），預覽環境的 `BETTER_AUTH_SECRET` 已改為另一組
 - [ ] `CLAUDE_CODE_OAUTH_TOKEN` 已加入 GitHub Actions Secrets，已開啟 auto-merge
 - [x] R2 四個變數已加入 Vercel
 - [x] `OPENAI_API_KEY`、`GEMINI_API_KEY` 已加入 Vercel

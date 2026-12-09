@@ -38,7 +38,7 @@
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`）、標誌（`logo-art.ts` 為圖形唯一來源，四季版本依台灣日期自動切換；`logo.tsx`） |
-| `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
+| `src/auth/` | 登入（`auth.ts`，預覽網址的 Google 登入經正式網站代轉，`OAUTH_PROXY_SECRET`；`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
 | `src/db/schema.ts` | 資料表定義（33 張；旅途記錄 `item_record`（項目上的 `actual` 欄位停用），訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
