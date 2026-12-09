@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 
 import {
+  dailyCapMarker,
   LABELS,
   LIMITS,
   issueFromBranch,
@@ -182,6 +183,21 @@ async function closeMergedIssues() {
   }
 }
 
+/** 被每日上限擋住時，在排隊中的每一件留一次說明（每件每天一次），免得看起來像卡住。 */
+async function noteDailyCap(items: QueueItem[]) {
+  const marker = dailyCapMarker(new Date());
+  for (const item of items) {
+    if (!item.labels.includes(LABELS.queued)) continue;
+    const comments = await listComments(item.number);
+    if (comments.some((c) => c.body?.includes(marker))) continue;
+    await comment(
+      item.number,
+      `今天的 AI 開發已達每日安全上限 ${LIMITS.dailyRuns} 次，這件會在台灣時間午夜過後自動開始。\n\n${marker}`,
+    );
+    console.log(`已在 #${item.number} 說明每日上限`);
+  }
+}
+
 async function promote() {
   const approved = approvedNow();
   const items = (await loadItems()).filter((i) => i.number !== approved);
@@ -190,6 +206,7 @@ async function promote() {
   const decision = pickNext({ items, runsToday });
   if (decision.action === "wait") {
     console.log(`不啟動：${decision.reason}`);
+    if (decision.dailyCap) await noteDailyCap(items);
     return;
   }
   await setLabels(decision.number, [LABELS.working], [LABELS.queued]);

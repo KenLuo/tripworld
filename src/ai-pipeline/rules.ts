@@ -47,8 +47,8 @@ export const LABELS = {
 export const LIMITS = {
   /** 待驗收的 AI PR 上限（第 6 節）。 */
   pendingPrs: 5,
-  /** 每日安全上限，只防失控。 */
-  dailyRuns: 10,
+  /** 每日安全上限（台灣日期），只防失控。 */
+  dailyRuns: 20,
   /** 驗收退回最多幾輪，超過交給擁有者。 */
   revisionRounds: 3,
 } as const;
@@ -72,7 +72,8 @@ export type QueueState = {
 
 export type QueueDecision =
   | { action: "dispatch"; number: number; mode: "new" | "revise" }
-  | { action: "wait"; reason: string };
+  /** dailyCap：有工作可做，只是被每日上限擋住（午夜後自動開始）。 */
+  | { action: "wait"; reason: string; dailyCap?: true };
 
 /** 待驗收的 AI PR：開著、帶 ai:pr、不是 Draft、沒有標失敗。Draft 與失敗的不佔名額。 */
 export function pendingPrCount(items: readonly QueueItem[]) {
@@ -85,21 +86,34 @@ export function pendingPrCount(items: readonly QueueItem[]) {
  */
 export function pickNext(state: QueueState): QueueDecision {
   if (state.items.some((i) => i.labels.includes(LABELS.working))) return { action: "wait", reason: "已有 AI 工作進行中" };
-  if (state.runsToday >= LIMITS.dailyRuns) return { action: "wait", reason: `今天已達每日安全上限 ${LIMITS.dailyRuns} 次` };
 
   const queued = state.items
     .filter((i) => i.labels.includes(LABELS.queued))
     .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.number - b.number);
+  let next: QueueDecision;
   const revision = queued.find((i) => i.isPr);
-  if (revision) return { action: "dispatch", number: revision.number, mode: "revise" };
-
   const issue = queued.find((i) => !i.isPr);
-  if (!issue) return { action: "wait", reason: "佇列是空的" };
   const pending = pendingPrCount(state.items);
-  if (pending >= LIMITS.pendingPrs) {
+  if (revision) next = { action: "dispatch", number: revision.number, mode: "revise" };
+  else if (!issue) return { action: "wait", reason: "佇列是空的" };
+  else if (pending >= LIMITS.pendingPrs) {
     return { action: "wait", reason: `待驗收的 AI PR 已有 ${pending} 個，達上限 ${LIMITS.pendingPrs}` };
+  } else next = { action: "dispatch", number: issue.number, mode: "new" };
+
+  if (state.runsToday >= LIMITS.dailyRuns) {
+    return { action: "wait", reason: `今天已達每日安全上限 ${LIMITS.dailyRuns} 次`, dailyCap: true };
   }
-  return { action: "dispatch", number: issue.number, mode: "new" };
+  return next;
+}
+
+/** 台灣日期（YYYY-MM-DD）。 */
+export function taiwanDate(now: Date) {
+  return new Date(now.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+}
+
+/** 被每日上限擋住時留在 issue 的說明；每件每天只留一次，以這個標記判斷。 */
+export function dailyCapMarker(now: Date) {
+  return `<!-- ai-daily-cap:${taiwanDate(now)} -->`;
 }
 
 /** 台灣日期當天 0 點的 UTC 時間，用來計算「今天」的執行次數。 */
