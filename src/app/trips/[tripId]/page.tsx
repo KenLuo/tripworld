@@ -98,7 +98,7 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
                 />
               )}
               {page.access.canManageMembers && <Members tripId={page.trip.id} members={page.members} />}
-              {shares && <ShareLinks tripId={page.trip.id} links={shares} />}
+              {shares && <ShareLinks tripId={page.trip.id} timezone={page.trip.timezone} links={shares} />}
             </>
           }
         />

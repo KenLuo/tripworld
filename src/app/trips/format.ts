@@ -51,6 +51,12 @@ export function zonedMonthDayTime(iso: string, timezone: string) {
   return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
 }
 
+/** 2026-12-09T07:24:32Z（Asia/Taipei）→ 15:24（只有時分，24 小時制）。 */
+export function zonedTime(iso: string, timezone: string) {
+  const p = zonedParts(iso, timezone);
+  return `${p.hour}:${p.minute}`;
+}
+
 /** 依出發日與各段晚數推算每段的入住日與退房日。 */
 export function segmentDates(startDate: string, nights: readonly number[]) {
   let before = 0;

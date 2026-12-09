@@ -1,6 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
+import { Pool } from "pg";
 
 import { hiroshima } from "../src/seed/hiroshima";
+import { e2eDatabaseUrl } from "./env";
+import { expectCleanLoad } from "./hydration";
 
 // 里程碑一 T9 的驗收：載入廣島範例行程後，六天內容與舊行程逐項一致；
 // 手機寬度可完成新增與拖曳。
@@ -39,6 +42,31 @@ test("廣島範例行程：六天的標題與項目和舊行程逐項一致", as
   await expect(dayPanel(page).getByTestId("variant-title")).toHaveText("大久野島（兔子島）");
   await expect(dayPanel(page).getByText("適用：對尾道興趣不大時")).toBeVisible();
   await expect(titles(page)).toHaveCount(0);
+});
+
+test("每日畫面：天氣的取得時間以行程時區顯示，直接打開沒有 hydration 錯誤", async ({ page, browser }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+
+  // 天氣由排程取得（會連外），這裡直接寫入一筆，只檢查顯示。
+  const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+  try {
+    await pool.query("update trip_day set weather = $1 where segment_id in (select id from trip_segment where trip_id = $2)", [
+      JSON.stringify({ highC: 24, lowC: 17, rainProbability: 30, provider: "Open-Meteo", fetchedAt: "2026-12-09T07:24:32.000Z" }),
+      tripId,
+    ]);
+  } finally {
+    await pool.end();
+  }
+
+  await expectCleanLoad(browser, `/trips/${tripId}/days?day=2026-06-05`, async (day) => {
+    // 廣島行程的時區是 Asia/Tokyo：07:24 UTC → 16:24
+    await expect(dayPanel(day).getByText(/^資料來源：/)).toHaveText("資料來源：Open-Meteo，取得於 2026/12/9 16:24（當地時間）");
+  });
 });
 
 test("手機寬度：新增項目、拖曳排序、移到未排入再排回", async ({ page }) => {

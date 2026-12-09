@@ -7,12 +7,13 @@ import { users } from "../src/db/schema";
 import { createProposal } from "../src/proposals/engine";
 import { getTripView } from "../src/trip/core";
 import { e2eDatabaseUrl } from "./env";
+import { expectCleanLoad } from "./hydration";
 
 // 里程碑一 T12 的驗收（畫面部分）：以固定的假提案（不依賴 AI）採用其中幾項，再整批還原。
 
 const segmentNights = (page: Page) => page.getByRole("region", { name: "城市段" }).getByTestId("segment-nights");
 
-test("提案：看差異、只採用部分項目、整批還原", async ({ page }) => {
+test("提案：看差異、只採用部分項目、整批還原", async ({ page, browser }) => {
   await page.goto("/trips/new");
   await page.getByRole("tab", { name: "我自己安排" }).click();
   await page.getByLabel("行程名稱").fill("提案測試");
@@ -46,6 +47,11 @@ test("提案：看差異、只採用部分項目、整批還原", async ({ page 
   } finally {
     await pool.end();
   }
+
+  // 直接打開提案頁：建立時間以行程時區、固定格式顯示，沒有 hydration 錯誤
+  await expectCleanLoad(browser, `/trips/${tripId}/proposals`, async (list) => {
+    await expect(list.getByTestId("pending-proposal")).toContainText(/待決定・\d{1,2}\/\d{1,2} \d{2}:\d{2}・/);
+  });
 
   await page.getByRole("link", { name: "AI 提案" }).click();
   const proposal = page.getByTestId("pending-proposal");

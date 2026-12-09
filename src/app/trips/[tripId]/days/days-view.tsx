@@ -31,7 +31,7 @@ import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import type { ActionResult } from "../../action-utils";
 import { addPlaceWithAiAction, addVariantWithAiAction } from "../../ai-actions";
-import { describeArrival, mapsLink, shortDate } from "../../format";
+import { describeArrival, mapsLink, shortDate, zonedDateTime } from "../../format";
 import {
   addItemAction,
   addVariantAction,
@@ -61,6 +61,8 @@ type Day = Segment["days"][number];
 type Variant = Day["variants"][number];
 type Ctx = {
   tripId: string;
+  /** 行程的時區，時間點依它顯示。 */
+  timezone: string;
   canEdit: boolean;
   canUseAi: boolean;
   places: TripDays["places"];
@@ -156,6 +158,7 @@ export function DaysView({
   ];
   const ctx: Ctx = {
     tripId: data.trip.id,
+    timezone: data.trip.timezone,
     canEdit: data.access.canEdit,
     canUseAi: data.access.canUseAi,
     places: data.places,
@@ -384,7 +387,7 @@ function DayHeader({
           </span>
           {weather.advice && <span className="text-muted">{weather.advice}</span>}
           <span className="w-full text-xs text-muted">
-            資料來源：{weather.provider}，取得於 {new Date(weather.fetchedAt).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" })}
+            資料來源：{weather.provider}，取得於 {zonedDateTime(weather.fetchedAt, timezone)}（當地時間）
           </span>
         </div>
       )}
@@ -895,7 +898,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
           </ul>
         )}
         {asking && (
-          <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />
+          <AiConsult tripId={ctx.tripId} timezone={ctx.timezone} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />
         )}
       </div>
       {ctx.canEdit && (
@@ -1074,7 +1077,7 @@ function UnscheduledItem({ item, date, primaryId, ctx }: { item: DayItem; date: 
           </button>
         )}
       </div>
-      {asking && <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />}
+      {asking && <AiConsult tripId={ctx.tripId} timezone={ctx.timezone} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />}
     </li>
   );
 }

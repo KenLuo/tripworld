@@ -6,6 +6,7 @@ import type { SensitiveField } from "@/db/json-types";
 import type { ShareLinkSummary } from "@/trip/read";
 
 import { LinkIcon } from "../../../_ui/icons";
+import { zonedTime } from "../../format";
 import { createShareLinkAction, removeShareLinkAction, setShareLinkEnabledAction, setShareLinkRevealAction } from "./actions";
 
 // 分享連結（T19）：擁有者建立密碼連結給沒有帳號的人唯讀。敏感欄位預設隱藏，可逐項開放。
@@ -31,7 +32,7 @@ function shareUrl(slug: string) {
   return `${window.location.origin}/s/${slug}`;
 }
 
-export function ShareLinks({ tripId, links }: { tripId: string; links: ShareLinkSummary[] }) {
+export function ShareLinks({ tripId, timezone, links }: { tripId: string; timezone: string; links: ShareLinkSummary[] }) {
   const [label, setLabel] = useState("");
   const [password, setPassword] = useState("");
   const [reveal, setReveal] = useState<SensitiveField[]>([]);
@@ -60,7 +61,7 @@ export function ShareLinks({ tripId, links }: { tripId: string; links: ShareLink
                   <span className="block truncate font-medium">{link.label || "未命名的連結"}</span>
                   <span className="block truncate text-xs text-muted">
                     {link.enabled ? "使用中" : "已停用"}
-                    {link.lockedUntil && `・輸錯太多次，暫停到 ${new Date(link.lockedUntil).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })}`}
+                    {link.lockedUntil && `・輸錯太多次，暫停到 ${zonedTime(link.lockedUntil, timezone)}（當地時間）`}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3 text-xs">

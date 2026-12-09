@@ -1,4 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { Pool } from "pg";
+
+import { e2eDatabaseUrl } from "./env";
+import { expectCleanLoad } from "./hydration";
 
 // 里程碑二 T19：密碼分享。擁有者建立連結，沒有帳號的訪客輸入密碼後唯讀；輸錯有次數限制；停用後失效。
 
@@ -55,4 +59,15 @@ test("密碼分享：擁有者建立連結，訪客輸入密碼後看得到行�
   await guest.reload();
   await expect(guest.getByTestId("share-unavailable")).toContainText("不存在或已停用");
   await guestContext.close();
+
+  // 輸錯太多次的暫停時間以行程時區顯示：伺服器（UTC）與手機（台北）繪製一致，沒有 hydration 錯誤
+  const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+  try {
+    await pool.query("update share_link set locked_until = now() + interval '15 minutes' where trip_id = $1", [tripId]);
+  } finally {
+    await pool.end();
+  }
+  await expectCleanLoad(browser, `/trips/${tripId}`, async (trip) => {
+    await expect(trip.getByTestId("share-link").filter({ hasText: "給爸媽" })).toContainText(/暫停到 \d{2}:\d{2}（當地時間）/);
+  });
 });

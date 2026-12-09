@@ -18,11 +18,13 @@ const AI_WAIT = {
 
 export function ProposalList({
   tripId,
+  timezone,
   proposals,
   canDecide,
   canAskAlternative,
 }: {
   tripId: string;
+  timezone: string;
   proposals: ProposalView[];
   canDecide: boolean;
   canAskAlternative: boolean;
@@ -87,6 +89,7 @@ export function ProposalList({
         <ProposalReview
           key={proposal.id}
           proposal={proposal}
+          timezone={timezone}
           canDecide={canDecide}
           busy={pending}
           onAccept={(indexes) => act(() => acceptProposalAction(proposal.id, indexes))}
@@ -103,7 +106,7 @@ export function ProposalList({
                 <p className="font-medium">{proposal.summary}</p>
                 <span className="text-xs text-muted">
                   {STATUS_LABEL[proposal.status]}
-                  {proposal.decidedAt && `・${when(proposal.decidedAt)}`}
+                  {proposal.decidedAt && `・${when(proposal.decidedAt, timezone)}`}
                   {proposal.undoneAt && "・已整批還原"}
                 </span>
               </div>
