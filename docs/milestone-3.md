@@ -10,7 +10,7 @@
 
 | 任務 | 狀態 |
 |---|---|
-| T25 記錄的資料與核心邏輯 | 未開始 |
+| T25 記錄的資料與核心邏輯 | 完成（2026-12-09），見下方說明 |
 | T26 打卡與短文 | 未開始 |
 | T27 照片 | 未開始 |
 | T28 離線記錄 | 未開始；範圍已決定（見「擁有者的決定」） |
@@ -34,6 +34,15 @@
 - `item.actual` 欄位保留不用，`data-model.md` 第 7 節同步改寫。擁有者 2026-12-09 已同意這項修訂。
 
 同一個問題也出現在天氣：每天的天氣欄位在 `trip_day` 上，還原會帶回舊的天氣。影響小（下次取得就更新），列為技術債，不在本里程碑處理。
+
+**T25 記錄的資料與核心邏輯**（`src/trip/core.ts` 的「旅途記錄」一節、`src/trip/read.ts`（`getTripRecords`）、`src/trip/record-status.ts`、`src/auth/permissions.ts`（`trip.record`、`assertCanChangeRecord`）、`drizzle/0014_item_record.sql`）：
+
+- 新增 `item_record`：一人一筆，可帶手機端產生的識別碼（同一個人重送同一筆不重複，給 T28 用）；`photo.record_id` 先建好給 T27。`item.actual` 停用，輸入驗證不再接受。
+- 核心邏輯：`addRecord`、`updateRecord`（未提供的不改、null 清除）、`removeRecord`、`addUnplannedItem`（項目與第一筆「計畫外」記錄同一筆交易建立）。擇一只能選候選地點；提醒不打卡；空白記錄與未來時間（允許 10 分鐘誤差）被拒絕。
+- 有記錄的項目：`removeItem`（含提案的刪除）與還原都會擋下並說明是哪個項目；資料庫外鍵也會擋。
+- 權限：`trip.record` 給擁有者與同行編輯者；修改只限本人，刪除本人或擁有者。訪客讀取記錄時回傳空陣列（預設不開放）。
+- 驗收：`src/trip/records.test.ts` 9 項（多人不覆蓋與狀態、擇一與提醒與空白與未來時間、重送、還原不影響記錄、刪除與還原被擋、補記計畫外、修改與刪除、權限與讀取、刪除行程）、`src/trip/record-status.test.ts` 2 項；權限矩陣加入 `trip.record`。
+- 畫面尚未提供（T26）。
 
 ## 排序原則
 

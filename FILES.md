@@ -157,6 +157,9 @@
 | `e2e/illustrations.spec.ts` | 示意圖顯示與離線的端對端測試 | AB |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
+| `src/trip/records.test.ts` | 旅途記錄的核心邏輯、權限與讀取，9 項（需要資料庫） | 里程碑三 T25 |
+| `src/trip/record-status.ts` | 項目的旅途記錄狀態與顯示名稱 | 里程碑三 T25 |
+| `src/trip/record-status.test.ts` | 記錄狀態的判斷，2 項 | 里程碑三 T25 |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |
 | `src/places/cities.ts` | 建立行程時的未驗證城市地點 | J |
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |
