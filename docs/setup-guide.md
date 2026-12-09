@@ -143,6 +143,13 @@
 - 預覽部署建議開啟 Vercel 的 Deployment Protection（Settings → Deployment Protection → Vercel Authentication），只有登入 Vercel 的人打得開預覽網址。
 - 沒有設定 `OAUTH_PROXY_SECRET` 時與原本相同：預覽網址按登入會出現「Invalid origin」。
 
+**預覽網址登入後回到登入頁，顯示「登入流程沒有完成」（錯誤代碼 `state_mismatch`）**：正式網站解不開預覽網址送來的登入資料。依序檢查：
+
+1. Production 環境確實有 `OAUTH_PROXY_SECRET`，且加入後正式環境已重新部署。檢查方式：瀏覽器開 `https://<正式網址>/api/auth/callback/google/oauth-proxy?callbackURL=/`，轉到登入頁且錯誤代碼為 `missing_profile` 表示代轉已啟用；出現 404 表示正式環境沒有啟用。
+2. Production 與 Preview 的 `OAUTH_PROXY_SECRET` 完全相同（前後空白程式會去掉，其餘須一字不差），改了任一邊都要重新部署該環境。
+
+（修正前這個情況會轉到正式網站首頁，已在正式網站登入的人接著被轉到行程列表，看起來像登入到正式網站。）
+
 ## 5. Claude API
 
 - 網址：https://platform.claude.com （文件在 https://docs.claude.com ）

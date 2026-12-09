@@ -17,6 +17,8 @@ import { isEmailAllowed, normalizeEmail, parseAdminEmails } from "./invites";
 // - 管理者身分只在建立帳號時依 ADMIN_EMAILS 設定，使用者無法自行修改。
 
 export const NOT_INVITED_MESSAGE = "這個信箱不在邀請名單內，請聯絡行程擁有者";
+/** 名單外登入的錯誤代碼。帶代碼，Google 登入回來時才會轉回登入頁（`/login?error=not_invited`），而不是顯示原始錯誤。 */
+export const NOT_INVITED_CODE = "not_invited";
 
 export type AuthConfig = {
   db: Db;
@@ -37,7 +39,7 @@ export function createAuth(config: AuthConfig) {
   const { db, adminEmails } = config;
   const assertAllowed = async (email: string) => {
     if (!(await isEmailAllowed(db, email, adminEmails))) {
-      throw new APIError("FORBIDDEN", { message: NOT_INVITED_MESSAGE });
+      throw new APIError("FORBIDDEN", { message: NOT_INVITED_MESSAGE, code: NOT_INVITED_CODE });
     }
   };
 
@@ -47,6 +49,9 @@ export function createAuth(config: AuthConfig) {
     trustedOrigins: config.trustedOrigins,
     // 明確開啟來源檢查：Better Auth 在測試環境預設略過，這樣測試與正式環境的行為一致。
     advanced: { disableOriginCheck: false },
+    // 登入失敗一律回到登入頁並帶錯誤代碼。未設定時，Better Auth 在正式環境會轉到 `/?error=…`，
+    // 已登入的人接著被首頁轉到行程列表，看起來像登入成功（預覽網址代轉失敗時就是這樣）。
+    onAPIError: { errorURL: "/login" },
     database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true }),
     emailAndPassword: { enabled: false },
     socialProviders: {
@@ -79,7 +84,7 @@ export function createAuth(config: AuthConfig) {
               .select({ email: users.email })
               .from(users)
               .where(eq(users.id, session.userId));
-            if (!user) throw new APIError("FORBIDDEN", { message: NOT_INVITED_MESSAGE });
+            if (!user) throw new APIError("FORBIDDEN", { message: NOT_INVITED_MESSAGE, code: NOT_INVITED_CODE });
             await assertAllowed(user.email);
           },
         },
@@ -123,7 +128,8 @@ type Env = Partial<Record<string, string>>;
  */
 export function resolveAuthUrls(env: Env) {
   const productionURL = env.BETTER_AUTH_URL ?? "";
-  const secret = env.OAUTH_PROXY_SECRET;
+  // 貼上環境變數時常多帶空白或換行；兩邊差一個字元，正式網站就解不開預覽網址送來的資料。
+  const secret = env.OAUTH_PROXY_SECRET?.trim();
   if (!secret) return { baseURL: productionURL, trustedOrigins: [] as string[], oauthProxy: undefined };
   const oauthProxy = { productionURL, secret };
   if (env.VERCEL_ENV === "preview" && env.VERCEL_BRANCH_URL) {

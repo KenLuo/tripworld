@@ -108,6 +108,14 @@ describe("預覽網址的登入設定", () => {
     });
   });
 
+  it("代轉密碼去掉前後空白，避免貼上環境變數時多帶換行造成兩邊不一致", () => {
+    expect(resolveAuthUrls({ ...base, OAUTH_PROXY_SECRET: " proxy\n", VERCEL_ENV: "production" }).oauthProxy).toEqual({
+      productionURL: "https://trip.example",
+      secret: "proxy",
+    });
+    expect(resolveAuthUrls({ ...base, OAUTH_PROXY_SECRET: " \n", VERCEL_ENV: "production" }).oauthProxy).toBeUndefined();
+  });
+
   it("正式環境維持正式網址，啟用代轉以接收 Google 回來的請求", () => {
     expect(resolveAuthUrls({ ...base, OAUTH_PROXY_SECRET: "proxy", VERCEL_ENV: "production" })).toEqual({
       baseURL: "https://trip.example",
@@ -194,5 +202,57 @@ describe.skipIf(!testDatabaseUrl)("預覽網址經正式網站代轉 Google 登�
     expect(done.headers.get("set-cookie")).toContain("session_token");
     const [row] = await db.select().from(users).where(eq(users.email, "owner@example.com"));
     expect(row).toMatchObject({ isAdmin: true });
+  });
+
+  /** 從預覽網址開始登入，再以假的 Google 回應呼叫正式網站的回呼，回傳正式網站的轉址。 */
+  async function previewToProduction(productionAuth: Auth, email: string) {
+    const start = await signIn(preview, PREVIEW);
+    const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state")!;
+    const idToken = [
+      Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url"),
+      Buffer.from(JSON.stringify({ sub: `g-${email}`, email, email_verified: true, name: "Someone" })).toString("base64url"),
+      "",
+    ].join(".");
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith("https://oauth2.googleapis.com/token")) {
+        return Response.json({ access_token: "at", id_token: idToken, expires_in: 3600, token_type: "Bearer", scope: "openid email profile" });
+      }
+      return realFetch(input, init);
+    });
+    try {
+      const res = await productionAuth.handler(
+        new Request(`${PROD}/api/auth/callback/google?code=c&state=${encodeURIComponent(state)}`),
+      );
+      return res.headers.get("location")!;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it("正式網站解不開代轉資料（沒設定或密碼不同）時回到登入頁顯示原因，不會轉到首頁", async () => {
+    // 原本 Better Auth 在正式環境會轉到 `/?error=…`，已在正式網站登入的人接著被轉到行程列表，看起來像登入成功。
+    const notConfigured = createAuth({ db, secret: "prod-secret-prod-secret-prod-secret-0123", baseURL: PROD, google, adminEmails });
+    expect(await previewToProduction(notConfigured, "owner@example.com")).toBe("/login?error=state_mismatch");
+
+    const otherSecret = createAuth({
+      db,
+      secret: "prod-secret-prod-secret-prod-secret-0123",
+      baseURL: PROD,
+      google,
+      adminEmails,
+      oauthProxy: { productionURL: PROD, secret: "another-proxy-secret-another-proxy-secret" },
+    });
+    expect(await previewToProduction(otherSecret, "owner@example.com")).toBe("/login?error=state_mismatch");
+  });
+
+  it("名單外的信箱經代轉登入時，回到預覽網址的登入頁並說明原因", async () => {
+    const back = await previewToProduction(production, "stranger@example.com");
+    expect(new URL(back).origin).toBe(PREVIEW);
+    const done = await preview.handler(new Request(back));
+    expect(done.status).toBe(302);
+    expect(done.headers.get("location")).toMatch(/^\/login\?error=not_invited/);
+    expect(await db.select().from(users).where(eq(users.email, "stranger@example.com"))).toEqual([]);
   });
 });

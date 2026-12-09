@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { loginErrorMessage } from "./error-message";
 import { SignInButton } from "./sign-in-button";
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -19,10 +20,12 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 
 async function LoginError({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const { error } = await searchParams;
-  if (!error) return null;
+  const code = Array.isArray(error) ? error[0] : error;
+  if (!code) return null;
   return (
     <p role="alert" className="rounded-2xl bg-danger/10 p-3 text-danger">
-      登入失敗。這個 Google 帳號可能不在邀請名單內，請聯絡行程擁有者。
+      {loginErrorMessage(code)}
+      <span className="mt-1 block text-xs opacity-70">錯誤代碼：{code}</span>
     </p>
   );
 }
