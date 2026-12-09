@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.8
+# TripWorld 資料結構 v0.3.10
 
 - 日期：2026-12-02
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.10 | 2026-12-09：`ShareLink` 新增 `label`（擁有者自己看的名稱）；說明密碼雜湊、暫停與訪客憑證；遷移檔 `0012_share_link_label` |
 | v0.3.9 | 2026-12-08：`DailyBatchSegment` 新增 `dayFrom`、`dayCount`，超過 7 天的城市段拆成幾列分批排；主鍵由批次加城市段改為批次加 `position`；遷移檔 `0011_daily_batch_parts` |
 | v0.3.8 | 2026-12-08：`AiCall.feature` 新增 `intake`（未排入貼地圖連結由 AI 填寫）；`PlaceLookup.query` 在連結帶座標時加上位置；文件的 feature 清單補上先前新增的 `interview`、`import`。不需遷移（文字欄位） |
 | v0.3.7 | 2026-12-08：`TripPlace` 新增 `website`（官方網站）；`upsert_trip_place` 的景點卡可含 `website`；遷移檔 `0010_trip_place_website` |
@@ -411,12 +412,13 @@ type LodgingBooking = BookingBase & {
 type ShareLink = {
   id: string;
   tripId: string;
-  slug: string;
-  passwordHash: string;      // 只存雜湊
+  slug: string;              // 128 位元隨機值（base64url）
+  label: string;             // 擁有者自己看的名稱，例如「給爸媽」
+  passwordHash: string;      // 只存雜湊（scrypt，各自的鹽）
   enabled: boolean;
   revealFields: SensitiveField[];   // 預設為空，擁有者逐項開啟
-  failedAttempts: number;
-  lockedUntil?: Date;
+  failedAttempts: number;    // 連續輸錯次數；達 5 次時歸零並設定 lockedUntil
+  lockedUntil?: Date;        // 暫停到這個時間（15 分鐘），期間連正確的密碼也不接受
   createdAt: Date;
 };
 

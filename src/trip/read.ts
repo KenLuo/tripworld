@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { items, places, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
+import { items, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { addDays } from "@/bookings/arrangement";
 
@@ -95,6 +95,7 @@ export async function getTripPage(db: Db, actor: Actor, tripId: string) {
       role: access.role,
       canEdit: access.can("trip.edit"),
       canManageMembers: access.can("trip.manageMembers"),
+      canManageShare: access.can("trip.manageShare"),
       canUseAi: access.can("trip.useAi"),
     },
     trip: view.trip,
@@ -330,3 +331,29 @@ export async function getTripTips(db: Db, actor: Actor, tripId: string) {
 
 export type TripTipSection = NonNullable<Awaited<ReturnType<typeof getTripTips>>>["sections"][number];
 export type TripPlaceCard = TripPlaceCards["places"][number];
+
+/** 分享連結（只有擁有者看得到）；沒有權限時回傳 null。不回傳密碼雜湊。 */
+export async function listShareLinks(db: Db, actor: Actor, tripId: string, now = new Date()) {
+  const access = await getTripAccess(db, actor, tripId);
+  if (!access.can("trip.manageShare")) return null;
+  const rows = await db
+    .select({
+      id: shareLinks.id,
+      slug: shareLinks.slug,
+      label: shareLinks.label,
+      enabled: shareLinks.enabled,
+      revealFields: shareLinks.revealFields,
+      lockedUntil: shareLinks.lockedUntil,
+      createdAt: shareLinks.createdAt,
+    })
+    .from(shareLinks)
+    .where(eq(shareLinks.tripId, tripId))
+    .orderBy(desc(shareLinks.createdAt));
+  return rows.map(({ lockedUntil, createdAt, ...row }) => ({
+    ...row,
+    lockedUntil: lockedUntil && lockedUntil > now ? lockedUntil.toISOString() : null,
+    createdAt: createdAt.toISOString(),
+  }));
+}
+
+export type ShareLinkSummary = NonNullable<Awaited<ReturnType<typeof listShareLinks>>>[number];

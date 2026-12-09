@@ -34,11 +34,11 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁、`[tripId]/tips` 行程資訊）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行） |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`） |
-| `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`） |
+| `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
 | `src/db/schema.ts` | 資料表定義（31 張；訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
@@ -73,7 +73,7 @@
 
 離線（T18）：`public/sw.js`（Service Worker，自己寫，不用套件）、`src/app/manifest.ts`、`src/app/_ui/service-worker.tsx`；登出與登入前清除手機上存的頁面。
 
-尚不存在、之後才會建立的模組：里程碑二的密碼分享、天氣預報、示意插畫等（見 `docs/milestone-2.md`）。
+尚不存在、之後才會建立的模組：里程碑二的天氣預報、示意插畫等（見 `docs/milestone-2.md`）。
 
 ## 指令
 

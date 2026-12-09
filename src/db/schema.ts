@@ -652,6 +652,8 @@ export const shareLinks = pgTable("share_link", {
     .notNull()
     .references(() => trips.id, { onDelete: "cascade" }),
   slug: text().notNull().unique(),
+  // 擁有者自己看的名稱，例如「給爸媽」。
+  label: text().notNull().default(""),
   // 只存雜湊，不存密碼本身。
   passwordHash: text().notNull(),
   enabled: boolean().notNull().default(true),

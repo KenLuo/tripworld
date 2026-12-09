@@ -4,13 +4,23 @@ import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-or
 import type { z } from "zod";
 
 import type { Db } from "@/db/client";
-import { arrivalSchema, type Arrival, type ItemTime, itemTimeSchema, weatherSnapshotSchema } from "@/db/json-types";
+import { checkSharePassword, hashSharePassword, newShareSlug } from "@/auth/share";
+import {
+  arrivalSchema,
+  type Arrival,
+  type ItemTime,
+  itemTimeSchema,
+  revealFieldsSchema,
+  type SensitiveField,
+  weatherSnapshotSchema,
+} from "@/db/json-types";
 import { dateOfDay, hasExactlyOnePrimary, nightsMatchTotal } from "@/db/rules";
 import {
   bookings,
   changeLogs,
   dayVariants,
   items,
+  shareLinks,
   tipSections,
   transitLines,
   tripDays,
@@ -942,6 +952,78 @@ export async function moveTipSection(db: Db, tripId: string, sectionId: string, 
       if (row.order !== order) await tx.update(tipSections).set({ order }).where(eq(tipSections.id, row.id));
     }
   });
+}
+
+// ---------- 分享連結（T19） ----------
+
+function cleanShareLabel(label: string | undefined) {
+  const text = (label ?? "").trim();
+  if (text.length > 40) throw new TripRuleError("分享連結的名稱最多 40 個字");
+  return text;
+}
+
+function cleanRevealFields(fields: readonly string[] | undefined): SensitiveField[] {
+  const parsed = revealFieldsSchema.safeParse([...new Set(fields ?? [])]);
+  if (!parsed.success) throw new TripRuleError("開放的欄位不正確");
+  return parsed.data;
+}
+
+/** 建立分享連結。密碼只存雜湊；開放欄位預設為空（敏感欄位全部隱藏）。 */
+export async function createShareLink(
+  db: Db,
+  tripId: string,
+  input: { label?: string; password: string; revealFields?: readonly string[] },
+) {
+  const problem = checkSharePassword(input.password);
+  if (problem) throw new TripRuleError(problem);
+  const label = cleanShareLabel(input.label);
+  const revealFields = cleanRevealFields(input.revealFields);
+  const passwordHash = await hashSharePassword(input.password);
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const [row] = await tx
+      .insert(shareLinks)
+      .values({ tripId, slug: newShareSlug(), label, passwordHash, revealFields })
+      .returning({ id: shareLinks.id, slug: shareLinks.slug });
+    return row;
+  });
+}
+
+/** 修改分享連結的名稱、啟用狀態或開放欄位。重新啟用時一併解除暫停。 */
+export async function updateShareLink(
+  db: Db,
+  tripId: string,
+  linkId: string,
+  input: { label?: string; enabled?: boolean; revealFields?: readonly string[] },
+) {
+  const changes: Partial<typeof shareLinks.$inferInsert> = {};
+  if (input.label !== undefined) changes.label = cleanShareLabel(input.label);
+  if (input.revealFields !== undefined) changes.revealFields = cleanRevealFields(input.revealFields);
+  if (input.enabled !== undefined) {
+    changes.enabled = input.enabled;
+    if (input.enabled) Object.assign(changes, { failedAttempts: 0, lockedUntil: null });
+  }
+  await db.transaction(async (tx) => {
+    await findShareLink(tx, tripId, linkId);
+    if (Object.keys(changes).length) await tx.update(shareLinks).set(changes).where(eq(shareLinks.id, linkId));
+  });
+}
+
+/** 刪除分享連結；已經用這個連結進來的訪客下一次請求就失效。 */
+export async function removeShareLink(db: Db, tripId: string, linkId: string) {
+  await db.transaction(async (tx) => {
+    await findShareLink(tx, tripId, linkId);
+    await tx.delete(shareLinks).where(eq(shareLinks.id, linkId));
+  });
+}
+
+async function findShareLink(tx: Tx, tripId: string, linkId: string) {
+  const [row] = await tx
+    .select({ id: shareLinks.id })
+    .from(shareLinks)
+    .where(and(eq(shareLinks.id, linkId), eq(shareLinks.tripId, tripId)));
+  if (!row) throw new TripRuleError("找不到這個分享連結");
+  return row;
 }
 
 /** 建立或更新這趟行程對某地點的介紹卡。同一地點在同一趟行程只有一張卡。 */
