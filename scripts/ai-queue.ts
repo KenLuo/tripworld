@@ -111,6 +111,29 @@ async function intake() {
   }
 }
 
+/**
+ * 補收漏掉的 ai:ready：事件觸發的執行可能被取消（同時有多個標籤事件時，排隊中的執行會被後來的取代），
+ * 所以每次執行都掃一遍。只收擁有者加上的標籤。
+ */
+async function sweepReady() {
+  const rows = await gh<(Labelled & { number: number; pull_request?: unknown })[]>(
+    `/issues?state=open&labels=${encodeURIComponent(LABELS.ready)}&per_page=100`,
+  );
+  for (const row of rows) {
+    if (row.pull_request) continue;
+    const events: { event: string; label?: { name: string }; actor?: { login: string } }[] = [];
+    for (let page = 1; ; page++) {
+      const batch = await gh<typeof events>(`/issues/${row.number}/events?per_page=100&page=${page}`);
+      events.push(...batch);
+      if (batch.length < 100) break;
+    }
+    const labelled = events.filter((e) => e.event === "labeled" && e.label?.name === LABELS.ready).at(-1);
+    if (labelled?.actor?.login !== owner) continue;
+    await setLabels(row.number, [LABELS.queued], [LABELS.ready, LABELS.failed, LABELS.needsOwner]);
+    console.log(`已補收 #${row.number} 進佇列`);
+  }
+}
+
 type IssueRow = Labelled & { number: number; created_at: string; updated_at: string; pull_request?: unknown };
 
 async function loadItems(): Promise<(QueueItem & { updatedAt: string })[]> {
@@ -218,5 +241,6 @@ async function promote() {
 }
 
 await intake();
+await sweepReady();
 await closeMergedIssues();
 await promote();
