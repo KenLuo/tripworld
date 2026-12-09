@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 
+import { zonedTime } from "@/app/trips/format";
 import { GUEST_COOKIE, GUEST_COOKIE_DAYS, MAX_PASSWORD, unlockShareLink } from "@/auth/share";
 import { getDb } from "@/db/client";
 
@@ -18,7 +19,7 @@ export async function unlockShareAction(slug: string, password: string): Promise
   if (!result.ok) {
     if (result.reason === "unavailable") return { error: "這個分享連結不存在或已停用" };
     if (result.reason === "locked") {
-      const time = result.until.toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Taipei" });
+      const time = zonedTime(result.until.toISOString(), "Asia/Taipei");
       return { error: `密碼輸錯太多次，暫停到 ${time}（台灣時間）後再試` };
     }
     return { error: `密碼不正確，還可以再試 ${result.remaining} 次` };

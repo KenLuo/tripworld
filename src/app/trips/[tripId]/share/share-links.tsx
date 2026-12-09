@@ -22,6 +22,9 @@ export const FIELD_LABELS: Record<SensitiveField, string> = {
 };
 const FIELDS = Object.keys(FIELD_LABELS) as SensitiveField[];
 
+// 暫停時間給擁有者看（出發前多半在台灣），與訪客端的訊息一致，用台灣時間。
+const TAIWAN = "Asia/Taipei";
+
 function suggestPassword(length = 10) {
   const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
   const bytes = crypto.getRandomValues(new Uint8Array(length));
@@ -32,7 +35,7 @@ function shareUrl(slug: string) {
   return `${window.location.origin}/s/${slug}`;
 }
 
-export function ShareLinks({ tripId, timezone, links }: { tripId: string; timezone: string; links: ShareLinkSummary[] }) {
+export function ShareLinks({ tripId, links }: { tripId: string; links: ShareLinkSummary[] }) {
   const [label, setLabel] = useState("");
   const [password, setPassword] = useState("");
   const [reveal, setReveal] = useState<SensitiveField[]>([]);
@@ -61,7 +64,7 @@ export function ShareLinks({ tripId, timezone, links }: { tripId: string; timezo
                   <span className="block truncate font-medium">{link.label || "未命名的連結"}</span>
                   <span className="block truncate text-xs text-muted">
                     {link.enabled ? "使用中" : "已停用"}
-                    {link.lockedUntil && `・輸錯太多次，暫停到 ${zonedTime(link.lockedUntil, timezone)}（當地時間）`}
+                    {link.lockedUntil && `・輸錯太多次，暫停到 ${zonedTime(link.lockedUntil, TAIWAN)}（台灣時間）`}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3 text-xs">
