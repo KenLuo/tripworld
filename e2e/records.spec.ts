@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { Pool } from "pg";
 
 import { E2E_FAMILY_EMAIL, E2E_FAMILY_STORAGE, e2eDatabaseUrl } from "./env";
+import { evidence } from "./evidence";
 
 // 里程碑三 T26：在閱覽頁打卡、寫短文、選擇一的實際地點、補記計畫外的項目；
 // 兩個帳號各自記錄都看得到、不互相覆蓋；每日畫面也看得到記錄。
@@ -86,6 +87,63 @@ test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫�
       "delete from trip_member where trip_id = $1 and user_id = (select id from \"user\" where email = $2)",
       [tripId, E2E_FAMILY_EMAIL],
     );
+    await pool.end();
+  }
+});
+
+test("打卡按鈕：按過的狀態再按一下就取消，有短文的只清掉狀態 #63", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+
+  try {
+    await page.goto(`/trips/${tripId}/view?day=2026-06-06`);
+    const item = choiceItem(page);
+    const checkIn = item.getByRole("group", { name: "打卡" });
+    const asPlanned = checkIn.getByRole("button", { name: "照計畫" });
+
+    // 按一下：記成照計畫，按鈕顯示為已按下
+    await asPlanned.click();
+    await expect(item.getByTestId("record-line")).toHaveCount(1);
+    await expect(item.getByTestId("record-status")).toHaveText("照計畫");
+    await expect(asPlanned).toHaveAttribute("aria-pressed", "true");
+    await evidence(page, "閱覽頁：按下照計畫，按鈕呈按下狀態");
+
+    // 再按一下：取消，不會多一筆
+    await asPlanned.click();
+    await expect(item.getByTestId("record-line")).toHaveCount(0);
+    await expect(item.getByTestId("record-status")).toHaveCount(0);
+    await expect(asPlanned).toHaveAttribute("aria-pressed", "false");
+    await evidence(page, "閱覽頁：再按一次照計畫就取消");
+
+    // 換成其他狀態時照常記錄；再按同一個狀態取消後，回到前一個狀態
+    await asPlanned.click();
+    await expect(item.getByTestId("record-line")).toHaveCount(1);
+    await checkIn.getByRole("button", { name: "跳過" }).click();
+    await expect(item.getByTestId("record-status")).toHaveText("跳過");
+    await expect(item.getByTestId("record-line")).toHaveCount(2);
+    await checkIn.getByRole("button", { name: "跳過" }).click();
+    await expect(item.getByTestId("record-line")).toHaveCount(1);
+    await expect(item.getByTestId("record-status")).toHaveText("照計畫");
+    await expect(asPlanned).toHaveAttribute("aria-pressed", "true");
+
+    // 已加上短文的記錄：取消只清掉狀態，短文保留
+    const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+    await pool.query("update item_record set note = '天氣很好' where trip_id = $1", [tripId]);
+    await pool.end();
+    await page.reload();
+    await expect(item.getByTestId("record-line")).toContainText("天氣很好");
+    await asPlanned.click();
+    await expect(item.getByTestId("record-status")).toHaveCount(0);
+    await expect(item.getByTestId("record-line")).toHaveCount(1);
+    await expect(item.getByTestId("record-line")).toContainText("天氣很好");
+    await evidence(page, "閱覽頁：有短文的記錄取消照計畫後短文保留");
+  } finally {
+    const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+    await pool.query("delete from item_record where trip_id = $1", [tripId]);
     await pool.end();
   }
 });

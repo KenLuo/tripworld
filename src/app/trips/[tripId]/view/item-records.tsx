@@ -2,12 +2,19 @@
 
 import { useState, useTransition } from "react";
 
-import { enqueue } from "@/offline/outbox";
+import { enqueue, forgetSent, removeEntry } from "@/offline/outbox";
 import { readExifTakenAt, shrinkForUpload } from "@/photos/client";
 import type { UnplannedInput } from "@/trip/record-input";
 
 import type { TripRecord } from "@/trip/read";
-import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus, type StatusRecord } from "@/trip/record-status";
+import {
+  itemStatus,
+  RECORD_STATUS_LABELS,
+  type RecordStatus,
+  type StatusRecord,
+  statusUndo,
+  type ToggleRecord,
+} from "@/trip/record-status";
 import type { TravelItem } from "@/trip/travel-view";
 
 import { zonedMonthDayTime } from "../../format";
@@ -99,12 +106,46 @@ export function ItemRecords({
 }) {
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
-  const { put, error } = useEnqueue();
+  const { put, error: enqueueError } = useEnqueue();
+  const { pending: undoing, error: undoError, submit } = useSubmit();
+  const error = enqueueError ?? undoError;
   const pendingRecords = usePendingRecords(item.id);
   const recordable = canRecord && item.kind !== "note";
   if (!recordable && item.records.length === 0 && pendingRecords.length === 0) return null;
 
-  const send = (input: { status?: "as_planned" | "changed" | "skipped"; chosenPlaceId?: string; note?: string }, onDone?: () => void) =>
+  // 打卡按鈕可以取消（#63）：目前狀態是自己按的那一個，再按一下就撤回。
+  const toggleRecords: ToggleRecord[] = [
+    ...item.records.map((r) => ({
+      id: r.id,
+      status: r.status,
+      recordedAt: r.recordedAt,
+      own: r.canEdit,
+      pending: false,
+      hasContent: !!r.note || r.photos.length > 0,
+    })),
+    ...pendingRecords
+      .filter((e) => e.state === "pending")
+      .map((e) => ({
+        id: e.id,
+        status: e.record.status ?? null,
+        recordedAt: e.record.recordedAt,
+        own: true,
+        pending: !e.sentAlready,
+        hasContent: !!e.record.note,
+      })),
+  ];
+  const current = itemStatus(toggleRecords);
+  const press = (status: "as_planned" | "changed" | "skipped") => {
+    const undo = statusUndo(toggleRecords, status);
+    if (!undo) return send({ status });
+    if (undo.action === "cancel") return void removeEntry(undo.recordId);
+    submit(
+      () => (undo.action === "remove" ? removeRecordAction(tripId, undo.recordId) : updateRecordAction(tripId, undo.recordId, { status: null })),
+      () => forgetSent(new Set([undo.recordId])),
+    );
+  };
+
+  const send =(input: { status?: "as_planned" | "changed" | "skipped"; chosenPlaceId?: string; note?: string }, onDone?: () => void) =>
     void put({ kind: "record", itemId: item.id, record: { ...input, id: crypto.randomUUID(), recordedAt: new Date().toISOString() } }).then(
       (ok) => ok && onDone?.(),
     );
@@ -128,8 +169,12 @@ export function ItemRecords({
               <button
                 key={status}
                 type="button"
-                onClick={() => send({ status })}
-                className="min-h-11 rounded-full border border-line bg-paper px-4 text-sm font-medium active:bg-season-soft disabled:opacity-50"
+                onClick={() => press(status)}
+                disabled={undoing}
+                aria-pressed={current === status}
+                className={`min-h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-50 ${
+                  current === status ? "border-season-deep bg-season-soft text-season-deep" : "border-line bg-paper active:bg-season-soft"
+                }`}
               >
                 {RECORD_STATUS_LABELS[status]}
               </button>
