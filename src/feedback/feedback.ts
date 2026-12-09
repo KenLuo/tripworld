@@ -11,6 +11,9 @@ export const FEEDBACK_TYPES = {
 } as const;
 export type FeedbackType = keyof typeof FEEDBACK_TYPES;
 
+/** 打開回饋視窗時預設選的類型：大多數回饋是改善建議（#78）。 */
+export const DEFAULT_FEEDBACK_TYPE: FeedbackType = "improvement";
+
 export const MAX_DESCRIPTION = 4000;
 
 /** 成功建立 issue 後，回饋視窗顯示結果多久自動關閉（毫秒）。 */
