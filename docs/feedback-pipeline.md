@@ -96,7 +96,7 @@
 
 ## 7. 驗收證據與通知
 
-1. **Vercel 預覽網址**（主要依據）：Preview 環境使用獨立的 Neon 資料庫分支。
+1. **Vercel 預覽網址**（主要依據）：Preview 環境使用獨立的 Neon 資料庫分支。驗收留言直接貼出網址（取自 Vercel 在 PR 的留言，分支固定網址）。
 2. **截圖**：AI 為該 issue 新增或修改端對端測試，在關鍵步驟以手機尺寸截圖；workflow 把截圖提交到 `ai-evidence` 分支，在 PR 留言引用。該分支根目錄放 `vercel.json`（`git.deploymentEnabled: false`），不觸發 Vercel 部署。
 3. **錄影**：預設不錄（2026-12-09 擁有者決定）。擁有者在 issue 或留言明確要求時，AI 在結構化輸出回報 `record_video: true`，workflow 以 `AI_EVIDENCE_VIDEO=1` 讓 Playwright 錄影，以 Actions artifact 保存（14 天），PR 留言附連結。
 4. **通知**：workflow 把擁有者設為審查者，由 GitHub App 推播。

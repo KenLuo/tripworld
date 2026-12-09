@@ -230,6 +230,15 @@ jobs:
           ISSUE: ${{ steps.prep.outputs.issue }}
           VIDEO_URL: ${{ steps.video.outputs.artifact-url }}
         run: |
+          # 預覽網址取自 Vercel 在 PR 的留言（分支固定網址，之後修改也指向最新版本）；最多等 3 分鐘。
+          PREVIEW=""
+          for _ in $(seq 18); do
+            PREVIEW=$(gh api "repos/$REPO/issues/$PR/comments?per_page=100" \
+              --jq '[.[] | select(.user.login | startswith("vercel")) | .body] | join("\n")' \
+              | grep -oE 'https://[a-z0-9-]+\.vercel\.app' | head -1 || true)
+            [ -n "$PREVIEW" ] && break
+            sleep 10
+          done
           DIR=test-results/evidence
           DEST="pr-$PR/run-$GITHUB_RUN_ID"
           IMAGES=""
@@ -259,7 +268,7 @@ jobs:
             echo
             cat "$RUNNER_TEMP/summary.md"
             echo
-            echo "- 預覽網址：見 Vercel 的留言（手機可直接操作）"
+            if [ -n "$PREVIEW" ]; then echo "- 預覽網址：$PREVIEW"; else echo "- 預覽網址：Vercel 還沒留言，請看本 PR 上 Vercel 留言的 Preview 連結"; fi
             if [ -n "$VIDEO_URL" ]; then echo "- 錄影：[下載]($VIDEO_URL)（保存 14 天）"; fi
             echo "- [執行紀錄]($RUN_URL)"
             echo
