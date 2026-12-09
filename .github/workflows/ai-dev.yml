@@ -239,6 +239,8 @@ jobs:
               git init --quiet "$WORK" && git -C "$WORK" checkout --quiet --orphan ai-evidence
             fi
             mkdir -p "$WORK/$DEST"
+            # 這個分支只放圖片，不讓 Vercel 部署（否則每次推送都會出現一筆失敗的部署）。
+            echo '{"git":{"deploymentEnabled":false}}' > "$WORK/vercel.json"
             cp "$DIR"/*.png "$WORK/$DEST/"
             git -C "$WORK" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" add .
             git -C "$WORK" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "PR #$PR 的驗收截圖"
