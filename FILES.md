@@ -38,6 +38,7 @@
 | Z | 12/09 | 里程碑二 T22 長行程的瀏覽檢查（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #35 |
 | AA | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | #36 |
 | AB | 12/09 | 里程碑二 T23 示意插畫（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #37 |
+| AC | 12/09 | 回饋自動開發流程：規格與步驟 1 畫面回饋（Claude Code 雲端工作階段） | 分支 `claude/relaxed-knuth-d3ufc2` | 待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -265,6 +266,17 @@
 | `src/app/_ui/busy-overlay.tsx` | 等待 AI 時凍結整頁的遮罩與動畫 | U |
 | `src/app/_ui/linked-text.tsx`、`linked-text.test.ts` | 文字中的網址變成可點的連結；測試 2 項 | U |
 
+## 4.12 畫面回饋
+
+| 路徑 | 用途 | 產出 |
+|---|---|---|
+| `src/feedback/feedback.ts` | 回饋內容驗證、整理成 GitHub issue、呼叫 GitHub、設定讀取 | AC |
+| `src/feedback/feedback.test.ts` | 回饋的權限、驗證、issue 內容、設定與 GitHub 呼叫，11 項 | AC |
+| `src/app/api/feedback/route.ts` | 回饋的路由處理器，只有系統擁有者（管理者）可以送 | AC |
+| `src/app/_ui/feedback-button.tsx` | 頂端列的「回饋」按鈕與對話框 | AC |
+| `e2e/feedback.spec.ts` | 回饋的端對端測試 | AC |
+| `e2e/fake-github.mjs` | 端對端測試時攔下送往假 repo 的建立 issue 請求 | AC |
+
 ## 4.10 提案引擎
 
 | 路徑 | 用途 | 產出 |
@@ -350,6 +362,7 @@
 | `docs/seed-data.md` | 種子資料的用法、對應方式與無法表達的內容 | H |
 | `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |
 | `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正，I 更新 Google Cloud 狀態與 `ADMIN_EMAILS` |
+| `docs/feedback-pipeline.md` | 回饋自動開發流程規格（畫面回饋、GitHub issue、AI 開發、驗收合併） | AC |
 | `docs/claude-code-edition.md` | Claude Code 版外掛的說明 | 另一個工作階段撰寫；C 入庫 |
 | `docs/reference/hiroshima-trip-data.js` | 廣島行程（2026 年）的原始資料，供 T6 使用 | 11/27 自擁有者提供的離線網頁檔解出；F 入庫 |
 | `docs/reference/bangkok-trip-data.js` | 曼谷行程的原始資料，供 T6 使用 | 11/27 讀取的 artifact；F 轉錄入庫 |

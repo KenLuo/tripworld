@@ -30,6 +30,18 @@
 - 私有程式庫 `tripworld`，帳號開啟兩步驟驗證。
 - 若要讓 AI 開發工具直接提交，需在其 GitHub 連接設定中把這個程式庫納入允許清單；新建的私有程式庫不會自動加入。
 
+### 1.1 畫面回饋（docs/feedback-pipeline.md）
+
+- 建立一把 fine-grained personal access token：Repository access 只選 `tripworld`，Permissions 只開 Issues「Read and write」，設定到期日。
+- 放進 Vercel 環境變數，只放正式環境（預覽環境沒有登入，用不到）。
+
+| 環境變數 | 內容 |
+|---|---|
+| `GITHUB_FEEDBACK_TOKEN` | 上述權杖 |
+| `GITHUB_FEEDBACK_REPO` | 選填，`owner/repo`；沒有設定時用 Vercel 提供的 repo 資訊 |
+
+- 只有正式環境送出的回饋會加上 `ai:ready` 標籤、交給 AI 開發；本機開發時送出的只建立 issue。
+
 ## 2. Vercel
 
 - 網址：https://vercel.com
@@ -169,6 +181,7 @@
 - [x] OAuth 同意畫面維持測試中，測試使用者已加入
 - [x] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] `CRON_SECRET` 已加入 Vercel（正式環境）
+- [ ] `GITHUB_FEEDBACK_TOKEN` 已加入 Vercel（正式環境），權杖只開 `tripworld` 的 Issues 讀寫
 - [x] R2 四個變數已加入 Vercel
 - [x] `OPENAI_API_KEY`、`GEMINI_API_KEY` 已加入 Vercel
 - [ ] 示意插畫試產後設定 `ILLUSTRATION_PROVIDER`

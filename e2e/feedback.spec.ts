@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test";
+
+import { E2E_FAMILY_STORAGE } from "./env";
+
+// 畫面上的回饋（docs/feedback-pipeline.md）：系統擁有者從頂端列送出回饋，建立 GitHub issue；
+// 家人看不到回饋按鈕，直接呼叫端點也被拒絕。
+
+test("回饋：擁有者送出後建立 issue；家人看不到也不能送", async ({ page, browser }) => {
+  await page.goto("/trips");
+  const header = page.locator("header");
+  await header.getByRole("button", { name: "回饋" }).click();
+  const dialog = page.getByTestId("feedback-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("目前頁面（/trips）");
+  await expect(dialog.getByRole("button", { name: "送出" })).toBeDisabled();
+
+  await dialog.getByText("改善建議").click();
+  await dialog.getByRole("textbox").fill("行程列表希望可以依出發日排序");
+  await dialog.getByRole("button", { name: "送出" }).click();
+  await expect(dialog.getByRole("status")).toContainText("已送出，建立了 #7");
+  await expect(dialog.getByRole("textbox")).toHaveValue("");
+  await dialog.getByRole("button", { name: "關閉回饋" }).click();
+  await expect(dialog).toBeHidden();
+
+  const familyContext = await browser.newContext({ storageState: E2E_FAMILY_STORAGE });
+  const family = await familyContext.newPage();
+  await family.goto("/trips");
+  await expect(family.locator("header").getByRole("button", { name: "登出" })).toBeVisible();
+  await expect(family.locator("header").getByRole("button", { name: "回饋" })).toHaveCount(0);
+  const response = await family.request.post("/api/feedback", {
+    data: { type: "bug", description: "x", path: "/", viewport: { width: 1, height: 1 } },
+  });
+  expect(response.status()).toBe(403);
+  await familyContext.close();
+});

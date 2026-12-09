@@ -150,6 +150,14 @@ export function assertAdmin(actor: Actor): asserts actor is Extract<Actor, { kin
   if (actor.kind !== "user" || !actor.isAdmin) throw new PermissionError("只有管理者可以進行這個操作");
 }
 
+/**
+ * 畫面上的回饋（docs/feedback-pipeline.md）：回饋會成為 AI 開發的工作指示，第一版只給系統擁有者，
+ * 也就是管理者。行程的「擁有者」角色不算：家人自己建立行程也會成為那趟的擁有者。
+ */
+export function assertCanSendFeedback(actor: Actor): asserts actor is Extract<Actor, { kind: "user" }> {
+  if (actor.kind !== "user" || !actor.isAdmin) throw new PermissionError("目前只有系統擁有者可以送出回饋");
+}
+
 /** 願望清單屬於個人：只有本人可以檢視與修改。 */
 export async function assertCanOnWishItem(db: Db, actor: Actor, wishItemId: string) {
   if (actor.kind !== "user") throw new PermissionError("請先登入");

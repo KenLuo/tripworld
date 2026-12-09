@@ -31,5 +31,8 @@ export function serverEnv() {
     R2_ACCESS_KEY_ID: "e2e-key-id",
     R2_SECRET_ACCESS_KEY: E2E_R2_SECRET,
     R2_BUCKET: "e2e-bucket",
+    // 回饋：假的 repo，建立 issue 的請求由 e2e/fake-github.mjs 攔截回應。
+    GITHUB_FEEDBACK_TOKEN: "e2e-only-github-token-not-real",
+    GITHUB_FEEDBACK_REPO: "e2e-owner/e2e-repo",
   };
 }

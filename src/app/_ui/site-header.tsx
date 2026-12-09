@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getCurrentUser } from "@/auth/session";
 
 import { SignOutButton } from "../sign-out-button";
+import { FeedbackButton } from "./feedback-button";
 import { SeasonLogo } from "./logo";
 
 // 全站頂端列：品牌、主要導覽、登入狀態。登入狀態在請求時才讀取，放在 Suspense 內。
@@ -42,6 +43,8 @@ async function UserNav() {
         <span className="sm:hidden">願望</span>
         <span className="hidden sm:inline">願望清單</span>
       </Link>
+      {/* 回饋只給系統擁有者（管理者），見 docs/feedback-pipeline.md */}
+      {user.isAdmin && <FeedbackButton />}
       {user.isAdmin && (
         <Link href="/admin/usage" className="hidden rounded-full px-3 py-1.5 hover:bg-card sm:inline">
           管理
