@@ -26,7 +26,12 @@ export function PlaceCards({
   aiButton?: React.ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const shown = places.filter((p) => (filter === "all" ? true : filter === "with" ? !!p.card : !p.card));
+  // 長行程（T22）：依城市段篩選，城市依第一次排到的日期排序（列表本身已依日期排序）。
+  const cities = useMemo(() => [...new Set(places.map((p) => p.city).filter((c): c is string => !!c))], [places]);
+  const [city, setCity] = useState<string | null>(null);
+  const shown = places.filter(
+    (p) => (filter === "all" ? true : filter === "with" ? !!p.card : !p.card) && (city === null || p.city === city),
+  );
   const groups = useMemo(() => {
     const map = new Map<string, TripPlaceCard[]>();
     for (const place of shown) {
@@ -67,6 +72,25 @@ export function PlaceCards({
           ))}
         </div>
       </div>
+
+      {cities.length > 1 && (
+        <div className="-mt-3 flex gap-1.5 overflow-x-auto pb-1" role="radiogroup" aria-label="依城市篩選">
+          {[null, ...cities].map((value) => (
+            <button
+              key={value ?? "all"}
+              type="button"
+              role="radio"
+              aria-checked={city === value}
+              onClick={() => setCity(value)}
+              data-testid="place-city-filter"
+              className={`shrink-0 rounded-full px-3 py-1 text-sm whitespace-nowrap ${city === value ? "bg-ink text-paper" : "border border-line bg-card text-muted"}`}
+            >
+              {value ?? "所有城市"}
+              {value && <span className="ml-1 text-xs opacity-70">{places.filter((p) => p.city === value).length}</span>}
+            </button>
+          ))}
+        </div>
+      )}
 
       {aiButton}
 

@@ -8,6 +8,7 @@ import type { TripArrangement } from "@/bookings/bookings";
 import { initialDayDate, todayIn } from "@/trip/today";
 import type { TravelDay, TravelItem, TravelView as TravelData } from "@/trip/travel-view";
 
+import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui/city-jump";
 import { CloudIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
@@ -159,10 +160,18 @@ function DayStrip({
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [selected]);
+  const stops = days.length >= CITY_JUMP_MIN_DAYS ? cityStops(days, (d) => d.city, (d) => d.date) : [];
+  const currentStop = stopKeyAt(
+    stops,
+    days.findIndex((d) => d.date === selected),
+  );
   return (
-    <nav aria-label="選擇日期" className="sticky top-0 z-10 -mx-4 bg-paper/95 px-4 py-2 backdrop-blur">
-      <ol className="flex gap-2 overflow-x-auto pb-1">
-        {days.map((d) => {
+    <nav aria-label="選擇日期" className="sticky top-14 z-10 -mx-4 bg-paper/95 px-4 py-2 backdrop-blur">
+      <CityJump stops={stops} currentKey={currentStop} onJump={onSelect} className="mb-2" />
+      {/* 長行程只列目前城市的日子並換行，整列都看得到；短行程維持橫向捲動。 */}
+      <ol className={`flex gap-2 pb-1 ${stops.length ? "flex-wrap" : "overflow-x-auto"}`}>
+        {days.map((d, index) => {
+          if (stops.length && stopKeyAt(stops, index) !== currentStop) return null;
           const current = d.date === selected;
           return (
             <li key={d.id} className={`${seasonClass(seasonOf(d.date, timezone))} shrink-0`}>
@@ -179,7 +188,7 @@ function DayStrip({
                   {d.date === today && "・今天"}
                 </span>
                 <span className="text-sm font-medium whitespace-nowrap">{shortDate(d.date)}</span>
-                <span className="text-xs text-muted">{d.city}</span>
+                {!stops.length && <span className="text-xs text-muted">{d.city}</span>}
               </button>
             </li>
           );

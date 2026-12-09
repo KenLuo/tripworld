@@ -37,7 +37,7 @@
 | `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
-| `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`） |
+| `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
 | `src/db/schema.ts` | 資料表定義（32 張；訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
@@ -62,7 +62,7 @@
 | `src/places/timezones.ts` | 依城市名稱判斷時區與英文名稱（常見旅遊城市對照表 `timezone-data.ts`） |
 | `src/places/airports.ts` | 出發地機場對照表；依連線位置推定預設機場（台灣為桃園） |
 | `src/trip/travel.ts` | 往返日期推算：離家日、抵達、搭回程、回到家 |
-| `src/seed/` | 舊行程種子資料（廣島、曼谷）與載入程式，說明見 `docs/seed-data.md` |
+| `src/seed/` | 舊行程種子資料（廣島、曼谷）與載入程式，說明見 `docs/seed-data.md`；`long-trip.ts` 是端對端測試用的 26 天長行程（程式產生，不列入範例行程） |
 | `src/test/db.ts` | 測試用臨時資料庫 |
 | `e2e/`、`playwright.config.ts` | 端對端測試（Playwright，手機尺寸）；`e2e/prepare.ts` 重建測試資料庫並以資料庫直接建立登入狀態 |
 | `drizzle/` | 遷移檔，由 `npm run db:generate` 產生，不手改 |
