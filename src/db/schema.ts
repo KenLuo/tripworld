@@ -652,6 +652,8 @@ export const shareLinks = pgTable("share_link", {
     .notNull()
     .references(() => trips.id, { onDelete: "cascade" }),
   slug: text().notNull().unique(),
+  // 擁有者自己看的名稱，例如「給爸媽」。
+  label: text().notNull().default(""),
   // 只存雜湊，不存密碼本身。
   passwordHash: text().notNull(),
   enabled: boolean().notNull().default(true),
@@ -829,3 +831,18 @@ export const quotas = pgTable("quota", {
   scope: quotaScope().primaryKey(),
   limit: integer().notNull(),
 });
+
+// ---------- 天氣（T20） ----------
+
+// 每趟行程每天呼叫天氣服務的次數，用來限制用量（每趟每天上限見 src/weather/service.ts）。
+export const weatherUsage = pgTable(
+  "weather_usage",
+  {
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    usedOn: date({ mode: "string" }).notNull(),
+    calls: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.usedOn] })],
+);

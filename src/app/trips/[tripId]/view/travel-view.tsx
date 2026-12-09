@@ -16,9 +16,10 @@ import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
 import { TipSectionView } from "../tips/tip-sections";
+import { OfflineNotice } from "./offline-notice";
 
 // 手機閱覽頁（T17）：帶出門看的唯讀畫面。手機直式優先；旅途中一打開就是今天。
-// 只用伺服器給的一份資料畫面，之後離線（T18）可以直接換成存在手機上的那一份。
+// 只用伺服器給的一份資料畫面；離線時（T18）Service Worker 給的是手機上存的那一頁，資料一樣在頁面裡。
 
 const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
 
@@ -27,8 +28,10 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
   // 伺服器繪製時先顯示指定的日子或第一天，到了瀏覽器再依當地日期跳到今天，避免伺服器與手機的時間不一致。
   const [selected, setSelected] = useState(() => (initialDate && dates.includes(initialDate) ? initialDate : (dates[0] ?? null)));
   useEffect(() => {
-    if (initialDate && dates.includes(initialDate)) return;
-    const start = initialDayDate(dates, todayIn(data.trip.timezone));
+    // 離線時拿到的是手機上存的那一頁，網址上的日子以瀏覽器的網址為準。
+    const fromUrl = new URL(window.location.href).searchParams.get("day");
+    const asked = fromUrl ?? initialDate;
+    const start = asked && dates.includes(asked) ? asked : initialDayDate(dates, todayIn(data.trip.timezone));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 今天的日期只有在瀏覽器才知道
     if (start) setSelected(start);
     // 只在第一次載入時決定。
@@ -51,9 +54,13 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
 
   return (
     <div className={`${seasonClass(season)} mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-4 pb-16`} data-testid="travel-view">
+      <OfflineNotice generatedAt={data.generatedAt} />
+
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl leading-tight">{data.trip.title}</h1>
+          <h1 className="font-display text-2xl leading-tight" data-testid="travel-trip-title">
+            {data.trip.title}
+          </h1>
           {data.trip.subtitle && <p className="text-sm text-muted">{data.trip.subtitle}</p>}
         </div>
         {data.canEdit && (
@@ -128,7 +135,9 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
         </section>
       )}
 
-      <p className="text-center text-xs text-muted">資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}</p>
+      <p className="text-center text-xs text-muted" data-testid="travel-updated">
+        資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}
+      </p>
     </div>
   );
 }

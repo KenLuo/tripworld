@@ -30,4 +30,10 @@ describe("logoSvg", () => {
     expect(logoSvg("winter")).toContain('rx="15"');
     expect(logoSvg("winter", { compact: true })).toContain('rx="14"');
   });
+
+  it("maskable 版滿版並把圖形縮進中央安全範圍", () => {
+    const svg = logoSvg("summer", { maskable: true });
+    expect(svg).toContain('rx="0"');
+    expect(svg).toContain("scale(0.8)");
+  });
 });

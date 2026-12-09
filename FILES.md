@@ -32,7 +32,10 @@
 | U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
 | V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批；里程碑二 T17 手機閱覽頁、T21 行程資訊頁（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #31 |
-| W | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | 待建立 |
+| W | 12/08 | 里程碑二 T18 離線：Service Worker、加入主畫面、離線提示（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #32 |
+| X | 12/09 | 里程碑二 T19 密碼分享（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #33 |
+| Y | 12/09 | 里程碑二 T20 天氣預報（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #34 |
+| Z | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | 待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -68,12 +71,11 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `src/app/layout.tsx` | 根版面，語系 `zh-Hant`，系統字型 | A |
-| `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J、W 修改 |
+| `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J、Z 修改 |
 | `src/app/globals.css` | 全域樣式與字型設定 | A |
 | `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
-| `public/favicon.ico` | 只給直接索取 `/favicon.ico` 的程式的備用圖示（不隨季節變） | A 建立，W 更換並移出 `src/app/` |
-| `src/app/brand/icon-response.tsx` | 網站圖示的回應：依當天季節產生 SVG 或 PNG，快取一小時 | W |
-| `src/app/brand/icon.svg/route.ts`、`icon.png/route.ts`、`apple-icon.png/route.ts` | 分頁圖示（向量、32px）與加入主畫面圖示（180px），網址固定、內容隨季節 | W |
+| `public/favicon.ico` | 只給直接索取 `/favicon.ico` 的程式的備用圖示（不隨季節變） | A 建立，Z 更換並移出 `src/app/` |
+| `src/app/brand/[file]/route.tsx` | 網站與主畫面圖示（`icon.svg`、32／180／192／512px、maskable），網址固定、內容依當天季節產生，快取一小時 | Z |
 | `public/file.svg`、`globe.svg`、`next.svg`、`vercel.svg`、`window.svg` | 範本預設圖檔，未使用 | A |
 
 ## 4. 資料庫
@@ -129,6 +131,20 @@
 | `src/trip/read.ts` | 畫面用的讀取查詢 | J |
 | `src/trip/travel-view.ts`、`src/trip/travel-view.test.ts`、`src/trip/today.ts` | 手機閱覽頁的整趟資料（依權限過濾、不含座標）與今天的判斷；測試 5 項（4 項需要資料庫） | V |
 | `src/app/trips/[tripId]/view/page.tsx`、`travel-view.tsx` | 手機閱覽頁（T17） | V |
+| `public/sw.js` | Service Worker（T18）：閱覽頁與行程列表先連網、連不上用存的那一份；網站程式存過直接用；沒存過的頁面顯示離線清單 | W |
+| `src/app/_ui/service-worker.tsx` | 註冊 Service Worker（正式建置）、登出與登入前清除存的頁面 | W |
+| `src/app/trips/[tripId]/view/offline-notice.tsx` | 離線提示與恢復連線後自動更新 | W |
+| `src/app/manifest.ts` | 加入主畫面的設定；圖示指向 `src/app/brand/` 的季節標誌 | W 建立，Z 修改（原 `public/icons/` 圖示移除） |
+| `e2e/offline.spec.ts` | 離線的端對端測試，1 項 | W |
+| `src/auth/share.ts`、`share.test.ts` | 密碼分享（T19）：密碼雜湊、解鎖與嘗試次數、訪客憑證的簽章；測試 8 項（5 項需要資料庫） | X |
+| `src/app/s/[slug]/` | 訪客的分享頁：輸入密碼、唯讀閱覽頁 | X |
+| `src/app/trips/[tripId]/share/` | 擁有者管理分享連結的畫面與 Server Action | X |
+| `drizzle/0012_share_link_label.sql` | 分享連結的名稱欄位 | X |
+| `e2e/share.spec.ts` | 密碼分享的端對端測試，1 項 | X |
+| `src/weather/provider.ts`、`service.ts`、`window.ts`、`service.test.ts` | 天氣預報（T20）：Open-Meteo 呼叫、七天內的日子與上限、日期範圍；測試 7 項（4 項需要資料庫） | Y |
+| `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |
+| `src/app/trips/[tripId]/days/weather-actions.ts` | 每日畫面「更新天氣」的 Server Action | Y |
+| `drizzle/0013_weather_usage.sql` | 天氣用量資料表 | Y |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |
@@ -243,9 +259,9 @@
 |---|---|---|
 | `src/app/globals.css` | 語意色、季節配色、共用表單樣式、深色模式 | A 建立，K 改寫 |
 | `src/app/layout.tsx` | 根版面與頂端列 | A 建立，K 修改 |
-| `src/app/_ui/site-header.tsx` | 全站頂端列 | K 建立，W 修改 |
-| `src/app/_ui/logo-art.ts`、`logo-art.test.ts` | 標誌圖形的唯一來源：從家出發、經過每天的停留點、抵達目的地；四季配色與小圖案（春櫻、夏日、秋葉、冬雪）、依台灣日期判斷季節；測試 4 項 | W |
-| `src/app/_ui/logo.tsx` | 標誌元件：指定季節的 `LogoMark`、請求時取當季的 `SeasonLogo` | W |
+| `src/app/_ui/site-header.tsx` | 全站頂端列 | K 建立，Z 修改 |
+| `src/app/_ui/logo-art.ts`、`logo-art.test.ts` | 標誌圖形的唯一來源：從家出發、經過每天的停留點、抵達目的地；四季配色與小圖案（春櫻、夏日、秋葉、冬雪）、依台灣日期判斷季節；測試 5 項 | Z |
+| `src/app/_ui/logo.tsx` | 標誌元件：指定季節的 `LogoMark`、請求時取當季的 `SeasonLogo` | Z |
 | `src/app/_ui/icons.tsx` | 線條圖示 | K |
 | `src/app/_ui/season.ts` | 依日期與時區判斷季節 | K |
 | `src/app/_ui/number-field.tsx` | 數字欄位：清空時維持空白，不會變成 0 | K |

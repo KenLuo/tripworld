@@ -24,6 +24,8 @@ export type LogoVariant = {
   compact?: boolean;
   /** 滿版不留圓角（給 iOS 主畫面圖示，由系統自行裁切）。 */
   fullBleed?: boolean;
+  /** 滿版且圖形縮到中央 80%，給 Android 自行裁切形狀的主畫面圖示（maskable）。 */
+  maskable?: boolean;
 };
 
 /** 依日期（YYYY-MM-DD）決定標誌用的季節，以台灣當地日期為準。 */
@@ -86,9 +88,9 @@ function motif(season: Season, p: Palette, cx: number, cy: number, s: number) {
 }
 
 /** 產生標誌的 SVG 字串（viewBox 64×64）。 */
-export function logoSvg(season: Season, { compact = false, fullBleed = false }: LogoVariant = {}) {
+export function logoSvg(season: Season, { compact = false, fullBleed = false, maskable = false }: LogoVariant = {}) {
   const p = PALETTES[season];
-  const rx = fullBleed ? 0 : compact ? 14 : 15;
+  const rx = fullBleed || maskable ? 0 : compact ? 14 : 15;
   const body = compact
     ? `<path d="M14 50 C 28 50, 30 40, 24 37" fill="none" stroke="${p.route}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.01 10"/>` +
       `<circle cx="14" cy="50" r="6" fill="${p.route}"/>` +
@@ -100,5 +102,6 @@ export function logoSvg(season: Season, { compact = false, fullBleed = false }: 
       `<path d="M45 9c-7.2 0-12.5 5.4-12.5 12.2 0 8.8 12.5 19.3 12.5 19.3s12.5-10.5 12.5-19.3C57.5 14.4 52.2 9 45 9z" fill="${p.pin}"/>` +
       `<circle cx="45" cy="21.4" r="4.6" fill="${p.bg}"/>` +
       motif(season, p, 17, 17.5, 16);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%"><rect width="64" height="64" rx="${rx}" fill="${p.bg}"/>${body}</svg>`;
+  const content = maskable ? `<g transform="translate(6.4 6.4) scale(0.8)">${body}</g>` : body;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%"><rect width="64" height="64" rx="${rx}" fill="${p.bg}"/>${content}</svg>`;
 }

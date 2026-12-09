@@ -71,7 +71,7 @@ export async function tripStays(db: Db, view: TripView) {
   ).map((stay, index) => ({ ...stay, segmentId: view.segments[index].id }));
 }
 
-/** 行程的已確定安排（依日期排序）與日期衝突。看不到敏感欄位的人拿不到訂位代號與費用。 */
+/** 行程的已確定安排（依日期排序）與日期衝突。看不到敏感欄位的人拿不到訂位代號與費用；訪客拿不到備註。 */
 export async function listTripArrangements(db: Db, actor: Actor, tripId: string) {
   await assertCanOnTrip(db, actor, tripId, "trip.view");
   const access = await getTripAccess(db, actor, tripId);
@@ -88,6 +88,8 @@ export async function listTripArrangements(db: Db, actor: Actor, tripId: string)
           confirmationCode: access.canSee("confirmationCode") ? a.confirmationCode : undefined,
           costAmount: access.canSee("cost") ? a.costAmount : undefined,
           costCurrency: access.canSee("cost") ? a.costCurrency : undefined,
+          // 備註是自由文字（確認信解析時可能含代號、座位、房號），訪客一律看不到。
+          note: access.can("trip.viewSensitive") ? a.note : undefined,
         },
       ];
     }),
