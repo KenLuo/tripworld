@@ -297,7 +297,11 @@ function DayNav({
     days.findIndex((d) => d.id === selectedId),
   );
   return (
-    <nav aria-label="選擇日期" className="min-w-0 lg:sticky lg:top-20 lg:self-start">
+    // 手機上捲動時日期列固定在頂端列下方；寬螢幕是左側直列，固定在頂端列下方。
+    <nav
+      aria-label="選擇日期"
+      className="sticky top-14 z-20 -mx-4 min-w-0 bg-paper/95 px-4 py-2 backdrop-blur lg:top-20 lg:mx-0 lg:self-start lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none"
+    >
       {/* 寬螢幕的日期列已依城市分段，城市快捷列只在手機顯示。 */}
       <CityJump stops={stops} currentKey={currentStop} onJump={onSelect} className="mb-2 lg:hidden" />
       {/* 手機上的長行程只列目前城市的日子並換行；寬螢幕維持完整的直向列表。 */}
