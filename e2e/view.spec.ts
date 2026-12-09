@@ -42,3 +42,21 @@ test("手機閱覽頁：從行程頁「帶出門看」進入，切換日期、�
   await view(page).getByRole("link", { name: "回到規劃" }).click();
   await expect(page).toHaveURL(/\/days\?day=2026-06-05/);
 });
+
+test("手機閱覽頁：直接打開某一天，伺服器繪製與瀏覽器接手一致（沒有 hydration 錯誤）", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`/trips/${tripId}/view?day=2026-06-06`);
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/6（六）");
+  // 時間以行程時區、固定格式顯示（不依各環境的語系資料）
+  await expect(view(page).getByTestId("travel-updated")).toHaveText(/^資料更新於 \d{4}\/\d{1,2}\/\d{1,2} \d{2}:\d{2}（當地時間）$/);
+  await page.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
+});

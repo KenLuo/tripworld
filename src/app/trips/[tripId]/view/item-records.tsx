@@ -6,6 +6,7 @@ import type { TripRecord } from "@/trip/read";
 import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus } from "@/trip/record-status";
 import type { TravelItem } from "@/trip/travel-view";
 
+import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { addRecordAction, addUnplannedAction, removeRecordAction, updateRecordAction, type UnplannedInput } from "./record-actions";
 
@@ -50,12 +51,6 @@ export function StatusBadge({ records }: { records: TripRecord[] }) {
     <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[status]}`} data-testid="record-status">
       {RECORD_STATUS_LABELS[status]}
     </span>
-  );
-}
-
-function recordTime(iso: string, timezone: string) {
-  return new Intl.DateTimeFormat("zh-TW", { timeZone: timezone, month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(
-    new Date(iso),
   );
 }
 
@@ -176,7 +171,7 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
         <span className="font-medium text-ink">{record.recorderName ?? "已離開的成員"}</span>
         {record.status && <span className={`rounded-full px-2 py-0.5 ${STATUS_STYLE[record.status]}`}>{RECORD_STATUS_LABELS[record.status]}</span>}
         {chosen && <span>去了{chosen}</span>}
-        <span className="tabular-nums">{recordTime(record.recordedAt, timezone)}</span>
+        <span className="tabular-nums">{zonedMonthDayTime(record.recordedAt, timezone)}</span>
         {record.canEdit && !editing && (
           <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2">
             修改

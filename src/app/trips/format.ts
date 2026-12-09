@@ -14,6 +14,43 @@ export function shortDate(isoDate: string) {
   return `${m}/${d}（${WEEKDAYS[weekday]}）`;
 }
 
+/**
+ * 時間點在某個時區的日期與時間的各部分（數字）。
+ * 只取 Intl 算出的數字、自己組字串：Node 與瀏覽器內建的語系資料不同版本，
+ * 例如 toLocaleString("zh-TW") 在 Node 用細空格（U+2009）、Chromium 用一般空格，伺服器繪製與瀏覽器對不上。
+ */
+function zonedParts(iso: string, timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute") };
+}
+
+/** 2026-12-09T07:24:32Z（Asia/Taipei）→ 2026/12/9 15:24。伺服器與瀏覽器結果一致。 */
+export function zonedDateTime(iso: string, timezone: string) {
+  const p = zonedParts(iso, timezone);
+  return `${p.year}/${p.month}/${p.day} ${p.hour}:${p.minute}`;
+}
+
+/** 2026-12-09T07:24:32Z（Asia/Taipei）→ 2026/12/9。 */
+export function zonedDate(iso: string, timezone: string) {
+  const p = zonedParts(iso, timezone);
+  return `${p.year}/${p.month}/${p.day}`;
+}
+
+/** 2026-12-09T07:24:32Z（Asia/Taipei）→ 12/9 15:24（省略年份）。 */
+export function zonedMonthDayTime(iso: string, timezone: string) {
+  const p = zonedParts(iso, timezone);
+  return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+}
+
 /** 依出發日與各段晚數推算每段的入住日與退房日。 */
 export function segmentDates(startDate: string, nights: readonly number[]) {
   let before = 0;
