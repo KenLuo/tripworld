@@ -285,7 +285,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
         </div>
       </div>
       {card && open && <Card tripId={data.trip.id} place={card} canEdit={false} />}
-      <ItemRecords tripId={data.trip.id} timezone={data.trip.timezone} item={item} canRecord={data.canRecord} />
+      <ItemRecords tripId={data.trip.id} timezone={data.trip.timezone} item={item} canRecord={data.canRecord} photosEnabled={data.photosEnabled} />
     </li>
   );
 }

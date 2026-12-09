@@ -1,13 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+
+import { readExifTakenAt, shrinkForUpload } from "@/photos/client";
 
 import type { TripRecord } from "@/trip/read";
 import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus } from "@/trip/record-status";
 import type { TravelItem } from "@/trip/travel-view";
 
 import { KIND_META } from "../days/kinds";
-import { addRecordAction, addUnplannedAction, removeRecordAction, updateRecordAction, type UnplannedInput } from "./record-actions";
+import { addRecordAction, addUnplannedAction, removePhotoAction, removeRecordAction, updateRecordAction, type UnplannedInput } from "./record-actions";
 
 // 旅途記錄（里程碑三 T26）：閱覽頁項目上的打卡、擇一的實際選擇、短文，以及補記計畫外的項目。
 // 單手操作：狀態按一下就送出。記錄識別碼在手機端產生，重送不會重複。
@@ -64,11 +67,13 @@ export function ItemRecords({
   timezone,
   item,
   canRecord,
+  photosEnabled = false,
 }: {
   tripId: string;
   timezone: string;
   item: TravelItem;
   canRecord: boolean;
+  photosEnabled?: boolean;
 }) {
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
@@ -112,6 +117,7 @@ export function ItemRecords({
             >
               寫短文
             </button>
+            {photosEnabled && <AddPhotos tripId={tripId} itemId={item.id} />}
           </div>
           {item.choices.length > 1 && (
             <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="實際去了哪裡">
@@ -216,12 +222,98 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
       ) : (
         record.note && <p className="whitespace-pre-line text-ink/90">{record.note}</p>
       )}
+      {record.photos.length > 0 && (
+        <ul className="grid grid-cols-3 gap-1.5" aria-label="照片">
+          {record.photos.map((photo) => (
+            <li key={photo.id} className="relative" data-testid="record-photo">
+              <a href={photo.url} target="_blank" rel="noreferrer" aria-label="看大圖">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.thumbUrl} alt="旅途照片" loading="lazy" className="aspect-square w-full rounded-lg bg-card object-cover" />
+              </a>
+              {photo.canDelete && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    if (confirm("刪除這張照片？")) submit(() => removePhotoAction(tripId, photo.id));
+                  }}
+                  aria-label="刪除照片"
+                  className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-ink/60 text-sm text-paper"
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {error && (
         <p role="alert" className="text-xs text-danger">
           {error}
         </p>
       )}
     </li>
+  );
+}
+
+/**
+ * 加照片（T27）：可一次選多張，依序縮小、上傳；同一批放在同一筆記錄。
+ * 用路由處理器上傳（Server Action 的大小上限 1 MB），完成後重新取得頁面資料。
+ */
+function AddPhotos({ tripId, itemId }: { tripId: string; itemId: string }) {
+  const router = useRouter();
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function upload(files: File[]) {
+    setError(null);
+    let recordId: string | undefined;
+    try {
+      for (const [index, file] of files.entries()) {
+        setProgress(`上傳中 ${index + 1}/${files.length}`);
+        const takenLocal = file.type === "image/jpeg" ? readExifTakenAt(await file.slice(0, 256 * 1024).arrayBuffer()) : undefined;
+        const form = new FormData();
+        form.set("file", await shrinkForUpload(file), "photo.jpg");
+        form.set("itemId", itemId);
+        if (recordId) form.set("recordId", recordId);
+        if (takenLocal) form.set("takenLocal", takenLocal);
+        const response = await fetch(`/api/trips/${tripId}/photos`, { method: "POST", body: form });
+        const result = (await response.json().catch(() => ({}))) as { recordId?: string; error?: string };
+        if (!response.ok || !result.recordId) throw new Error(result.error ?? "上傳失敗，請再試一次");
+        recordId = result.recordId;
+      }
+    } catch (err) {
+      setError(navigator.onLine ? (err instanceof Error ? err.message : "上傳失敗，請再試一次") : OFFLINE_MESSAGE);
+    } finally {
+      setProgress(null);
+      if (recordId) router.refresh();
+    }
+  }
+
+  return (
+    <>
+      <label className={`flex min-h-11 cursor-pointer items-center rounded-full px-3 text-sm text-season-deep underline underline-offset-2 ${progress ? "pointer-events-none opacity-50" : ""}`}>
+        {progress ?? "加照片"}
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          className="sr-only"
+          aria-label="加照片"
+          disabled={!!progress}
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            if (files.length) void upload(files);
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="w-full text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 import type { Actor } from "@/auth/permissions";
 import { listTripArrangements, type TripArrangement } from "@/bookings/bookings";
 import type { Db } from "@/db/client";
+import { storageConfigFromEnv } from "@/storage/s3";
 
 import { getTripDays, getTripPlaceCards, getTripRecords, getTripTips, type TripPlaceCard, type TripRecord } from "./read";
 
@@ -83,6 +84,8 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
     generatedAt: now.toISOString(),
     canEdit: data.access.canEdit,
     canRecord: data.access.canRecord,
+    /** 照片儲存空間有設定（T27）；沒有時不出現「加照片」。 */
+    photosEnabled: data.access.canRecord && storageConfigFromEnv() !== null,
     trip: { id: data.trip.id, title: data.trip.title, subtitle: data.trip.subtitle, timezone: data.trip.timezone, startDate: data.trip.startDate },
     days,
     lines: data.lines,

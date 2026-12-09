@@ -21,6 +21,7 @@ import {
   dayVariants,
   itemRecords,
   items,
+  photos,
   shareLinks,
   tipSections,
   transitLines,
@@ -894,8 +895,11 @@ function parseRecord(input: unknown) {
   return { ...data, note, chosenPlaceId: data.chosenPlaceId ?? undefined };
 }
 
-function assertRecordContent(record: { status?: string | null; chosenPlaceId?: string | null; note?: string | null }) {
-  if (!record.status && !record.chosenPlaceId && !record.note) {
+function assertRecordContent(
+  record: { status?: string | null; chosenPlaceId?: string | null; note?: string | null },
+  hasPhotos = false,
+) {
+  if (!record.status && !record.chosenPlaceId && !record.note && !hasPhotos) {
     throw new TripRuleError("請選擇狀態、實際去的地點，或寫一段短文");
   }
 }
@@ -972,16 +976,125 @@ export async function updateRecord(db: Db, tripId: string, recordId: string, cha
       chosenPlaceId: parsed.chosenPlaceId ?? null,
       note: parsed.note ?? null,
     };
-    assertRecordContent(next);
+    assertRecordContent(next, (await photoRowsOf(tx, [recordId])).length > 0);
     assertChosenPlace(await itemOf(tx, tripId, current.itemId), next.chosenPlaceId);
     await tx.update(itemRecords).set({ ...next, updatedAt: new Date() }).where(eq(itemRecords.id, recordId));
   });
 }
 
-export async function removeRecord(db: Db, tripId: string, recordId: string) {
-  await db.transaction(async (tx) => {
+/** 刪除記錄與它的照片；回傳照片在儲存空間的鍵，由呼叫端刪除檔案。 */
+export async function removeRecord(db: Db, tripId: string, recordId: string): Promise<string[]> {
+  return db.transaction(async (tx) => {
     await recordOf(tx, tripId, recordId);
+    const attached = await photoRowsOf(tx, [recordId]);
+    if (attached.length) await tx.delete(photos).where(inArray(photos.id, attached.map((p) => p.id)));
     await tx.delete(itemRecords).where(eq(itemRecords.id, recordId));
+    return attached.flatMap((p) => [p.storageKey, p.thumbKey]);
+  });
+}
+
+// ---------- 照片（里程碑三 T27） ----------
+//
+// 照片一律屬於一筆記錄（photo.record_id），記錄屬於一個項目。檔案由呼叫端先存到儲存空間
+// （src/photos/service.ts），這裡只寫資料列並檢查容量上限；不在還原快照內。
+
+async function photoRowsOf(tx: Tx, recordIds: string[]) {
+  if (!recordIds.length) return [];
+  return tx.select().from(photos).where(inArray(photos.recordId, recordIds));
+}
+
+export type NewPhoto = {
+  /** 加到自己既有的哪一筆記錄；未提供時新增一筆只有照片的記錄。 */
+  recordId?: string;
+  storageKey: string;
+  thumbKey: string;
+  width: number;
+  height: number;
+  bytes: number;
+  takenAt?: Date;
+};
+
+export class StorageQuotaError extends TripRuleError {
+  constructor(public readonly limitMb: number) {
+    super(`這趟行程的照片已達容量上限（${limitMb} MB），請先刪除一些照片，或請管理者調整上限`);
+    this.name = "StorageQuotaError";
+  }
+}
+
+/** 這趟行程的照片已用多少位元組。 */
+export async function tripPhotoBytes(db: Db | Tx, tripId: string) {
+  const [row] = await db
+    .select({ used: sql<string>`coalesce(sum(${photos.bytes}), 0)` })
+    .from(photos)
+    .where(eq(photos.tripId, tripId));
+  return Number(row.used);
+}
+
+/**
+ * 在項目上加一張照片。容量檢查與寫入在同一筆交易、鎖住行程，同時上傳也不會超過上限。
+ * 回傳照片與記錄的識別碼（第一張建立的記錄，之後同一批可帶 recordId 加進去）。
+ */
+export async function addPhoto(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  itemId: string,
+  photo: NewPhoto,
+  limitMb: number,
+): Promise<{ photoId: string; recordId: string }> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${trips} where ${trips.id} = ${tripId} for update`);
+    await recordableItem(tx, tripId, itemId);
+    if ((await tripPhotoBytes(tx, tripId)) + photo.bytes > limitMb * 1024 * 1024) throw new StorageQuotaError(limitMb);
+
+    let recordId = photo.recordId;
+    if (recordId) {
+      const record = await recordOf(tx, tripId, recordId);
+      if (record.itemId !== itemId || record.recordedBy !== actorId) throw new TripRuleError("只能把照片加到自己在這個項目的記錄");
+    } else {
+      [{ id: recordId }] = await tx
+        .insert(itemRecords)
+        .values({ tripId, itemId, recordedBy: actorId })
+        .returning({ id: itemRecords.id });
+    }
+    const [created] = await tx
+      .insert(photos)
+      .values({
+        tripId,
+        itemId,
+        recordId,
+        uploaderId: actorId,
+        storageKey: photo.storageKey,
+        thumbKey: photo.thumbKey,
+        width: photo.width,
+        height: photo.height,
+        bytes: photo.bytes,
+        takenAt: photo.takenAt,
+      })
+      .returning({ id: photos.id });
+    return { photoId: created.id, recordId };
+  });
+}
+
+/**
+ * 刪除一張照片；記錄因此什麼都沒有時一併刪除。回傳儲存空間的鍵，由呼叫端刪除檔案。
+ */
+export async function removePhoto(db: Db, tripId: string, photoId: string): Promise<string[]> {
+  return db.transaction(async (tx) => {
+    const [photo] = await tx
+      .select()
+      .from(photos)
+      .where(and(eq(photos.id, photoId), eq(photos.tripId, tripId)));
+    if (!photo) throw new TripRuleError("找不到這張照片");
+    await tx.delete(photos).where(eq(photos.id, photoId));
+    if (photo.recordId) {
+      const [record] = await tx.select().from(itemRecords).where(eq(itemRecords.id, photo.recordId));
+      const empty = record && !record.status && !record.chosenPlaceId && !record.note;
+      if (empty && (await photoRowsOf(tx, [record.id])).length === 0) {
+        await tx.delete(itemRecords).where(eq(itemRecords.id, record.id));
+      }
+    }
+    return [photo.storageKey, photo.thumbKey];
   });
 }
 

@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.12
+# TripWorld 資料結構 v0.3.13
 
 - 日期：2026-12-09
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.13 | 2026-12-09：照片的規則（一律屬於一筆記錄、只有照片的記錄、容量上限 `trip_storage` 以 MB 計、預設 2048）；不需遷移 |
 | v0.3.12 | 2026-12-09：旅途記錄改存新的 `ItemRecord`（一人一筆、不在還原快照內），`Item.actual` 停用；`Photo` 新增 `recordId`；權限新增 `trip.record`；有記錄的項目不能刪除（含還原造成的刪除）。擁有者 2026-12-09 同意；遷移檔 `0014_item_record` |
 | v0.3.11 | 2026-12-09：新增 `WeatherUsage`（每趟行程每天呼叫天氣服務的次數，上限 20）；遷移檔 `0013_weather_usage` |
 | v0.3.10 | 2026-12-09：`ShareLink` 新增 `label`（擁有者自己看的名稱）；說明密碼雜湊、暫停與訪客憑證；遷移檔 `0012_share_link_label` |
@@ -469,8 +470,10 @@ type Photo = {
 };
 ```
 
-- 系統不保存原始檔。
+- 系統不保存原始檔。伺服器重新壓縮成 WebP 大圖（長邊 1600）與縮圖（長邊 480），不含任何中繼資料（含 GPS）；`takenAt` 由手機端讀出的拍攝時間依行程時區換算。
 - 儲存桶不公開，一律以限時簽章網址存取。
+- 照片一律屬於一筆記錄（`recordId`，v0.3.13 起必填於程式中）；只有照片的記錄允許沒有狀態與短文。刪掉最後一張照片時，什麼都沒有的記錄一併刪除；刪除記錄時連照片一起刪。
+- `bytes` 是大圖加縮圖；每趟總和不得超過 `trip_storage`（單位 MB，預設 2048）。
 
 ## 12. AI 變更提案
 
@@ -631,7 +634,7 @@ type UsageEvent = {
 type Quota = {
   scope:
     | "user_daily_ai" | "trip_search" | "trip_places"
-    | "trip_images" | "trip_storage";
+    | "trip_images" | "trip_storage";   // trip_storage 的單位是 MB
   limit: number;             // 數值待里程碑一實測後訂定
 };
 ```
