@@ -10,7 +10,7 @@ import type { Operation } from "@/proposals/operations";
 
 import { describeTripForAi } from "./context";
 import type { IntakeModel, IntakeOutput } from "./intake-model";
-import { chargeAi } from "./quota";
+import { assertSearchQuota, chargeAi } from "./quota";
 import { AiUnavailableError } from "./skeleton-model";
 import { attachCalls, type CallContext, runModel } from "./usage";
 
@@ -76,6 +76,7 @@ export async function requestPlaceIntake(
     .join("\n");
 
   const context: CallContext = { userId: user.userId, tripId, feature: "intake" };
+  await assertSearchQuota(db, tripId);
   await chargeAi(db, user.userId, tripId, now());
   const result = await runModel(db, context, () => model.fill({ instructions: INTAKE_INSTRUCTIONS, request }));
   const output = result.output;

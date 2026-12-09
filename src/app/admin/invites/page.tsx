@@ -15,6 +15,9 @@ export default function InvitesPage() {
       <div className="flex items-center justify-between">
         <h1 className="font-display text-3xl">邀請名單</h1>
         <div className="flex gap-4 text-sm text-muted">
+          <Link href="/admin/usage" className="underline underline-offset-4 hover:text-ink">
+            用量管理
+          </Link>
           <Link href="/admin/illustrations" className="underline underline-offset-4 hover:text-ink">
             示意圖試產
           </Link>
