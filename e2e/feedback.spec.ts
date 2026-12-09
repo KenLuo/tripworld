@@ -14,6 +14,10 @@ test("回饋：擁有者送出後建立 issue；家人看不到也不能送", as
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("目前頁面（/trips）");
   await expect(dialog.getByRole("button", { name: "送出" })).toBeDisabled();
+  // 打開時預設選「改善建議」（#78）。
+  await expect(dialog.getByRole("radio", { name: "改善建議" })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "錯誤" })).not.toBeChecked();
+  await evidence(page, "回饋視窗：打開時預設選「改善建議」");
 
   // 手機上描述框字級至少 16px，iPhone Safari 點進去不會自動放大畫面（#52）。
   const textbox = dialog.getByRole("textbox");
@@ -41,6 +45,12 @@ test("回饋：擁有者送出後建立 issue；家人看不到也不能送", as
   await evidence(page, "回饋視窗：成功建立 issue，顯示結果（1 秒後自動關閉）");
   await expect(dialog).toBeHidden({ timeout: 3000 });
   await evidence(page, "回饋視窗：成功後自動關閉，回到原頁面");
+
+  // 再打開一次：上次選過「錯誤」，仍回到預設的「改善建議」（#78）。
+  await header.getByRole("button", { name: "回饋" }).click();
+  await expect(dialog.getByRole("radio", { name: "改善建議" })).toBeChecked();
+  await dialog.getByRole("button", { name: "關閉回饋" }).click();
+  await expect(dialog).toBeHidden();
 
   const familyContext = await browser.newContext({ storageState: E2E_FAMILY_STORAGE });
   const family = await familyContext.newPage();

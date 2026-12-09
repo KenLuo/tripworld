@@ -5,7 +5,9 @@ import { type Actor, assertCanSendFeedback, PermissionError } from "@/auth/permi
 import {
   buildFeedbackIssue,
   createFeedbackIssue,
+  DEFAULT_FEEDBACK_TYPE,
   FEEDBACK_MARKER,
+  FEEDBACK_TYPES,
   type FeedbackContext,
   FeedbackError,
   feedbackConfigFromEnv,
@@ -18,6 +20,14 @@ describe("回饋視窗自動關閉", () => {
     expect(shouldAutoCloseFeedback({ kind: "done" })).toBe(true);
     expect(shouldAutoCloseFeedback({ kind: "error" })).toBe(false);
     expect(shouldAutoCloseFeedback(null)).toBe(false);
+  });
+});
+
+describe("回饋類型的預設值", () => {
+  it("預設是改善建議，且是有效的回饋類型", () => {
+    expect(DEFAULT_FEEDBACK_TYPE).toBe("improvement");
+    expect(FEEDBACK_TYPES[DEFAULT_FEEDBACK_TYPE].label).toBe("改善建議");
+    expect(feedbackInputSchema.shape.type.safeParse(DEFAULT_FEEDBACK_TYPE).success).toBe(true);
   });
 });
 
