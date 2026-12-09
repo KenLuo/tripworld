@@ -28,7 +28,7 @@
 | 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
-已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）、Claude API（`@anthropic-ai/sdk` 1.15.0，模型 `claude-opus-5-5`，`src/ai/`）。已選定但尚未接入：Cloudflare R2、Claude API 內建搜尋、Open-Meteo。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
+已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）、Claude API（`@anthropic-ai/sdk` 1.15.0，模型 `claude-opus-5-5`，`src/ai/`）。Open-Meteo 天氣預報（`src/weather/`，不需金鑰）。已選定但尚未接入：Cloudflare R2。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
 
 ## 目錄結構與各模組職責
 
@@ -40,7 +40,7 @@
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（31 張；訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（32 張；訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
@@ -57,7 +57,8 @@
 | `src/places/service.ts` | 地點服務（T7）：`resolvePlace` 以名稱或連結查詢、快取、用量與上限；`purgeExpiredGeo` 清除逾期座標 |
 | `src/places/provider.ts`、`links.ts` | Google Places 呼叫（只取識別碼與座標）、地圖連結解析 |
 | `src/places/cities.ts` | 建立行程的城市：有金鑰時經地點服務，沒有時建為未驗證 |
-| `src/app/api/cron/purge-geo/` | 每日清除逾期座標（Vercel Cron，`CRON_SECRET`） |
+| `src/app/api/cron/purge-geo/` | 每日清除逾期座標（Vercel Cron，`CRON_SECRET`；驗證共用 `src/app/api/cron/authorize.ts`） |
+| `src/weather/` | 天氣預報（T20）：Open-Meteo 呼叫（`provider.ts`，位置用它自己的地名查詢，不用 Google 座標）、今天起七天內的日子與每趟每天上限（`service.ts`）、日期範圍（`window.ts`，畫面共用）；每日排程 `src/app/api/cron/weather/`，每日畫面「更新天氣」 |
 | `src/places/timezones.ts` | 依城市名稱判斷時區與英文名稱（常見旅遊城市對照表 `timezone-data.ts`） |
 | `src/places/airports.ts` | 出發地機場對照表；依連線位置推定預設機場（台灣為桃園） |
 | `src/trip/travel.ts` | 往返日期推算：離家日、抵達、搭回程、回到家 |
@@ -73,7 +74,7 @@
 
 離線（T18）：`public/sw.js`（Service Worker，自己寫，不用套件）、`src/app/manifest.ts`、`src/app/_ui/service-worker.tsx`；登出與登入前清除手機上存的頁面。
 
-尚不存在、之後才會建立的模組：里程碑二的天氣預報、示意插畫等（見 `docs/milestone-2.md`）。
+尚不存在、之後才會建立的模組：里程碑二的示意插畫等（見 `docs/milestone-2.md`）。
 
 ## 指令
 

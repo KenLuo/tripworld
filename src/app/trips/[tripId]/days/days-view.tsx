@@ -20,6 +20,8 @@ import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTr
 import type { ItemTime } from "@/db/json-types";
 import type { AcceptOutcome } from "@/proposals/engine";
 import type { DayItem, TripDays } from "@/trip/read";
+import { todayIn } from "@/trip/today";
+import { inForecastWindow } from "@/weather/window";
 
 import type { ArrangementView } from "../../../_ui/arrangements-panel";
 import { BusyOverlay } from "../../../_ui/busy-overlay";
@@ -47,6 +49,7 @@ import { clearHighlight, type Highlight, saveHighlight, useHighlight } from "../
 import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
 import { PlaceCardDialog } from "./place-card-dialog";
+import { refreshWeatherAction } from "./weather-actions";
 import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, periodOf, periods, timeLabel } from "./periods";
 
 type Segment = TripDays["segments"][number];
@@ -161,7 +164,7 @@ export function DaysView({ data, initialDate, arrangements }: { data: TripDays; 
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[230px_minmax(0,1fr)_300px] xl:gap-8">
       <DayNav days={days} selectedId={day.id} onSelect={setSelectedId} changedDayIds={highlight?.dayIds ?? []} />
       <section className={`${seasonClass(day.season)} flex min-w-0 flex-col gap-5`} aria-label="當日行程">
-        <DayHeader day={day} index={selectedIndex} saving={saving} />
+        <DayHeader day={day} index={selectedIndex} saving={saving} ctx={ctx} timezone={data.trip.timezone} />
         {highlight && highlight.itemIds.length + highlight.dayIds.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-brand/60 bg-brand/5 p-3 text-sm" data-testid="highlight-bar">
             <SparkleIcon size={16} className="text-brand" />
@@ -305,8 +308,26 @@ function DayNav({
 
 // ---------- 當日標題與天氣 ----------
 
-function DayHeader({ day, index, saving }: { day: NavDay; index: number; saving: boolean }) {
+function DayHeader({
+  day,
+  index,
+  saving,
+  ctx,
+  timezone,
+}: {
+  day: NavDay;
+  index: number;
+  saving: boolean;
+  ctx: Ctx;
+  timezone: string;
+}) {
   const weather = day.weather;
+  // 只有今天起七天內的日子有預報（行程的時區）。日期在瀏覽器才計算，避免與伺服器時間不一致。
+  const [inForecast, setInForecast] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 今天的日期只有在瀏覽器才知道
+    setInForecast(inForecastWindow(day.date, todayIn(timezone)));
+  }, [day.date, timezone]);
   return (
     <header className="flex flex-col gap-3 rounded-3xl bg-[linear-gradient(135deg,var(--s-soft),var(--s-bg)_70%)] p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -328,9 +349,19 @@ function DayHeader({ day, index, saving }: { day: NavDay; index: number; saving:
           </span>
           {weather.advice && <span className="text-muted">{weather.advice}</span>}
           <span className="w-full text-xs text-muted">
-            資料來源：{weather.provider}，取得於 {new Date(weather.fetchedAt).toLocaleDateString("zh-TW")}
+            資料來源：{weather.provider}，取得於 {new Date(weather.fetchedAt).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" })}
           </span>
         </div>
+      )}
+      {ctx.canEdit && inForecast && (
+        <button
+          type="button"
+          className="self-start text-xs text-muted underline underline-offset-2 hover:text-ink"
+          disabled={saving}
+          onClick={() => ctx.act(() => refreshWeatherAction(ctx.tripId))}
+        >
+          {weather ? "更新天氣" : "取得天氣預報"}
+        </button>
       )}
     </header>
   );
