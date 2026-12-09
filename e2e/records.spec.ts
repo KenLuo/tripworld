@@ -73,6 +73,26 @@ test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫�
     await expect(item.getByRole("button", { name: "刪除" })).toHaveCount(4);
     await expect(view(page).getByTestId("travel-item").filter({ hasText: "路邊的紅葉饅頭" })).toBeVisible();
 
+    // #64：記錄上的「刪除」「修改」手機上按得到（觸控範圍至少 44px 高、字不小於 14px），按下就刪得掉
+    const noteLine = item.getByTestId("record-line").filter({ hasText: "庭園的楓葉很美" });
+    const deleteButton = noteLine.getByRole("button", { name: "刪除" });
+    await deleteButton.scrollIntoViewIfNeeded();
+    for (const button of [deleteButton, noteLine.getByRole("button", { name: "修改" })]) {
+      const box = await button.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+      const fontSize = await button.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(14);
+    }
+    const titleSize = await item.getByTestId("travel-item-title").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(titleSize).toBeGreaterThanOrEqual(18);
+    await evidence(page, "閱覽頁：字放大，記錄上的「修改」「刪除」按鈕加大");
+    page.once("dialog", (dialog) => void dialog.accept());
+    await deleteButton.click();
+    await expect(item.getByTestId("record-line")).toHaveCount(3);
+    await expect(item.getByTestId("record-line").filter({ hasText: "庭園的楓葉很美" })).toHaveCount(0);
+    await evidence(page, "閱覽頁：按「刪除」後，短文記錄已刪除");
+
     // 每日畫面也看得到狀態與短文
     await page.goto(`/trips/${tripId}/days?day=2026-06-06`);
     const dayItem = page.getByTestId("item").filter({ hasText: "廣島城與縮景園二擇一" }).first();

@@ -21,6 +21,7 @@ import { RECORD_STATUS_LABELS, type StatusRecord } from "@/trip/record-status";
 import type { TravelView } from "@/trip/travel-view";
 
 import { KIND_META } from "../days/kinds";
+import { RECORD_ACTION } from "./styles";
 
 // 離線記錄（里程碑三 T28）在閱覽頁的部分：自動送出、待送提示、每個項目上「尚未送出」的記錄與照片。
 
@@ -147,7 +148,7 @@ function EntryState({ entry }: { entry: OutboxView["entries"][number] }) {
     return (
       <>
         <span className="text-danger">無法送出：{entry.error}</span>
-        <button type="button" onClick={() => void removeEntry(entry.id)} className="underline underline-offset-2">
+        <button type="button" onClick={() => void removeEntry(entry.id)} className={RECORD_ACTION}>
           刪除
         </button>
       </>
@@ -161,7 +162,7 @@ function EntryState({ entry }: { entry: OutboxView["entries"][number] }) {
         onClick={() => {
           if (confirm("取消這筆尚未送出的記錄？")) void removeEntry(entry.id);
         }}
-        className="underline underline-offset-2"
+        className={RECORD_ACTION}
       >
         取消
       </button>
@@ -189,8 +190,8 @@ export function PendingRecordLines({ itemId, choiceName }: { itemId: string; cho
       {records.map((entry) => {
         const chosen = choiceName(entry.record.chosenPlaceId);
         return (
-          <li key={entry.id} className="flex flex-col gap-1 rounded-xl border border-dashed border-line px-2.5 py-1.5 text-sm" data-testid="pending-record">
-            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+          <li key={entry.id} className="flex flex-col gap-1 rounded-xl border border-dashed border-line px-3 py-2 text-base" data-testid="pending-record">
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
               <span className="font-medium text-ink">我</span>
               {entry.record.status && <span>{RECORD_STATUS_LABELS[entry.record.status]}</span>}
               {chosen && <span>去了{chosen}</span>}
@@ -225,7 +226,7 @@ function PendingPhoto({ entry }: { entry: PhotoEntry & { sentAlready: boolean } 
     <li className="flex flex-col gap-1" data-testid="pending-photo">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url && <img src={url} alt="尚未送出的照片" className="aspect-square w-full rounded-lg bg-card object-cover opacity-80" />}
-      <span className="flex flex-wrap gap-x-1.5 text-xs text-muted">
+      <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
         <EntryState entry={entry} />
       </span>
     </li>
@@ -245,10 +246,10 @@ export function PendingUnplanned({ variantId }: { variantId: string }) {
           <li key={entry.id} className="flex flex-col gap-1 rounded-2xl border border-dashed border-line bg-card p-3.5" data-testid="pending-unplanned">
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-medium">{entry.title}</span>
-              <span className="text-xs text-muted">{meta.label}・計畫外</span>
+              <span className="text-sm text-muted">{meta.label}・計畫外</span>
             </p>
-            {entry.record.note && <p className="text-sm whitespace-pre-line text-ink/90">{entry.record.note}</p>}
-            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+            {entry.record.note && <p className="whitespace-pre-line text-ink/90">{entry.record.note}</p>}
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
               <EntryState entry={entry} />
             </p>
           </li>

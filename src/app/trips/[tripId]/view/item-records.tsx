@@ -21,6 +21,7 @@ import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { PendingRecordLines, pendingStatusRecords, usePendingRecords, useOutboxView } from "./outbox-ui";
 import { removePhotoAction, removeRecordAction, updateRecordAction } from "./record-actions";
+import { RECORD_ACTION } from "./styles";
 
 // 旅途記錄（里程碑三 T26）：閱覽頁項目上的打卡、擇一的實際選擇、短文，以及補記計畫外的項目。
 // 單手操作：狀態按一下就送出。記錄識別碼在手機端產生，重送不會重複。
@@ -61,7 +62,7 @@ export function StatusBadge({ records }: { records: StatusRecord[] }) {
   const status = itemStatus(records);
   if (!status) return null;
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[status]}`} data-testid="record-status">
+    <span className={`rounded-full px-2.5 py-0.5 text-sm ${STATUS_STYLE[status]}`} data-testid="record-status">
       {RECORD_STATUS_LABELS[status]}
     </span>
   );
@@ -246,14 +247,14 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
   const [note, setNote] = useState(record.note ?? "");
   const { pending, error, submit } = useSubmit();
   return (
-    <li className="flex flex-col gap-1 rounded-xl bg-paper px-2.5 py-1.5 text-sm" data-testid="record-line">
-      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+    <li className="flex flex-col gap-1 rounded-xl bg-paper px-3 py-2 text-base" data-testid="record-line">
+      <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
         <span className="font-medium text-ink">{record.recorderName ?? "已離開的成員"}</span>
         {record.status && <span className={`rounded-full px-2 py-0.5 ${STATUS_STYLE[record.status]}`}>{RECORD_STATUS_LABELS[record.status]}</span>}
         {chosen && <span>去了{chosen}</span>}
         <span className="tabular-nums">{zonedMonthDayTime(record.recordedAt, timezone)}</span>
         {record.canEdit && !editing && (
-          <button type="button" onClick={() => setEditing(true)} className="underline underline-offset-2">
+          <button type="button" onClick={() => setEditing(true)} className={RECORD_ACTION}>
             修改
           </button>
         )}
@@ -264,7 +265,7 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
             onClick={() => {
               if (confirm("刪除這筆記錄？")) submit(() => removeRecordAction(tripId, record.id));
             }}
-            className="underline underline-offset-2"
+            className={RECORD_ACTION}
           >
             刪除
           </button>
@@ -307,7 +308,7 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
                     if (confirm("刪除這張照片？")) submit(() => removePhotoAction(tripId, photo.id));
                   }}
                   aria-label="刪除照片"
-                  className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-ink/60 text-sm text-paper"
+                  className="absolute top-1 right-1 flex h-10 w-10 items-center justify-center rounded-full bg-ink/60 text-lg text-paper"
                 >
                   ×
                 </button>
@@ -317,7 +318,7 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
         </ul>
       )}
       {error && (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}

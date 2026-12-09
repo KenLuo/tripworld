@@ -112,12 +112,12 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
                 {day.primary.localTitle && <span className="ml-2 text-sm font-normal text-muted">{day.primary.localTitle}</span>}
               </p>
             )}
-            {day.primary.summary && <LinkedText text={day.primary.summary} className="block text-sm whitespace-pre-line text-ink/80" />}
+            {day.primary.summary && <LinkedText text={day.primary.summary} className="block text-base whitespace-pre-line text-ink/80" />}
             {day.weather && (
-              <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink/80">
+              <p className="flex flex-wrap items-center gap-x-2 text-base text-ink/80">
                 <CloudIcon size={16} />
                 {Math.round(day.weather.highC)}° / {Math.round(day.weather.lowC)}°・降雨 {day.weather.rainProbability}%
-                <span className="w-full text-xs text-muted">
+                <span className="w-full text-sm text-muted">
                   資料來源：{day.weather.provider}，取得於 {zonedDate(day.weather.fetchedAt, data.trip.timezone)}
                 </span>
               </p>
@@ -162,7 +162,7 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
           </section>
         )}
 
-        <p className="text-center text-xs text-muted" data-testid="travel-updated">
+        <p className="text-center text-sm text-muted" data-testid="travel-updated">
           資料更新於 {zonedDateTime(data.generatedAt, data.trip.timezone)}（當地時間）
         </p>
       </div>
@@ -210,12 +210,12 @@ function DayStrip({
                 data-testid="travel-day-tab"
                 className={`flex flex-col rounded-2xl px-3 py-1.5 text-left ${current ? "bg-season-soft text-season-deep" : "bg-card"}`}
               >
-                <span className="text-xs text-muted">
+                <span className="text-sm text-muted">
                   Day {d.number}
                   {d.date === today && "・今天"}
                 </span>
-                <span className="text-sm font-medium whitespace-nowrap">{shortDate(d.date)}</span>
-                {!stops.length && <span className="text-xs text-muted">{d.city}</span>}
+                <span className="text-base font-medium whitespace-nowrap">{shortDate(d.date)}</span>
+                {!stops.length && <span className="text-sm text-muted">{d.city}</span>}
               </button>
             </li>
           );
@@ -231,7 +231,7 @@ function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
     <div className="flex flex-col gap-4">
       {groupByPeriod(items).map((group) => (
         <div key={group.period} className="flex flex-col gap-2">
-          <h3 className="text-xs font-semibold tracking-wide text-season-deep">{PERIOD_LABELS[group.period]}</h3>
+          <h3 className="text-sm font-semibold tracking-wide text-season-deep">{PERIOD_LABELS[group.period]}</h3>
           <ul className="flex flex-col gap-2">
             {group.items.map((item) => (
               <ItemCard key={item.id} item={item} data={data} />
@@ -258,19 +258,19 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2">
-            {time && <span className="text-sm font-semibold text-season-deep tabular-nums">{time}</span>}
-            <span className="font-medium" data-testid="travel-item-title">
+            {time && <span className="text-base font-semibold text-season-deep tabular-nums">{time}</span>}
+            <span className="text-lg font-medium" data-testid="travel-item-title">
               {item.title}
             </span>
             {item.isKey && (
-              <span className="inline-flex items-center gap-0.5 text-xs text-season-deep">
-                <StarIcon size={12} filled /> 重點
+              <span className="inline-flex items-center gap-0.5 text-sm text-season-deep">
+                <StarIcon size={14} filled /> 重點
               </span>
             )}
             <TravelStatusBadge item={item} />
           </p>
           {item.place && (
-            <p className="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted">
+            <p className="mt-0.5 flex min-w-0 items-center gap-1 text-base text-muted">
               <PinIcon size={14} className="shrink-0" />
               <a href={mapsLink(item.place)} target="_blank" rel="noreferrer" className="truncate underline decoration-line underline-offset-2" title="在地圖 App 開啟">
                 {item.place.name}
@@ -279,7 +279,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
             </p>
           )}
           {item.choices.length > 1 && (
-            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-base">
               <span className="text-muted">{item.choices.length === 2 ? "二擇一" : `${item.choices.length} 選 1`}</span>
               {item.choices.map((choice) => (
                 <a key={choice.id} href={mapsLink(choice)} target="_blank" rel="noreferrer" className="rounded-full bg-season-bg px-2.5 py-0.5 text-season-deep">
@@ -288,9 +288,9 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
               ))}
             </p>
           )}
-          {item.description && <LinkedText text={item.description} className="mt-1 block text-sm whitespace-pre-line text-ink/80" />}
+          {item.description && <LinkedText text={item.description} className="mt-1 block text-base whitespace-pre-line text-ink/80" />}
           {arrival && (
-            <p className="mt-1.5 flex items-start gap-1 text-xs text-muted">
+            <p className="mt-1.5 flex items-start gap-1 text-sm text-muted">
               <TrainIcon size={14} className="mt-px shrink-0" />
               <LinkedText text={arrival} />
             </p>
@@ -301,7 +301,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
               type="button"
               onClick={() => setOpen(!open)}
               aria-expanded={open}
-              className="mt-1.5 text-sm text-season-deep underline underline-offset-2"
+              className="mt-1 min-h-11 text-base text-season-deep underline underline-offset-2"
               aria-label={`${open ? "收起" : "看"}「${card.name}」的景點卡`}
             >
               {open ? "收起景點卡" : "景點卡"}
@@ -323,7 +323,7 @@ function BookingLine({ booking }: { booking: TripArrangement }) {
     booking.startTime && (booking.endTime ? `${booking.startTime}–${booking.endTime}` : booking.startTime),
   ].filter(Boolean);
   return (
-    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 rounded-xl bg-paper px-2.5 py-1.5 text-xs" data-testid="travel-booking">
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 rounded-xl bg-paper px-2.5 py-1.5 text-sm" data-testid="travel-booking">
       <TicketIcon size={14} className="shrink-0 text-season-deep" />
       {parts.length > 0 && <span>{parts.join("・")}</span>}
       {booking.confirmationCode && (
@@ -339,10 +339,10 @@ function Arrangements({ list }: { list: TripArrangement[] }) {
   return (
     <details className="rounded-3xl border border-line bg-card p-4" data-testid="travel-arrangements">
       <summary className="cursor-pointer font-medium">已確定的安排（{list.length}）</summary>
-      <ul className="mt-3 flex flex-col gap-2 text-sm">
+      <ul className="mt-3 flex flex-col gap-2 text-base">
         {list.map((a) => (
           <li key={a.id} className="flex flex-col gap-0.5 rounded-2xl bg-paper p-3">
-            <span className="text-xs text-muted">
+            <span className="text-sm text-muted">
               {ARRANGEMENT_KIND_LABEL[a.kind]}・{shortDate(a.startDate)}
               {a.startTime && ` ${a.startTime}`}
               {a.endDate && a.endDate !== a.startDate && ` – ${shortDate(a.endDate)}`}
@@ -356,7 +356,7 @@ function Arrangements({ list }: { list: TripArrangement[] }) {
                 確認碼 <span className="font-semibold tracking-wide">{a.confirmationCode}</span>
               </span>
             )}
-            {a.note && <LinkedText text={a.note} className="block text-xs whitespace-pre-line text-muted" />}
+            {a.note && <LinkedText text={a.note} className="block text-sm whitespace-pre-line text-muted" />}
           </li>
         ))}
       </ul>
