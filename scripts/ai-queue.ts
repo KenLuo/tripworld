@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import {
   LABELS,
   LIMITS,
+  issueFromBranch,
   mentionsClaude,
   pickNext,
   type QueueItem,
@@ -162,6 +163,25 @@ function approvedNow(): number | null {
   return event.pull_request.number;
 }
 
+/**
+ * AI 的 PR 由自動合併（GITHUB_TOKEN）合併時，GitHub 不會依 `Closes #N` 關閉 issue，
+ * 由這裡補上：最近合併的 AI PR，對應的 issue 還開著就關閉。
+ */
+async function closeMergedIssues() {
+  const prs = await gh<{ number: number; merged_at: string | null; head: { ref: string } }[]>(
+    "/pulls?state=closed&sort=updated&direction=desc&per_page=30",
+  );
+  for (const pr of prs) {
+    const issue = issueFromBranch(pr.head.ref);
+    if (!pr.merged_at || issue === null) continue;
+    const row = await gh<{ state: string; pull_request?: unknown }>(`/issues/${issue}`);
+    if (row.state !== "open" || row.pull_request) continue;
+    await comment(issue, `已由 #${pr.number} 完成並合併。`);
+    await gh(`/issues/${issue}`, { method: "PATCH", body: { state: "closed", state_reason: "completed" } });
+    console.log(`已關閉 #${issue}（#${pr.number} 已合併）`);
+  }
+}
+
 async function promote() {
   const approved = approvedNow();
   const items = (await loadItems()).filter((i) => i.number !== approved);
@@ -181,4 +201,5 @@ async function promote() {
 }
 
 await intake();
+await closeMergedIssues();
 await promote();
