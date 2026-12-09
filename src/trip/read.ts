@@ -13,6 +13,7 @@ import { type StorageConfig, storageConfigFromEnv } from "@/storage/s3";
 
 import { getTripView } from "./core";
 import { todayIn } from "./today";
+import { sortByDeparture } from "./trip-order";
 
 // 畫面用的讀取查詢。只讀不寫；呼叫前不需再檢查權限，這裡已經依 Actor 過濾。
 
@@ -32,7 +33,7 @@ export type TripSummary = {
   traveling: boolean;
 };
 
-/** 某人可以檢視的行程，依出發日由近到遠排列（最新的在前）。 */
+/** 某人可以檢視的行程，依出發日由近到遠排列：旅途中與還沒出發的在前（越快出發越前面），已結束的在後（最近去的在前）。 */
 export async function listTripSummaries(db: Db, actor: Actor, now = new Date()): Promise<TripSummary[]> {
   const ids = await listViewableTripIds(db, actor);
   if (ids.length === 0) return [];
@@ -54,10 +55,11 @@ export async function listTripSummaries(db: Db, actor: Actor, now = new Date()):
     .selectDistinct({ tripId: items.tripId })
     .from(items)
     .where(and(inArray(items.tripId, ids), isNotNull(items.variantId)));
-  return rows
-    .map((trip) => {
-      const role = roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const);
-      return {
+  const summaries = rows.map((trip) => {
+    const role = roles.find((r) => r.tripId === trip.id)?.role ?? ("guest" as const);
+    const today = todayIn(trip.timezone, now);
+    const lastDay = addDays(trip.startDate, trip.totalNights);
+    const summary: TripSummary = {
       id: trip.id,
       title: trip.title,
       startDate: trip.startDate,
@@ -67,13 +69,11 @@ export async function listTripSummaries(db: Db, actor: Actor, now = new Date()):
       canDelete: roleCan(role, "trip.delete"),
       cities: segments.filter((s) => s.tripId === trip.id).map((s) => s.city),
       hasDays: scheduled.some((s) => s.tripId === trip.id),
-      traveling: (() => {
-        const today = todayIn(trip.timezone, now);
-        return today >= trip.startDate && today <= addDays(trip.startDate, trip.totalNights);
-      })(),
+      traveling: today >= trip.startDate && today <= lastDay,
     };
-    })
-    .sort((a, b) => b.startDate.localeCompare(a.startDate));
+    return { startDate: trip.startDate, ended: today > lastDay, summary };
+  });
+  return sortByDeparture(summaries).map((s) => s.summary);
 }
 
 /** 行程頁需要的資料；沒有檢視權限時回傳 null（與行程不存在相同）。 */
