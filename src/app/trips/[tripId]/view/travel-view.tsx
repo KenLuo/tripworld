@@ -43,9 +43,9 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
   const [selected, setSelected] = useState(() => (initialDate && dates.includes(initialDate) ? initialDate : (dates[0] ?? null)));
   useEffect(() => {
     // 離線時拿到的是手機上存的那一頁，網址上的日子以瀏覽器的網址為準。
+    // 旅途中一進來就是今天（網址上的日子多半是上次看的）；不在旅途中才依網址。
     const fromUrl = new URL(window.location.href).searchParams.get("day");
-    const asked = fromUrl ?? initialDate;
-    const start = asked && dates.includes(asked) ? asked : initialDayDate(dates, todayIn(data.trip.timezone));
+    const start = initialDayDate(dates, todayIn(data.trip.timezone), fromUrl ?? initialDate);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 今天的日期只有在瀏覽器才知道
     if (start) setSelected(start);
     // 只在第一次載入時決定。

@@ -22,6 +22,14 @@ describe("閱覽頁的日期", () => {
     expect(initialDayDate(dates, "2027-01-20")).toBe("2027-02-04");
     expect(initialDayDate([], "2027-01-20")).toBeNull();
   });
+
+  it("網址指定的日子：旅途中仍以今天為準，不在旅途中才採用", () => {
+    const dates = ["2027-02-04", "2027-02-05", "2027-02-06"];
+    expect(initialDayDate(dates, "2027-02-06", "2027-02-04")).toBe("2027-02-06");
+    expect(initialDayDate(dates, "2027-01-20", "2027-02-05")).toBe("2027-02-05");
+    expect(initialDayDate(dates, "2027-01-20", "2027-03-01")).toBe("2027-02-04");
+    expect(initialDayDate(dates, "2027-01-20", null)).toBe("2027-02-04");
+  });
 });
 
 describe.skipIf(!testDatabaseUrl)("手機閱覽頁的資料", () => {

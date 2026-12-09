@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { evidence } from "./evidence";
+
 // 里程碑二 T17：手機閱覽頁。以廣島範例行程（手機尺寸）檢查日期切換、備案、訂位、景點卡。
 
 const view = (page: Page) => page.getByTestId("travel-view");
@@ -59,4 +61,33 @@ test("手機閱覽頁：直接打開某一天，伺服器繪製與瀏覽器接�
   await expect(view(page).getByTestId("travel-updated")).toHaveText(/^資料更新於 \d{4}\/\d{1,2}\/\d{1,2} \d{2}:\d{2}（當地時間）$/);
   await page.waitForLoadState("networkidle");
   expect(errors).toEqual([]);
+});
+
+test("手機閱覽頁：旅途中進入就是今天，網址上留著上次看的日子也一樣", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+
+  // 手機的時間設在旅途中的 6/7（日本中午）
+  await page.clock.setFixedTime(new Date("2026-06-07T03:00:00Z"));
+
+  // 從行程頁進入：直接是今天
+  await page.goto(`/trips/${tripId}/view`);
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/7（日）");
+  await expect(view(page).getByTestId("travel-day").getByText("今天", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/day=2026-06-07/);
+  await evidence(page, "手機閱覽頁：旅途中進入直接顯示今天（6/7）");
+
+  // 網址還留著上次看的日子（重新整理、手機重開分頁），進來仍是今天
+  await page.goto(`/trips/${tripId}/view?day=2026-06-04`);
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/7（日）");
+  await expect(page).toHaveURL(/day=2026-06-07/);
+
+  // 旅途中仍可切換到其他日子
+  await view(page).getByTestId("travel-day-tab").first().click();
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/4（四）");
+  await evidence(page, "手機閱覽頁：旅途中仍可點選其他日子");
 });
