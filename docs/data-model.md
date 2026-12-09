@@ -70,6 +70,21 @@ type Invite = {
   createdAt: Date;
 };
 
+// 一次性邀請連結：不必先知道對方信箱。對方憑連結以 Google 登入後，信箱加入邀請名單，
+// 有指定行程時同時成為同行編輯者。
+type InviteLink = {
+  id: string;
+  tokenHash: string;         // 連結代碼的 SHA-256，代碼本身不保存
+  label?: string;            // 給誰（管理者的備註）
+  tripId?: string;           // 登入後加入的行程（角色固定為同行編輯者）
+  createdBy: string;         // User.id，須為管理者，指定行程時須為該行程擁有者
+  expiresAt: Date;           // 產生後 7 天
+  usedAt?: Date;             // 只能使用一次
+  usedBy?: string;
+  usedEmail?: string;
+  createdAt: Date;
+};
+
 type TripMember = {
   tripId: string;
   userId: string;
@@ -81,6 +96,7 @@ type TripMember = {
 
 - 使用者、登入方式、工作階段等資料表（`user`、`account`、`session`、`verification`）依 Better Auth 1.7 的結構建立，由它管理；上方 `User` 只列出本系統會用到與額外加上的欄位。
 - 邀請名單在登入流程中檢查兩次：建立帳號前（名單外拒絕建立）與每次登入前（被移出名單者無法再登入）。
+- 一次性邀請連結：開始登入時瀏覽器送出代碼，伺服器確認可用後放進 OAuth 狀態中伺服器專用的區塊（Better Auth 的 `serverContext`，瀏覽器改不了），名單外的信箱因此能建立帳號；建立工作階段前標示連結已使用（同一時間只有一人用得到）、信箱加入邀請名單、有指定行程時經行程核心邏輯加為同行編輯者。預覽網址經正式網站代轉時，帳號在預覽環境建立，同樣適用。
 - `isAdmin` 只在建立帳號時依環境變數 `ADMIN_EMAILS` 設定，使用者無法自行修改；管理者信箱不必在邀請名單內。管理者身分不會讓人看到別人的行程。
 
 ## 3. 地點與示意插畫
@@ -133,7 +149,7 @@ type PlaceLookup = {         // 查詢快取：同一段查詢文字只呼叫地
 
 - 地圖服務只用來確認地點存在並取得識別碼；其回傳的名稱、營業時間、評價、照片一律不寫入資料庫。
 - `geo` 是快取：排程每日清除 `fetchedAt` 超過 30 天者。手機離線資料中的座標同樣在 30 天後失效。
-- 地點頁連結與實景照片連結不保存，顯示時由 `providerPlaceId` 組成，一律導向該地圖服務。
+- 地點頁連結不保存，顯示時由 `providerPlaceId` 組成，一律導向該地圖服務。
 - 座標只能顯示在該地圖服務的地圖上，不可畫在其他圖資上。
 - 未驗證的地點沒有 `providerPlaceId` 與 `geo`，連結改以名稱搜尋。
 - 查詢方式：先以文字搜尋只取識別碼，再以識別碼查基本資料，避免使用計費較高的完整欄位搜尋。
@@ -681,7 +697,7 @@ type Quota = {
 | 時間「晚餐」「上午」 | `ItemTime` 時段型 |
 | 重點停靠點 | `Item.isKey` |
 | E4 Asok 轉 MRT Thailand Cultural Centre | `Arrival.legs` 兩段 |
-| 看實景照片 | 由 `Place.providerPlaceId` 組成的連結 |
+| 看實景照片 | 不另設連結；從地圖連結（由 `Place.providerPlaceId` 組成）前往地圖服務 |
 | 每日高低溫與降雨機率 | `WeatherSnapshot` |
 | 出發前提醒 | `TipSection` |
 

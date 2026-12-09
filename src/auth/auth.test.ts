@@ -2,11 +2,14 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Db } from "@/db/client";
-import { accounts, invites, sessions, users } from "@/db/schema";
+import { accounts, invites, places, sessions, tripMembers, users } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
+import { createTrip } from "@/trip/core";
 
 import { type Auth, createAuth, NOT_INVITED_MESSAGE, resolveAuthUrls } from "./auth";
+import { createInviteLink } from "./invite-links";
 import { parseAdminEmails } from "./invites";
+import type { Actor } from "./permissions";
 
 // 不連 Google：直接呼叫 Better Auth 內部建立帳號與工作階段的流程，
 // 驗證邀請名單的檢查確實掛在 Google 登入會經過的那兩個步驟上。
@@ -254,5 +257,108 @@ describe.skipIf(!testDatabaseUrl)("預覽網址經正式網站代轉 Google 登�
     expect(done.status).toBe(302);
     expect(done.headers.get("location")).toMatch(/^\/login\?error=not_invited/);
     expect(await db.select().from(users).where(eq(users.email, "stranger@example.com"))).toEqual([]);
+  });
+});
+
+// 一次性邀請連結：Google 換取權杖的請求以假的回應代替，其餘走 Better Auth 真正的流程。
+describe.skipIf(!testDatabaseUrl)("一次性邀請連結的 Google 登入", () => {
+  const ORIGIN = "https://trip.example";
+  let db: Db;
+  let cleanup: () => Promise<void>;
+  let auth: Auth;
+  let tripId: string;
+
+  beforeAll(async () => {
+    ({ db, cleanup } = await createTestDatabase());
+    auth = createAuth({
+      db,
+      secret: "test-secret-test-secret-test-secret-0123",
+      baseURL: ORIGIN,
+      google: { clientId: "test-client", clientSecret: "test-secret" },
+      adminEmails: parseAdminEmails("owner@example.com"),
+    });
+    await db.insert(users).values({ id: "u-owner", name: "Owner", email: "owner@example.com", isAdmin: true });
+    const [city] = await db.insert(places).values({ kind: "city", name: "里斯本" }).returning();
+    tripId = await createTrip(db, "u-owner", {
+      title: "葡萄牙",
+      startDate: "2027-02-03",
+      timezone: "Europe/Lisbon",
+      segments: [{ cityPlaceId: city.id, nights: 3 }],
+    });
+  });
+
+  afterAll(async () => {
+    vi.unstubAllGlobals();
+    await cleanup();
+  });
+
+  const OWNER: Actor = { kind: "user", userId: "u-owner", isAdmin: true };
+
+  /** 按下登入（可帶邀請代碼），再模擬 Google 帶著指定信箱回來。回傳 Google 回來那一步的回應。 */
+  const signInWithGoogle = async (email: string, sub: string, body: Record<string, unknown> = {}) => {
+    const start = await auth.handler(
+      new Request(`${ORIGIN}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN },
+        body: JSON.stringify({ provider: "google", callbackURL: "/trips", errorCallbackURL: "/login", ...body }),
+      }),
+    );
+    if (start.status !== 200) return start;
+    const state = new URL(((await start.json()) as { url: string }).url).searchParams.get("state")!;
+    const cookie = start.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const idToken = [
+      Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url"),
+      Buffer.from(JSON.stringify({ sub, email, email_verified: true, name: email })).toString("base64url"),
+      "",
+    ].join(".");
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith("https://oauth2.googleapis.com/token")) {
+        return Response.json({ access_token: "at", id_token: idToken, expires_in: 3600, token_type: "Bearer", scope: "openid email profile" });
+      }
+      return realFetch(input, init);
+    });
+    try {
+      return await auth.handler(
+        new Request(`${ORIGIN}/api/auth/callback/google?code=c&state=${encodeURIComponent(state)}`, { headers: { cookie } }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  };
+
+  it("名單外的人沒有連結無法登入", async () => {
+    const res = await signInWithGoogle("stranger@example.com", "g-stranger");
+    expect(res.headers.get("set-cookie") ?? "").not.toContain("session_token");
+    expect(await db.select().from(users).where(eq(users.email, "stranger@example.com"))).toEqual([]);
+  });
+
+  it("名單外的人憑連結以 Google 登入：建立帳號、加入名單、成為同行編輯者", async () => {
+    const { token } = await createInviteLink(db, OWNER, { tripId });
+    const res = await signInWithGoogle("Mom@Example.com", "g-mom", { additionalData: { inviteToken: token } });
+    expect(res.headers.get("set-cookie")).toContain("session_token");
+    expect(res.headers.get("location")).toMatch(/\/trips$/);
+    const [mom] = await db.select().from(users).where(eq(users.email, "mom@example.com"));
+    expect(mom).toMatchObject({ isAdmin: false });
+    expect(await db.select().from(invites).where(eq(invites.email, "mom@example.com"))).toHaveLength(1);
+    expect(await db.select().from(tripMembers).where(eq(tripMembers.userId, mom.id))).toMatchObject([
+      { tripId, role: "editor" },
+    ]);
+    // 用過的連結不能再用：開始登入就被擋下。
+    const again = await signInWithGoogle("dad@example.com", "g-dad", { additionalData: { inviteToken: token } });
+    expect(again.status).toBe(403);
+    expect(await db.select().from(users).where(eq(users.email, "dad@example.com"))).toEqual([]);
+  });
+
+  it("瀏覽器自己塞進 OAuth 狀態的代碼不算數，只認伺服器確認過的", async () => {
+    const res = await signInWithGoogle("dad@example.com", "g-dad", {
+      additionalData: { serverContext: { inviteToken: "x".repeat(32) } },
+    });
+    expect(res.headers.get("set-cookie") ?? "").not.toContain("session_token");
+    expect(await db.select().from(users).where(eq(users.email, "dad@example.com"))).toEqual([]);
   });
 });

@@ -114,12 +114,16 @@
 | `src/auth/session.ts` | 伺服器端讀取目前使用者（`getActor`、`getCurrentUser`） | I |
 | `src/auth/client.ts` | 瀏覽器端登入介面 | I |
 | `src/auth/invites.ts` | 邀請名單的查詢與管理 | I |
+| `src/auth/invite-links.ts`、`invite-links.test.ts` | 一次性邀請連結：產生、撤銷、登入時使用（加入名單與行程）；測試 7 項，需要資料庫 | 一次性邀請連結 |
+| `src/app/join/[token]/` | 邀請連結的落地頁與「使用 Google 登入並加入」按鈕 | 一次性邀請連結 |
+| `drizzle/0016_invite_link.sql`、`drizzle/meta/0016_snapshot.json` | 第十七個遷移檔：`invite_link` 資料表 | 一次性邀請連結 |
+| `e2e/invite-links.spec.ts` | 一次性邀請連結端對端測試，1 項 | 一次性邀請連結 |
 | `src/auth/permissions.ts` | 權限判斷的唯一模組 | I |
 | `src/auth/auth.test.ts` | 登入與邀請名單測試，5 項，需要資料庫 | I |
 | `src/auth/permissions.test.ts` | 權限矩陣與邀請名單管理測試，55 項，需要資料庫 | I |
 | `src/app/api/auth/[...all]/route.ts` | 登入端點 | I |
 | `src/app/login/page.tsx`、`sign-in-button.tsx` | 登入頁 | I |
-| `src/app/admin/invites/` | 邀請名單管理頁與 Server Action | I |
+| `src/app/admin/invites/` | 邀請名單管理頁與 Server Action；一次性邀請連結的產生表單（`invite-link-form.tsx`）與清單 | I、一次性邀請連結 |
 | `src/app/sign-out-button.tsx` | 登出按鈕 | I |
 
 ## 4.6 行程畫面與端對端測試

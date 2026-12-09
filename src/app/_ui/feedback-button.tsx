@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
+  DEFAULT_FEEDBACK_TYPE,
   FEEDBACK_AUTO_CLOSE_MS,
   FEEDBACK_TYPES,
   type FeedbackType,
@@ -39,7 +40,7 @@ export function FeedbackButton() {
 
 function FeedbackDialog({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
-  const [type, setType] = useState<FeedbackType>("bug");
+  const [type, setType] = useState<FeedbackType>(DEFAULT_FEEDBACK_TYPE);
   const [description, setDescription] = useState("");
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<Result>(null);

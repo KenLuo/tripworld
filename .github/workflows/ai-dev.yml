@@ -145,7 +145,7 @@ jobs:
             --permission-mode acceptEdits
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run lint),Bash(npm run typecheck),Bash(npm run test),Bash(npm run check),Bash(npm run build),Bash(npx vitest run:*),Bash(npx tsx e2e/prepare.ts),Bash(npx playwright test:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*)"
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(npm install:*),Bash(npm i:*)"
-            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","needs_owner","failed"]},"summary":{"type":"string"},"question":{"type":"string"},"evidence_specs":{"type":"array","items":{"type":"string"}},"record_video":{"type":"boolean"}},"required":["status","summary","question","evidence_specs","record_video"]}'
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","needs_owner","failed"]},"summary":{"type":"string"},"question":{"type":"string"},"owner_prompt":{"type":"string"},"evidence_specs":{"type":"array","items":{"type":"string"}},"record_video":{"type":"boolean"}},"required":["status","summary","question","owner_prompt","evidence_specs","record_video"]}'
 
       - name: 讀取結果
         id: result
@@ -159,6 +159,7 @@ jobs:
           [[ "$STATUS" =~ ^(done|needs_owner|failed)$ ]] || STATUS=failed
           jq -r '.summary // ""' <<<"$OUT" > "$RUNNER_TEMP/summary.md"
           jq -r '.question // ""' <<<"$OUT" > "$RUNNER_TEMP/question.md"
+          jq -r '.owner_prompt // ""' <<<"$OUT" > "$RUNNER_TEMP/owner-prompt.md"
           # 只接受 e2e 資料夾裡的 spec 檔名，避免任意參數。
           SPECS=$(jq -r '.evidence_specs[]? // empty' <<<"$OUT" | grep -E '^e2e/[A-Za-z0-9._-]+\.spec\.ts$' | tr '\n' ' ' || true)
           # 錄影預設不做，擁有者要求時 AI 才回報 true。
@@ -182,6 +183,18 @@ jobs:
             cat "$RUNNER_TEMP/summary.md"
             echo
             echo "回覆時留言加上 \`@claude\`，就會重新排入佇列。（[執行紀錄]($RUN_URL)）"
+            if [ -s "$RUNNER_TEMP/owner-prompt.md" ]; then
+              echo
+              echo "### 在 Claude Code 自己處理"
+              echo
+              echo "也可以把下面整段貼到 Claude Code（這個 repo 的 session）直接執行，它會開 PR 並在合併時關閉這個 issue。"
+              echo
+              # 用五個反引號圍住，提示詞裡的程式碼區塊不會提早結束外框。
+              echo '`````text'
+              cat "$RUNNER_TEMP/owner-prompt.md"
+              echo
+              echo '`````'
+            fi
           } > "$RUNNER_TEMP/comment.md"
           gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
           gh issue edit "$NUMBER" --add-label ai:needs-owner --remove-label ai:working
