@@ -8,6 +8,7 @@ import { CameraIcon, ExternalIcon, PinIcon, PlusIcon, StarIcon } from "../../../
 import { LinkedText } from "../../../_ui/linked-text";
 import { mapsLink, photosLink, shortDate } from "../../format";
 import { type CardInput, saveCardAction } from "./actions";
+import { IllustrateAllButton, IllustrateButton, IllustrationFigure } from "./illustrations";
 
 type Filter = "all" | "with" | "without";
 
@@ -18,11 +19,13 @@ export function PlaceCards({
   tripId,
   places,
   canEdit,
+  canIllustrate = false,
   aiButton,
 }: {
   tripId: string;
   places: TripPlaceCard[];
   canEdit: boolean;
+  canIllustrate?: boolean;
   aiButton?: React.ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -94,6 +97,8 @@ export function PlaceCards({
 
       {aiButton}
 
+      {canIllustrate && <IllustrateAllButton tripId={tripId} placeIds={places.filter((p) => !p.illustration).map((p) => p.placeId)} />}
+
       {places.length === 0 && <p className="text-muted">每日行程裡還沒有景點、餐廳或活動。排了地點之後，這裡會列出它們的景點卡。</p>}
 
       {groups.map(([area, list]) => (
@@ -102,7 +107,7 @@ export function PlaceCards({
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {list.map((place) => (
               <li key={place.placeId} id={`place-${place.placeId}`} className="scroll-mt-24">
-                <Card tripId={tripId} place={place} canEdit={canEdit} />
+                <Card tripId={tripId} place={place} canEdit={canEdit} canIllustrate={canIllustrate} />
               </li>
             ))}
           </ul>
@@ -117,12 +122,14 @@ export function Card({
   tripId,
   place,
   canEdit,
+  canIllustrate = false,
   onSaved,
   extra,
 }: {
   tripId: string;
   place: TripPlaceCard;
   canEdit: boolean;
+  canIllustrate?: boolean;
   onSaved?: () => void;
   /** 沒有景點卡時額外顯示的內容（例如請 AI 寫卡的按鈕）。 */
   extra?: React.ReactNode;
@@ -177,6 +184,12 @@ export function Card({
           </button>
         )}
       </header>
+
+      {place.illustration ? (
+        <IllustrationFigure illustration={place.illustration} name={place.name} />
+      ) : (
+        canIllustrate && !editing && <IllustrateButton tripId={tripId} placeId={place.placeId} />
+      )}
 
       {editing ? (
         <CardForm

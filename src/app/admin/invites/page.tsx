@@ -14,9 +14,14 @@ export default function InvitesPage() {
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10 sm:px-6">
       <div className="flex items-center justify-between">
         <h1 className="font-display text-3xl">邀請名單</h1>
-        <Link href="/" className="text-sm text-muted underline underline-offset-4 hover:text-ink">
-          回首頁
-        </Link>
+        <div className="flex gap-4 text-sm text-muted">
+          <Link href="/admin/illustrations" className="underline underline-offset-4 hover:text-ink">
+            示意圖試產
+          </Link>
+          <Link href="/" className="underline underline-offset-4 hover:text-ink">
+            回首頁
+          </Link>
+        </div>
       </div>
       <p className="text-sm text-muted">
         只有名單內的 Google 帳號可以登入。移出名單後，對方已建立的帳號會保留，但無法再登入。

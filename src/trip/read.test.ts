@@ -104,7 +104,8 @@ describe.skipIf(!testDatabaseUrl)("行程列表、行程頁與成員", () => {
     const page = (await getTripPlaceCards(db, family, hiroshima.id))!;
     const withCard = page.places.filter((p) => p.card);
     expect(withCard).toHaveLength(12);
-    expect(page.access).toEqual({ canEdit: true, canUseAi: true });
+    expect(page.access).toEqual({ canEdit: true, canUseAi: true, canIllustrate: false });
+    expect(page.places.every((p) => p.illustration === null)).toBe(true);
     expect(withCard.some((p) => p.card!.ticketInfo && p.card!.infoFetchedAt)).toBe(true);
     expect(withCard.every((p) => !(p.card!.ticketInfo || p.card!.hoursInfo) || p.card!.infoFetchedAt)).toBe(true);
     // 有排進日子的地點附上日期，依日期排序
