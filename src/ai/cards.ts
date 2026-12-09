@@ -14,7 +14,7 @@ import { getTripPlaceCards } from "@/trip/read";
 import { AiUnavailableError } from "./claude";
 import type { CardsModel, CardsOutput, LodgingOutput } from "./cards-model";
 import { describeTripForAi } from "./context";
-import { chargeAi } from "./quota";
+import { assertSearchQuota, chargeAi } from "./quota";
 import { attachCalls, type CallContext, runModel } from "./usage";
 
 // T15：AI 景點卡與住宿建議。
@@ -92,6 +92,7 @@ export async function requestPlaceCards(db: Db, deps: CardsDeps, actor: Actor, t
 
   const context: CallContext = { userId: user.userId, tripId, feature: "cards" };
   const callIds: (string | null)[] = [];
+  await assertSearchQuota(db, tripId);
   await chargeAi(db, user.userId, tripId, now());
   let result = await runModel(db, context, () => model.writeCards({ instructions: CARDS_INSTRUCTIONS, request }));
   callIds.push(result.callId);
@@ -196,6 +197,7 @@ export async function requestLodgingAdvice(db: Db, deps: CardsDeps, actor: Actor
     .join("\n");
 
   const context: CallContext = { userId: user.userId, tripId, feature: "lodging" };
+  await assertSearchQuota(db, tripId);
   await chargeAi(db, user.userId, tripId, now());
   const result = await runModel(db, context, () => model.adviseLodging({ instructions: LODGING_INSTRUCTIONS, request }));
   const problems = checkLodging(result.output);

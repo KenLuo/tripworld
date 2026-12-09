@@ -165,6 +165,12 @@
 | `src/app/trips/[tripId]/journal/` | 旅途回顧頁（成員）與共用的畫面 `journal-view.tsx` | 里程碑三 T29 |
 | `src/app/s/[slug]/journal/page.tsx` | 訪客的旅途回顧頁 | 里程碑三 T29 |
 | `src/app/trips/[tripId]/places/cover-photo.tsx` | 景點卡改用自己拍的照片 | 里程碑三 T29 |
+| `src/usage/quotas.ts` | 各項用量上限：預設值、讀取、管理者調整 | 里程碑三 T30 |
+| `src/usage/report.ts` | 用量管理頁的數字：每人、每趟、上限 | 里程碑三 T30 |
+| `src/usage/quotas.test.ts` | 上限與報表的測試，5 項（4 項需要資料庫） | 里程碑三 T30 |
+| `src/app/admin/usage/` | 用量管理頁與調整上限的 Server Action | 里程碑三 T30 |
+| `drizzle/0015_quota_weather.sql` | 上限項目新增每趟每天天氣查詢 | 里程碑三 T30 |
+| `e2e/usage.spec.ts` | 用量管理頁的端對端測試，1 項 | 里程碑三 T30 |
 | `e2e/journal.spec.ts` | 旅途回顧、景點卡照片、訪客依分享設定的端對端測試，1 項 | 里程碑三 T29 |
 | `src/weather/provider.ts`、`service.ts`、`window.ts`、`service.test.ts` | 天氣預報（T20）：Open-Meteo 呼叫、七天內的日子與上限、日期範圍；測試 7 項（4 項需要資料庫） | Y |
 | `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |

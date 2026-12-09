@@ -2,8 +2,9 @@ import tzLookup from "@photostructure/tz-lookup";
 import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
+import { QUOTA_DEFAULTS, quotaLimit } from "@/usage/quotas";
 import { GEO_CACHE_MAX_AGE_DAYS, isGeoCacheExpired } from "@/db/rules";
-import { placeLookups, places, quotas, usageEvents } from "@/db/schema";
+import { placeLookups, places, usageEvents } from "@/db/schema";
 
 import { isShortMapsLink, parsePlaceInput } from "./links";
 import { type LatLng, type PlacesProvider, PlacesProviderError } from "./provider";
@@ -15,7 +16,7 @@ import { type LatLng, type PlacesProvider, PlacesProviderError } from "./provide
 // - 名稱一律用使用者或 AI 寫的文字，不取自地圖服務；座標是 30 天快取。
 // - 查不到、沒有設定地圖服務、或服務暫時無法使用時，建為未驗證的地點，不擋住使用者。
 
-export const DEFAULT_TRIP_PLACES_LIMIT = 300;
+export const DEFAULT_TRIP_PLACES_LIMIT = QUOTA_DEFAULTS.trip_places;
 
 export class PlaceQuotaError extends Error {
   constructor(public readonly limit: number) {
@@ -65,8 +66,7 @@ async function defaultExpand(url: string) {
 }
 
 async function tripLimit(db: Db) {
-  const [row] = await db.select({ limit: quotas.limit }).from(quotas).where(eq(quotas.scope, "trip_places"));
-  return row?.limit ?? DEFAULT_TRIP_PLACES_LIMIT;
+  return quotaLimit(db, "trip_places");
 }
 
 /** 這趟行程已用掉的地點查詢次數。 */

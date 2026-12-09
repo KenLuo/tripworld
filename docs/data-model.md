@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.14
+# TripWorld 資料結構 v0.3.15
 
 - 日期：2026-12-09
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.15 | 2026-12-09：`Quota.scope` 新增 `trip_daily_weather`（每趟每天天氣查詢次數，原本寫死 20）；各項預設值集中在 `src/usage/quotas.ts`；`trip_search` 開始檢查（以 `ai_call.webSearches` 累計）；遷移檔 `0015_quota_weather` |
 | v0.3.14 | 2026-12-09：分享的隱藏欄位加上 `recordNotes`（旅途短文與打卡）與 `photos`（旅途照片），訪客預設看不到；`TripPlace.coverPhotoId` 只能是在該地點拍的照片，照片刪除時清空；不需遷移 |
 | v0.3.13 | 2026-12-09：照片的規則（一律屬於一筆記錄、只有照片的記錄、容量上限 `trip_storage` 以 MB 計、預設 2048）；不需遷移 |
 | v0.3.12 | 2026-12-09：旅途記錄改存新的 `ItemRecord`（一人一筆、不在還原快照內），`Item.actual` 停用；`Photo` 新增 `recordId`；權限新增 `trip.record`；有記錄的項目不能刪除（含還原造成的刪除）。擁有者 2026-12-09 同意；遷移檔 `0014_item_record` |
@@ -605,7 +606,7 @@ type AiCall = {
 type WeatherUsage = {
   tripId: string;
   usedOn: string;            // YYYY-MM-DD（行程時區的今天）
-  calls: number;             // 地名查詢與預報各算一次；每趟每天上限 20
+  calls: number;             // 地名查詢與預報各算一次；每趟每天上限 quota.trip_daily_weather（預設 20）
 };                           // 主鍵：tripId + usedOn
 ```
 
@@ -638,8 +639,9 @@ type UsageEvent = {
 type Quota = {
   scope:
     | "user_daily_ai" | "trip_search" | "trip_places"
-    | "trip_images" | "trip_storage";   // trip_storage 的單位是 MB
-  limit: number;             // 數值待里程碑一實測後訂定
+    | "trip_images" | "trip_storage"     // trip_storage 的單位是 MB
+    | "trip_daily_weather";              // v0.3.15
+  limit: number;             // 沒有這一列時用預設值（src/usage/quotas.ts）；管理者在 /admin/usage 調整
 };
 ```
 

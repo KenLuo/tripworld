@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { eq } from "drizzle-orm";
-
 import type { Db } from "@/db/client";
-import { quotas } from "@/db/schema";
+import { QUOTA_DEFAULTS, quotaLimit } from "@/usage/quotas";
 import { deleteObject, putObject, signedObjectUrl, type StorageConfig } from "@/storage/s3";
 import { addPhoto, existingPhoto, StorageQuotaError, tripPhotoBytes, TripRuleError } from "@/trip/core";
 
@@ -13,7 +11,7 @@ import { addPhoto, existingPhoto, StorageQuotaError, tripPhotoBytes, TripRuleErr
 // - 存到 R2（儲存桶不公開），畫面只拿到限時簽章網址。
 // - 每趟行程有容量上限（quota.trip_storage，單位 MB，預設 2048）。
 
-export const DEFAULT_TRIP_STORAGE_MB = 2048;
+export const DEFAULT_TRIP_STORAGE_MB = QUOTA_DEFAULTS.trip_storage;
 /** 一次請求收的檔案上限（Vercel 函式的請求上限約 4.5 MB）。 */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 export const PHOTO_URL_SECONDS = 24 * 3600;
@@ -22,8 +20,7 @@ const THUMB_EDGE = 480;
 const ACCEPTED = new Set(["jpeg", "png", "webp"]);
 
 export async function tripStorageLimitMb(db: Db) {
-  const [row] = await db.select({ limit: quotas.limit }).from(quotas).where(eq(quotas.scope, "trip_storage"));
-  return row?.limit ?? DEFAULT_TRIP_STORAGE_MB;
+  return quotaLimit(db, "trip_storage");
 }
 
 export async function tripStorageUsage(db: Db, tripId: string) {
