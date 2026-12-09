@@ -12,7 +12,7 @@ import { TripHero } from "../../trip-hero";
 import { type ChecklistItem, ManualChecklist, RefreshGeoButton } from "./preflight-ui";
 
 // 出發前檢查（里程碑三 T31）：只有擁有者看得到。座標更新、備份下載、各服務的設定與使用紀錄、
-// 人工確認清單。完成後把結果記入 HANDOFF.md。
+// 這趟出門前的人工確認清單。
 
 export default function PreflightPage({ params }: PageProps<"/trips/[tripId]/preflight">) {
   return (
@@ -26,14 +26,13 @@ export default function PreflightPage({ params }: PageProps<"/trips/[tripId]/pre
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// 人工確認只列這趟出門前要做的準備。服務在正式網站試過、後台預算警示、離線打卡測試屬於系統驗收，
+// 不放在行程頁，記在 HANDOFF.md 的上線前檢查。
 const CHECKLIST: ChecklistItem[] = [
-  { id: "services", label: "上面每一項服務都在正式網站試過一次", detail: "依各項的「怎麼試」操作；示意圖可略過" },
   { id: "geo", label: "座標已更新，顯示「全部撐得到回家那天」", detail: "出發前一週內做" },
   { id: "backup", label: "下載備份並存到雲端硬碟或電腦（不只存在手機）", detail: "出發前一天再下載一次最新的" },
   { id: "home-screen", label: "每位家人的手機都已把網站加入主畫面並登入", detail: "iPhone：Safari 分享 → 加入主畫面；Android：Chrome 選單 → 安裝應用程式" },
   { id: "offline", label: "每位家人的手機都在飛航模式下打開過閱覽頁一次", detail: "先連網打開一次閱覽頁與每一天，再開飛航模式重開，看得到行程即可" },
-  { id: "offline-record", label: "飛航模式下打卡一次，恢復連線後自動送出", detail: "確認後可在閱覽頁刪除這筆測試記錄" },
-  { id: "budget", label: "各服務後台已設每月預算警示", detail: "Anthropic Console、Google Cloud（Places）、OpenAI 或 Google AI Studio（示意圖）、Cloudflare R2" },
   { id: "share", label: "要給親友看的分享連結已建立，並用無痕視窗試過密碼", detail: "確認短文、照片是否要開放" },
 ];
 
@@ -59,7 +58,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/prefligh
         <header className="flex flex-col gap-1">
           <h2 className="font-display text-2xl">出發前檢查</h2>
           <p className="text-muted">
-            {shortDate(dates.departDate)} 出發、{shortDate(dates.homeDate)} 回到家。建議出發前一週內逐項做完，結果記入交接文件。
+            {shortDate(dates.departDate)} 出發、{shortDate(dates.homeDate)} 回到家。建議出發前一週內逐項做完。
           </p>
         </header>
 
@@ -119,7 +118,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/prefligh
           <h3 id="manual-title" className="text-lg font-medium">
             人工確認
           </h3>
-          <p className="text-sm text-muted">打勾只記在這個瀏覽器裡。</p>
+          <p className="text-sm text-muted">這趟出門前要準備好的事。打勾只記在這個瀏覽器裡。</p>
           <ManualChecklist tripId={tripId} items={CHECKLIST} />
         </section>
       </div>

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { Pool } from "pg";
 
 import { E2E_FAMILY_EMAIL, E2E_FAMILY_STORAGE, e2eDatabaseUrl } from "./env";
+import { evidence } from "./evidence";
 
 // 里程碑三 T31：出發前檢查。擁有者看得到座標狀態、各服務、人工清單，下載的備份含訂位與記錄；
 // 同行編輯者看不到這一頁，也下載不到備份。
@@ -41,13 +42,20 @@ test("出發前檢查：擁有者下載備份、勾清單；同行編輯者看�
     expect(backup.members).toHaveLength(2);
     expect(backup.places.every((p: { geoLat: unknown }) => p.geoLat === null)).toBe(true);
 
-    // 人工清單：打勾後重新整理仍在
+    // 人工清單：只有這趟出門前的準備，不含系統驗收（服務試過、預算警示、離線打卡測試）；打勾後重新整理仍在
     const checklist = page.getByRole("list", { name: "人工確認清單" });
+    await expect(checklist.getByRole("checkbox")).toHaveCount(5);
+    await expect(checklist).not.toContainText("服務都在正式網站試過");
+    await expect(checklist).not.toContainText("預算警示");
+    await expect(checklist).not.toContainText("打卡一次");
+    await expect(page.getByText("結果記入交接文件")).toHaveCount(0);
     await checklist.getByLabel(/飛航模式下打開過閱覽頁/).click();
     await expect(checklist.getByLabel(/飛航模式下打開過閱覽頁/)).toBeChecked();
-    await expect(checklist).toContainText("已完成 1 / 8");
+    await expect(checklist).toContainText("已完成 1 / 5");
+    await page.getByRole("heading", { name: "人工確認" }).scrollIntoViewIfNeeded();
+    await evidence(page, "出發前檢查：人工確認只列這趟出門前的準備（5 項）");
     await page.reload();
-    await expect(page.getByRole("list", { name: "人工確認清單" })).toContainText("已完成 1 / 8");
+    await expect(page.getByRole("list", { name: "人工確認清單" })).toContainText("已完成 1 / 5");
 
     // 同行編輯者
     const familyContext = await browser.newContext({ storageState: E2E_FAMILY_STORAGE });
