@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shortDate, zonedDate, zonedDateTime, zonedMonthDayTime, zonedTime } from "./format";
+import { ROUTE_MAX_STOPS, routeLink, routeStops, shortDate, zonedDate, zonedDateTime, zonedMonthDayTime, zonedTime } from "./format";
 
 describe("畫面的日期格式", () => {
   it("短日期附星期", () => {
@@ -25,5 +25,38 @@ describe("畫面的日期格式", () => {
     expect(zonedTime(iso, "Asia/Taipei")).toBe("15:04");
     expect(zonedTime(iso, "Europe/Lisbon")).toBe("07:04");
     expect(zonedTime(iso, "America/Los_Angeles")).toBe("23:04");
+  });
+});
+
+describe("Google 地圖路線連結", () => {
+  const place = (id: string, providerPlaceId: string | null = null) => ({ id, name: `地點 ${id}`, providerPlaceId, verified: providerPlaceId !== null });
+
+  it("跳過沒有地點的項目與連續重複的地點，少於兩個地點不成路線", () => {
+    expect(routeStops([place("a"), null, place("a"), place("b"), place("a")]).map((p) => p.id)).toEqual(["a", "b", "a"]);
+    expect(routeStops([place("a"), null, place("a")])).toEqual([]);
+    expect(routeLink([place("a")])).toBeNull();
+  });
+
+  it("超過上限只取前面的地點", () => {
+    const many = Array.from({ length: ROUTE_MAX_STOPS + 3 }, (_, i) => place(String(i)));
+    expect(routeStops(many)).toHaveLength(ROUTE_MAX_STOPS);
+  });
+
+  it("起點、終點、中途點依序組成，已驗證的地點附識別碼", () => {
+    const url = new URL(routeLink([place("a", "g-a"), place("b", "g-b"), place("c", "g-c"), place("d")])!);
+    expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/");
+    expect(url.searchParams.get("api")).toBe("1");
+    expect(url.searchParams.get("origin")).toBe("地點 a");
+    expect(url.searchParams.get("origin_place_id")).toBe("g-a");
+    expect(url.searchParams.get("destination")).toBe("地點 d");
+    expect(url.searchParams.has("destination_place_id")).toBe(false);
+    expect(url.searchParams.get("waypoints")).toBe("地點 b|地點 c");
+    expect(url.searchParams.get("waypoint_place_ids")).toBe("g-b|g-c");
+  });
+
+  it("中途點有任何一個沒有識別碼時只用名稱", () => {
+    const url = new URL(routeLink([place("a"), place("b", "g-b"), place("c"), place("d")])!);
+    expect(url.searchParams.get("waypoints")).toBe("地點 b|地點 c");
+    expect(url.searchParams.has("waypoint_place_ids")).toBe(false);
   });
 });

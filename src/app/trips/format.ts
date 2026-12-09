@@ -114,6 +114,45 @@ export function mapsLink(place: { name: string; providerPlaceId: string | null; 
   return place.verified && place.providerPlaceId ? `${base}&query_place_id=${encodeURIComponent(place.providerPlaceId)}` : base;
 }
 
+/** Google 地圖路線最多串幾個地點（起點、終點加 9 個中途點）。 */
+export const ROUTE_MAX_STOPS = 11;
+
+type RoutePlace = { id: string; name: string; providerPlaceId: string | null; verified: boolean };
+
+/**
+ * 一天要去的地點依序串成路線：跳過沒有地點的項目與連續重複的地點，超過上限只取前面的。
+ * 少於兩個地點時回傳空陣列（不成路線）。
+ */
+export function routeStops<P extends RoutePlace>(places: readonly (P | null)[]) {
+  const stops: P[] = [];
+  for (const place of places) {
+    if (!place || stops.at(-1)?.id === place.id) continue;
+    stops.push(place);
+  }
+  return stops.length >= 2 ? stops.slice(0, ROUTE_MAX_STOPS) : [];
+}
+
+/**
+ * Google 地圖的路線連結（多個地點依序串起來）：第一個是起點、最後一個是終點，中間是中途點。
+ * 已驗證的地點附上識別碼，其餘以名稱搜尋；連結每次顯示時組成，不保存（地圖服務條款）。
+ */
+export function routeLink(stops: readonly RoutePlace[]) {
+  if (stops.length < 2) return null;
+  const idOf = (p: RoutePlace) => (p.verified && p.providerPlaceId ? p.providerPlaceId : "");
+  const origin = stops[0];
+  const destination = stops[stops.length - 1];
+  const waypoints = stops.slice(1, -1);
+  const params = [`api=1`, `origin=${encodeURIComponent(origin.name)}`, `destination=${encodeURIComponent(destination.name)}`];
+  if (idOf(origin)) params.push(`origin_place_id=${encodeURIComponent(idOf(origin))}`);
+  if (idOf(destination)) params.push(`destination_place_id=${encodeURIComponent(idOf(destination))}`);
+  if (waypoints.length) {
+    params.push(`waypoints=${waypoints.map((p) => encodeURIComponent(p.name)).join("%7C")}`);
+    // 中途點的識別碼要與名稱一一對應，有任何一個沒有識別碼就全部只用名稱。
+    if (waypoints.every(idOf)) params.push(`waypoint_place_ids=${waypoints.map((p) => encodeURIComponent(idOf(p))).join("%7C")}`);
+  }
+  return `https://www.google.com/maps/dir/?${params.join("&")}`;
+}
+
 /**
  * 看實景照片的連結：開啟 Google 地圖上這個地點的頁面（照片在頁面最上方）。
  * Google 沒有公開直達「相片」分頁的網址格式，已驗證的地點以識別碼開啟，未驗證的以名稱搜尋。

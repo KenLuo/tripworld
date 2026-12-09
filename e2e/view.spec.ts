@@ -91,3 +91,29 @@ test("手機閱覽頁：旅途中進入就是今天，網址上留著上次看�
   await expect(view(page).getByTestId("travel-date")).toHaveText("6/4（四）");
   await evidence(page, "手機閱覽頁：旅途中仍可點選其他日子");
 });
+
+test("手機閱覽頁：當天的地點依序串成 Google 地圖路線", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+
+  await page.goto(`/trips/${tripId}/view?day=2026-06-05`);
+  await expect(view(page).getByTestId("travel-date")).toHaveText("6/5（五）");
+  const route = view(page).getByTestId("travel-day").getByTestId("travel-route").first();
+  await expect(route).toBeVisible();
+  await expect(route).toHaveText(/在 Google 地圖看路線（\d+ 個地點）/);
+  await expect(route).toHaveAttribute("target", "_blank");
+
+  // 起點、中途點、終點的數量與按鈕上的地點數一致
+  const href = new URL((await route.getAttribute("href"))!);
+  expect(href.origin + href.pathname).toBe("https://www.google.com/maps/dir/");
+  const count = Number((await route.textContent())!.match(/（(\d+) 個地點）/)![1]);
+  const waypoints = href.searchParams.get("waypoints")?.split("|") ?? [];
+  expect(href.searchParams.get("origin")).toBeTruthy();
+  expect(href.searchParams.get("destination")).toBeTruthy();
+  expect(waypoints.length + 2).toBe(count);
+  await evidence(page, "手機閱覽頁：當天行程上方的「在 Google 地圖看路線」按鈕");
+});

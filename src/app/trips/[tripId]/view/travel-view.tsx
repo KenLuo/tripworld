@@ -12,7 +12,7 @@ import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui
 import { CloudIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
-import { describeArrival, mapsLink, shortDate, zonedDate, zonedDateTime } from "../../format";
+import { describeArrival, mapsLink, routeLink, routeStops, shortDate, zonedDate, zonedDateTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
@@ -227,9 +227,25 @@ function DayStrip({
 
 function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
   if (items.length === 0) return <p className="rounded-3xl border border-dashed border-line p-5 text-center text-sm text-muted">這天沒有安排項目。</p>;
+  const groups = groupByPeriod(items);
+  // 依畫面上的順序把有地點的項目串成 Google 地圖路線。
+  const stops = routeStops(groups.flatMap((group) => group.items.map((item) => item.place)));
+  const route = routeLink(stops);
   return (
     <div className="flex flex-col gap-4">
-      {groupByPeriod(items).map((group) => (
+      {route && (
+        <a
+          href={route}
+          target="_blank"
+          rel="noreferrer"
+          data-testid="travel-route"
+          className="flex min-h-11 items-center gap-2 self-start rounded-full bg-season-soft px-4 py-2 text-base font-medium text-season-deep"
+        >
+          <PinIcon size={16} className="shrink-0" />
+          在 Google 地圖看路線（{stops.length} 個地點）
+        </a>
+      )}
+      {groups.map((group) => (
         <div key={group.period} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold tracking-wide text-season-deep">{PERIOD_LABELS[group.period]}</h3>
           <ul className="flex flex-col gap-2">
