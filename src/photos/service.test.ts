@@ -6,8 +6,8 @@ import { type Actor, assertCanRemovePhoto, PermissionError } from "@/auth/permis
 import type { Db } from "@/db/client";
 import { itemRecords, photos, places, quotas, tripMembers, users } from "@/db/schema";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
-import { addItem, addRecord, createTrip, getTripView, removePhoto, removeRecord, StorageQuotaError, TripRuleError } from "@/trip/core";
-import { getTripRecords } from "@/trip/read";
+import { addItem, addRecord, createTrip, getTripView, removePhoto, removeRecord, setPlaceCover, StorageQuotaError, TripRuleError, upsertTripPlace } from "@/trip/core";
+import { getTripPlaceCards, getTripRecords } from "@/trip/read";
 
 import { compressPhoto, uploadTripPhoto, zonedLocalToUtc } from "./service";
 
@@ -227,5 +227,92 @@ describe.skipIf(!testDatabaseUrl)("離線重送照片（T28）", () => {
     await upload("o-editor", photoId, recordId, fake);
     await expect(upload("o-owner", photoId, crypto.randomUUID(), fake)).rejects.toThrow("照片識別碼重複");
     await expect(upload("o-owner", crypto.randomUUID(), recordId, fake)).rejects.toThrow("只能把照片加到自己在這個項目的記錄");
+  });
+});
+
+describe.skipIf(!testDatabaseUrl)("計畫與實際（T29）：訪客依分享設定、景點卡改用自己的照片", () => {
+  let db: Db;
+  let cleanup: () => Promise<void>;
+  let tripId: string;
+  let itemId: string;
+  let sightId: string;
+  let otherSightId: string;
+  const owner: Actor = { kind: "user", userId: "j-owner", isAdmin: false };
+  const guestWith = (revealFields: ("recordNotes" | "photos" | "memberNames")[]): Actor => ({ kind: "guest", tripId, revealFields });
+
+  beforeAll(async () => {
+    ({ db, cleanup } = await createTestDatabase());
+    await db.insert(users).values({ id: "j-owner", name: "爸爸", email: "j-owner@example.com" });
+    const [{ id: cityId }] = await db.insert(places).values({ kind: "city", name: "辛特拉" }).returning();
+    [{ id: sightId }, { id: otherSightId }] = await db
+      .insert(places)
+      .values([
+        { kind: "sight", name: "佩納宮" },
+        { kind: "sight", name: "雷加萊拉宮" },
+      ])
+      .returning();
+    tripId = await createTrip(db, "j-owner", { title: "葡萄牙", startDate: "2027-02-04", timezone: "Europe/Lisbon", segments: [{ cityPlaceId: cityId, nights: 1 }] });
+    const view = await getTripView(db, tripId);
+    const variantId = view.segments[0].days[0].variants[0].id;
+    itemId = await addItem(db, tripId, "j-owner", { variantId, kind: "sight", title: "佩納宮", placeId: sightId, source: "user" });
+    await addItem(db, tripId, "j-owner", { variantId, kind: "sight", title: "雷加萊拉宮", placeId: otherSightId, source: "user" });
+  });
+  afterAll(async () => cleanup());
+
+  it("訪客預設看不到記錄；開放短文時看得到狀態與短文但沒有照片；只開放照片時只列有照片的記錄；姓名另依成員姓名", async () => {
+    const fake = fakeStorage();
+    await addRecord(db, tripId, "j-owner", itemId, { status: "changed", note: "排隊很久" });
+    await uploadTripPhoto(db, storage, { tripId, timezone: "Europe/Lisbon", actorId: "j-owner", itemId, data: await phonePhoto() }, fake.fetchImpl);
+
+    expect(await getTripRecords(db, guestWith([]), tripId, storage)).toEqual([]);
+
+    const notesOnly = (await getTripRecords(db, guestWith(["recordNotes"]), tripId, storage))!;
+    expect(notesOnly.map((r) => [r.status, r.note, r.photos.length, r.recorderName, r.recordedBy])).toEqual([
+      ["changed", "排隊很久", 0, "同行成員", null],
+      [null, null, 0, "同行成員", null],
+    ]);
+
+    const photosOnly = (await getTripRecords(db, guestWith(["photos", "memberNames"]), tripId, storage))!;
+    expect(photosOnly.map((r) => [r.status, r.note, r.photos.length, r.recorderName])).toEqual([[null, null, 1, "爸爸"]]);
+    expect(photosOnly[0].photos[0].canDelete).toBe(false);
+  });
+
+  it("景點卡可改用在這個地點拍的照片；別處的照片不行；刪掉照片時改回示意圖；訪客要開放照片才看得到", async () => {
+    const fake = fakeStorage();
+    await upsertTripPlace(db, tripId, { placeId: sightId, blurb: "山頂的彩色宮殿", source: "user" });
+    const { photoId } = await uploadTripPhoto(db, storage, { tripId, timezone: "Europe/Lisbon", actorId: "j-owner", itemId, data: await phonePhoto() }, fake.fetchImpl);
+
+    const before = (await getTripPlaceCards(db, owner, tripId, storage))!.places.find((p) => p.placeId === sightId)!;
+    expect(before.cover).toBeNull();
+    expect(before.photoChoices.map((p) => p.id)).toContain(photoId);
+
+    await expect(setPlaceCover(db, tripId, otherSightId, photoId)).rejects.toThrow("只能用在這個地點拍的照片");
+    await setPlaceCover(db, tripId, sightId, photoId);
+    const after = (await getTripPlaceCards(db, owner, tripId, storage))!.places.find((p) => p.placeId === sightId)!;
+    expect(after.cover?.id).toBe(photoId);
+    expect(after.cover?.thumbUrl).toMatch(/-thumb\.webp\?X-Amz-/);
+    expect(after.card?.blurb).toBe("山頂的彩色宮殿");
+
+    const hidden = (await getTripPlaceCards(db, guestWith([]), tripId, storage))!.places.find((p) => p.placeId === sightId)!;
+    expect(hidden.cover).toBeNull();
+    expect(hidden.photoChoices).toEqual([]);
+    const shown = (await getTripPlaceCards(db, guestWith(["photos"]), tripId, storage))!.places.find((p) => p.placeId === sightId)!;
+    expect(shown.cover?.id).toBe(photoId);
+    expect(shown.photoChoices).toEqual([]);
+
+    // 沒寫景點卡的地點也能設封面，但不會因此多出一張空的景點卡
+    const { photoId: other } = await uploadTripPhoto(
+      db,
+      storage,
+      { tripId, timezone: "Europe/Lisbon", actorId: "j-owner", itemId: (await getTripView(db, tripId)).segments[0].days[0].variants[0].items[1].id, data: await phonePhoto() },
+      fake.fetchImpl,
+    );
+    await setPlaceCover(db, tripId, otherSightId, other);
+    const bare = (await getTripPlaceCards(db, owner, tripId, storage))!.places.find((p) => p.placeId === otherSightId)!;
+    expect(bare.cover?.id).toBe(other);
+    expect(bare.card).toBeNull();
+
+    await removePhoto(db, tripId, photoId);
+    expect((await getTripPlaceCards(db, owner, tripId, storage))!.places.find((p) => p.placeId === sightId)!.cover).toBeNull();
   });
 });

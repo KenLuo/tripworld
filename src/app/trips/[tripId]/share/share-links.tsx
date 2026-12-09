@@ -16,6 +16,8 @@ export const FIELD_LABELS: Record<SensitiveField, string> = {
   roomNumber: "房號",
   cost: "費用",
   memberNames: "成員姓名",
+  recordNotes: "旅途短文與打卡",
+  photos: "旅途照片",
 };
 const FIELDS = Object.keys(FIELD_LABELS) as SensitiveField[];
 

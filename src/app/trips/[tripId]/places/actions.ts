@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { getLodgingAdvice } from "@/ai/cards";
-import { addItem, getTripView, TripRuleError, upsertTripPlace } from "@/trip/core";
+import { addItem, getTripView, setPlaceCover, TripRuleError, upsertTripPlace } from "@/trip/core";
 import { getTripPlaceCards, type TripPlaceCard } from "@/trip/read";
 
 import { webUrl } from "@/proposals/operations";
@@ -105,4 +105,15 @@ export async function getPlaceCardAction(tripId: string, placeId: string): Promi
   const page = await getTripPlaceCards(getDb(), await getActor(), tripId);
   if (!page) return { place: null, canEdit: false, canUseAi: false };
   return { place: page.places.find((p) => p.placeId === placeId) ?? null, ...page.access };
+}
+
+/** 景點卡改用自己拍的照片，或傳 null 改回示意圖（里程碑三 T29）。照片必須是在這個地點拍的（core 檢查）。 */
+export async function setPlaceCoverAction(tripId: string, placeId: string, photoId: string | null) {
+  return run(async () => {
+    await authorize(tripId, "trip.edit");
+    const ids = z.object({ placeId: z.uuid(), photoId: z.uuid().nullable() }).safeParse({ placeId, photoId });
+    if (!ids.success) throw new TripRuleError("照片的格式不正確");
+    await setPlaceCover(getDb(), tripId, ids.data.placeId, ids.data.photoId);
+    return photoId ? "已改用這張照片" : "已改回示意圖";
+  });
 }

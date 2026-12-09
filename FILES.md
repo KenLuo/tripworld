@@ -147,7 +147,7 @@
 | `e2e/fake-r2.mjs` | 端對端測試伺服器的假 R2 上傳與刪除（NODE_OPTIONS 載入） | 里程碑三 T27 |
 | `src/photos/service.ts` | 旅途照片：重新壓縮、存檔、容量上限、簽章網址、刪檔 | 里程碑三 T27 |
 | `src/photos/client.ts` | 手機端讀拍攝時間、縮小後上傳 | 里程碑三 T27 |
-| `src/photos/service.test.ts`、`client.test.ts` | 照片的測試，11 項（9 項需要資料庫，含 T28 重送不重複 3 項）與 2 項 | 里程碑三 T27、T28 |
+| `src/photos/service.test.ts`、`client.test.ts` | 照片的測試，13 項（11 項需要資料庫，含 T28 重送不重複 3 項、T29 訪客與景點卡封面 2 項）與 2 項 | 里程碑三 T27 至 T29 |
 | `src/app/api/trips/[tripId]/photos/route.ts` | 照片上傳的路由處理器 | 里程碑三 T27 |
 | `e2e/records.spec.ts` | 旅途記錄的端對端測試，1 項（兩個帳號各自記錄） | 里程碑三 T26 |
 | `src/app/trips/[tripId]/view/item-records.tsx` | 閱覽頁的打卡、短文、擇一實際選擇、補記計畫外項目 | 里程碑三 T26 |
@@ -159,6 +159,11 @@
 | `src/trip/record-input.ts` | 旅途記錄的輸入格式（Server Action 與路由共用） | 里程碑三 T28 |
 | `src/app/trips/[tripId]/view/outbox-ui.tsx` | 閱覽頁的自動送出、待送提示、尚未送出的記錄與照片 | 里程碑三 T28 |
 | `e2e/offline-records.spec.ts` | 離線記錄的端對端測試，1 項 | 里程碑三 T28 |
+| `src/trip/journal.ts`、`journal.test.ts` | 計畫與實際的整趟統計；測試 1 項 | 里程碑三 T29 |
+| `src/app/trips/[tripId]/journal/` | 旅途回顧頁（成員）與共用的畫面 `journal-view.tsx` | 里程碑三 T29 |
+| `src/app/s/[slug]/journal/page.tsx` | 訪客的旅途回顧頁 | 里程碑三 T29 |
+| `src/app/trips/[tripId]/places/cover-photo.tsx` | 景點卡改用自己拍的照片 | 里程碑三 T29 |
+| `e2e/journal.spec.ts` | 旅途回顧、景點卡照片、訪客依分享設定的端對端測試，1 項 | 里程碑三 T29 |
 | `src/weather/provider.ts`、`service.ts`、`window.ts`、`service.test.ts` | 天氣預報（T20）：Open-Meteo 呼叫、七天內的日子與上限、日期範圍；測試 7 項（4 項需要資料庫） | Y |
 | `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |
 | `src/app/trips/[tripId]/days/weather-actions.ts` | 每日畫面「更新天氣」的 Server Action | Y |

@@ -34,5 +34,5 @@ async function ViewContent({
   if (!UUID.test(tripId)) notFound();
   const data = await getTravelView(getDb(), actor, tripId);
   if (!data) notFound();
-  return <TravelView data={data} initialDate={typeof query.day === "string" ? query.day : undefined} />;
+  return <TravelView data={data} initialDate={typeof query.day === "string" ? query.day : undefined} journalHref={`/trips/${tripId}/journal`} />;
 }

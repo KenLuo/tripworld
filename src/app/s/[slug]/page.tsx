@@ -51,7 +51,7 @@ async function ShareContent({
   }
   const data = await getTravelView(db, actor, actor.tripId);
   if (!data) return <Message title="看不到這趟行程" text="這個分享連結不存在或已停用。請向分享給你的人確認。" />;
-  return <TravelView data={data} initialDate={typeof query.day === "string" ? query.day : undefined} />;
+  return <TravelView data={data} initialDate={typeof query.day === "string" ? query.day : undefined} journalHref={`/s/${slug}/journal`} />;
 }
 
 function Message({ title, text }: { title: string; text: string }) {

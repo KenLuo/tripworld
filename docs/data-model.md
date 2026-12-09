@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.13
+# TripWorld 資料結構 v0.3.14
 
 - 日期：2026-12-09
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.14 | 2026-12-09：分享的隱藏欄位加上 `recordNotes`（旅途短文與打卡）與 `photos`（旅途照片），訪客預設看不到；`TripPlace.coverPhotoId` 只能是在該地點拍的照片，照片刪除時清空；不需遷移 |
 | v0.3.13 | 2026-12-09：照片的規則（一律屬於一筆記錄、只有照片的記錄、容量上限 `trip_storage` 以 MB 計、預設 2048）；不需遷移 |
 | v0.3.12 | 2026-12-09：旅途記錄改存新的 `ItemRecord`（一人一筆、不在還原快照內），`Item.actual` 停用；`Photo` 新增 `recordId`；權限新增 `trip.record`；有記錄的項目不能刪除（含還原造成的刪除）。擁有者 2026-12-09 同意；遷移檔 `0014_item_record` |
 | v0.3.11 | 2026-12-09：新增 `WeatherUsage`（每趟行程每天呼叫天氣服務的次數，上限 20）；遷移檔 `0013_weather_usage` |
@@ -350,13 +351,14 @@ type TripPlace = {
   hoursInfo?: string;        // 6:30 起開放
   infoFetchedAt?: Date;      // 門票與時間的取得日期，閱覽頁顯示
   website?: string;          // 官方網站（http 或 https）；AI 搜尋或使用者填寫，不取自地圖服務
-  coverPhotoId?: string;     // 使用者實拍；有值時取代示意插畫
+  coverPhotoId?: string;     // 使用者實拍；有值時取代示意插畫。只能是在這個地點拍的照片（項目的地點或記錄中實際去的地點），照片刪除時清空
   source: "user" | "ai";
 };
 ```
 
 - 門票與開放時間由 AI 依網路搜尋撰寫，不取自地圖服務。官方網站同樣由 AI 搜尋或使用者填寫（第十一個遷移 `0010_trip_place_website`）。
-- 封面顯示順序：`coverPhotoId` 實拍、`PlaceIllustration` 示意插畫（標示示意圖）、分類圖示。
+- 封面顯示順序：`coverPhotoId` 實拍、`PlaceIllustration` 示意插畫（標示示意圖）、分類圖示。訪客要分享設定開放 `photos` 才看得到實拍封面。
+- 只設了封面、沒有其他內容的 `TripPlace` 不算景點卡（畫面不顯示空卡）。
 - 使用者手動修改門票或時間時，取得日期記為修改當天；AI 寫的卡以產生提案的時間為取得日期。
 
 ### 住宿建議（AI，參考資料）
@@ -448,7 +450,9 @@ type ShareLink = {
 };
 
 type SensitiveField =
-  | "confirmationCode" | "seat" | "roomNumber" | "cost" | "memberNames";
+  | "confirmationCode" | "seat" | "roomNumber" | "cost" | "memberNames"
+  | "recordNotes"    // 旅途記錄的狀態、實際去的地點與短文（v0.3.14）
+  | "photos";        // 旅途照片與景點卡的實拍封面（v0.3.14）
 ```
 
 ## 11. 照片
