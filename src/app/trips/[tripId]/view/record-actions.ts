@@ -2,9 +2,11 @@
 
 import { z } from "zod";
 
-import { assertCanChangeRecord } from "@/auth/permissions";
+import { assertCanChangeRecord, assertCanRemovePhoto } from "@/auth/permissions";
 import { getDb } from "@/db/client";
-import { addRecord, addUnplannedItem, removeRecord, TripRuleError, updateRecord } from "@/trip/core";
+import { removePhotoFiles } from "@/photos/service";
+import { storageConfigFromEnv } from "@/storage/s3";
+import { addRecord, addUnplannedItem, removePhoto, removeRecord, TripRuleError, updateRecord } from "@/trip/core";
 
 import { authorize, run } from "../../action-utils";
 
@@ -65,8 +67,20 @@ export async function removeRecordAction(tripId: string, recordId: string) {
   return run(async () => {
     const actor = await authorize(tripId, "trip.record");
     await assertCanChangeRecord(getDb(), actor, tripId, recordId, "delete");
-    await removeRecord(getDb(), tripId, recordId);
+    const keys = await removeRecord(getDb(), tripId, recordId);
+    await removePhotoFiles(storageConfigFromEnv(), keys);
     return "已刪除";
+  });
+}
+
+/** 刪除照片（T27）：上傳的本人或擁有者。 */
+export async function removePhotoAction(tripId: string, photoId: string) {
+  return run(async () => {
+    const actor = await authorize(tripId, "trip.record");
+    await assertCanRemovePhoto(getDb(), actor, tripId, photoId);
+    const keys = await removePhoto(getDb(), tripId, photoId);
+    await removePhotoFiles(storageConfigFromEnv(), keys);
+    return "已刪除照片";
   });
 }
 

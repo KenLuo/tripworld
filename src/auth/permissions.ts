@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
 import type { SensitiveField } from "@/db/json-types";
-import { itemRecords, tripMembers, trips, wishItems } from "@/db/schema";
+import { itemRecords, photos, tripMembers, trips, wishItems } from "@/db/schema";
 
 // 權限判斷的唯一入口：誰能讀寫什麼只在這裡決定，其他程式一律呼叫這裡，不自行比對角色。
 //
@@ -122,6 +122,19 @@ export async function assertCanChangeRecord(
   const allowed =
     access.can("trip.record") && !!row && (own || (change === "delete" && access.role === "owner"));
   if (!allowed) throw new PermissionError(change === "edit" ? "只能修改自己的記錄" : "只能刪除自己的記錄");
+}
+
+/** 刪除照片（里程碑三 T27）：上傳的本人或行程擁有者，且仍是可以記錄的成員。 */
+export async function assertCanRemovePhoto(db: Db, actor: Actor, tripId: string, photoId: string) {
+  const access = await getTripAccess(db, actor, tripId);
+  const [row] = await db
+    .select({ uploaderId: photos.uploaderId })
+    .from(photos)
+    .where(and(eq(photos.id, photoId), eq(photos.tripId, tripId)));
+  const own = actor.kind === "user" && row?.uploaderId === actor.userId;
+  if (!(access.can("trip.record") && !!row && (own || access.role === "owner"))) {
+    throw new PermissionError("只能刪除自己的照片");
+  }
 }
 
 /** 登入的使用者（都在邀請名單內）可以建立行程，建立者成為擁有者。 */

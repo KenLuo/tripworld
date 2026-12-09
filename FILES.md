@@ -143,6 +143,12 @@
 | `src/app/trips/[tripId]/share/` | 擁有者管理分享連結的畫面與 Server Action | X |
 | `drizzle/0012_share_link_label.sql` | 分享連結的名稱欄位 | X |
 | `e2e/share.spec.ts` | 密碼分享的端對端測試，1 項（含訪客沒有打卡按鈕） | X |
+| `e2e/photos.spec.ts` | 旅途照片的端對端測試，1 項 | 里程碑三 T27 |
+| `e2e/fake-r2.mjs` | 端對端測試伺服器的假 R2 上傳與刪除（NODE_OPTIONS 載入） | 里程碑三 T27 |
+| `src/photos/service.ts` | 旅途照片：重新壓縮、存檔、容量上限、簽章網址、刪檔 | 里程碑三 T27 |
+| `src/photos/client.ts` | 手機端讀拍攝時間、縮小後上傳 | 里程碑三 T27 |
+| `src/photos/service.test.ts`、`client.test.ts` | 照片的測試，8 項（6 項需要資料庫）與 2 項 | 里程碑三 T27 |
+| `src/app/api/trips/[tripId]/photos/route.ts` | 照片上傳的路由處理器 | 里程碑三 T27 |
 | `e2e/records.spec.ts` | 旅途記錄的端對端測試，1 項（兩個帳號各自記錄） | 里程碑三 T26 |
 | `src/app/trips/[tripId]/view/item-records.tsx` | 閱覽頁的打卡、短文、擇一實際選擇、補記計畫外項目 | 里程碑三 T26 |
 | `src/app/trips/[tripId]/view/record-actions.ts` | 旅途記錄的 Server Action | 里程碑三 T26 |

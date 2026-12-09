@@ -3,11 +3,13 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { itemRecords, items, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
+import { itemRecords, items, photos, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { addDays } from "@/bookings/arrangement";
 import { illustrationSetup } from "@/illustrations/config";
 import { illustrationsFor } from "@/illustrations/service";
+import { photoUrls } from "@/photos/service";
+import { type StorageConfig, storageConfigFromEnv } from "@/storage/s3";
 
 import { getTripView } from "./core";
 import { todayIn } from "./today";
@@ -373,7 +375,13 @@ export type ShareLinkSummary = NonNullable<Awaited<ReturnType<typeof listShareLi
  * 沒有權限時回傳 null。訪客預設看不到記錄（擁有者決定，2026-12-09），回傳空陣列；
  * 開放與否之後由分享設定決定（T29）。
  */
-export async function getTripRecords(db: Db, actor: Actor, tripId: string) {
+export async function getTripRecords(
+  db: Db,
+  actor: Actor,
+  tripId: string,
+  storage: StorageConfig | null = storageConfigFromEnv(),
+  now = new Date(),
+) {
   const access = await getTripAccess(db, actor, tripId);
   if (!access.can("trip.view")) return null;
   if (access.role === "guest") return [];
@@ -394,11 +402,35 @@ export async function getTripRecords(db: Db, actor: Actor, tripId: string) {
     .orderBy(asc(itemRecords.recordedAt), asc(itemRecords.createdAt), asc(itemRecords.id));
   const userId = actor.kind === "user" ? actor.userId : null;
   const canRecord = access.can("trip.record");
+  // 照片（T27）：限時簽章網址；儲存空間沒有設定時不列照片。
+  const photoRows = storage
+    ? await db
+        .select()
+        .from(photos)
+        .where(eq(photos.tripId, tripId))
+        .orderBy(asc(photos.takenAt), asc(photos.createdAt), asc(photos.id))
+    : [];
+  const photosOf = new Map<string, { id: string; url: string; thumbUrl: string; width: number; height: number; canDelete: boolean }[]>();
+  for (const photo of photoRows) {
+    if (!photo.recordId) continue;
+    const ownPhoto = canRecord && photo.uploaderId !== null && photo.uploaderId === userId;
+    photosOf.set(photo.recordId, [
+      ...(photosOf.get(photo.recordId) ?? []),
+      {
+        id: photo.id,
+        ...photoUrls(storage!, photo, now),
+        width: photo.width,
+        height: photo.height,
+        canDelete: ownPhoto || (canRecord && access.role === "owner"),
+      },
+    ]);
+  }
   return rows.map(({ recordedAt, ...row }) => {
     const own = canRecord && row.recordedBy !== null && row.recordedBy === userId;
     return {
       ...row,
       recordedAt: recordedAt.toISOString(),
+      photos: photosOf.get(row.id) ?? [],
       canEdit: own,
       canDelete: own || (canRecord && access.role === "owner"),
     };
