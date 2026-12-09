@@ -3,6 +3,7 @@ import { Pool } from "pg";
 
 import { hiroshima } from "../src/seed/hiroshima";
 import { e2eDatabaseUrl } from "./env";
+import { evidence } from "./evidence";
 import { expectCleanLoad } from "./hydration";
 
 // 里程碑一 T9 的驗收：載入廣島範例行程後，六天內容與舊行程逐項一致；
@@ -198,4 +199,28 @@ test("未排入：貼上地圖連結由 AI 填寫；沒有設定 AI 服務時說
   await tray.getByLabel("要加入的地圖連結或名稱").fill("https://www.google.com/maps/place/Senkoji/@34.4106,133.1977,17z");
   await tray.getByRole("button", { name: "排入最佳時間" }).click();
   await expect(dayPanel(page).getByRole("alert")).toContainText("尚未設定 AI 服務");
+});
+
+test("手機寬度：往下捲動時日期列固定在頂端列下方", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  await expect(page.getByTestId("day-tab")).toHaveCount(6);
+
+  const nav = page.getByRole("navigation", { name: "選擇日期" });
+  await nav.getByTestId("day-tab").nth(2).click();
+  await expect(page.getByTestId("day-date")).toHaveText("6/6（六）");
+
+  // 捲到當日最下方，日期列仍在畫面頂端（頂端列高 56px，緊接在它下方）。
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  await expect.poll(async () => Math.round((await nav.boundingBox())?.y ?? -1)).toBe(56);
+  await expect(nav.getByTestId("day-tab").nth(2)).toBeInViewport();
+  await evidence(page, "每日畫面：捲到下方時日期列固定在頂端");
+
+  // 捲在下方時直接換一天。
+  await nav.getByTestId("day-tab").nth(3).click();
+  await expect(page.getByTestId("day-date")).toHaveText("6/7（日）");
 });
