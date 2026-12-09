@@ -38,7 +38,8 @@
 | Z | 12/09 | 里程碑二 T22 長行程的瀏覽檢查（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #35 |
 | AA | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | #36 |
 | AB | 12/09 | 里程碑二 T23 示意插畫（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #37 |
-| AC | 12/09 | 回饋自動開發流程：規格與步驟 1 畫面回饋（Claude Code 雲端工作階段） | 分支 `claude/relaxed-knuth-d3ufc2` | 待建立 |
+| AC | 12/09 | 回饋自動開發流程：規格與步驟 1 畫面回饋（Claude Code 雲端工作階段） | 分支 `claude/relaxed-knuth-d3ufc2` | #50 |
+| AD | 12/09 | 回饋自動開發流程步驟 2：AI 佇列與開發 workflow（Claude Code 雲端工作階段） | 分支 `claude/relaxed-knuth-d3ufc2` | 待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -276,6 +277,14 @@
 | `src/app/_ui/feedback-button.tsx` | 頂端列的「回饋」按鈕與對話框 | AC |
 | `e2e/feedback.spec.ts` | 回饋的端對端測試 | AC |
 | `e2e/fake-github.mjs` | 端對端測試時攔下送往假 repo 的建立 issue 請求 | AC |
+| `src/ai-pipeline/rules.ts` | AI 禁改路徑、標籤、上限、佇列調度判斷 | AD |
+| `src/ai-pipeline/rules.test.ts` | 禁改路徑、佇列調度與輔助函式的測試，11 項 | AD |
+| `scripts/ai-queue.ts` | 佇列調度腳本（GitHub Actions 執行） | AD |
+| `scripts/ai-guard.ts` | CI 的 AI 修改範圍檢查 | AD |
+| `.github/workflows/ai-queue.yml` | AI 佇列 workflow | AD |
+| `.github/workflows/ai-dev.yml` | AI 開發 workflow | AD |
+| `.github/ai/prompt.md` | 給 AI 的工作指示 | AD |
+| `e2e/evidence.ts` | 驗收截圖（`AI_EVIDENCE=1` 時才存） | AD |
 
 ## 4.10 提案引擎
 

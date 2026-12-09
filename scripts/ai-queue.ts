@@ -1,0 +1,184 @@
+// AI 開發的佇列（docs/feedback-pipeline.md 第 6、9 節），由 .github/workflows/ai-queue.yml 執行。
+// 1. 依觸發事件把 issue 或 PR 放進佇列（ai:queued）；只接受 repo 擁有者的動作。
+// 2. 依規則挑出下一件，標成 ai:working，以 workflow_dispatch 啟動 ai-dev.yml。
+// 用 workflow_dispatch 而不是改標籤觸發：以 GITHUB_TOKEN 改標籤不會觸發其他 workflow。
+import { readFileSync } from "node:fs";
+
+import {
+  LABELS,
+  LIMITS,
+  mentionsClaude,
+  pickNext,
+  type QueueItem,
+  taiwanMidnightUtc,
+} from "../src/ai-pipeline/rules.ts";
+
+const token = required("GITHUB_TOKEN");
+const repo = required("GITHUB_REPOSITORY");
+const owner = required("REPO_OWNER");
+const eventName = process.env.GITHUB_EVENT_NAME ?? "";
+const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")) : {};
+
+const REVISION_MARKER = "<!-- ai-revision -->";
+const DEV_WORKFLOW = "ai-dev.yml";
+/** 標成 ai:working 卻沒有執行中的 ai-dev 超過這麼久，視為中斷。 */
+const STALE_MS = 15 * 60_000;
+
+function required(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`缺少環境變數 ${name}`);
+  return value;
+}
+
+async function gh<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const response = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+    method: init.method ?? "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+    },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  if (!response.ok && !(init.method === "DELETE" && response.status === 404)) {
+    throw new Error(`GitHub ${init.method ?? "GET"} ${path} 回應 ${response.status}`);
+  }
+  return (response.status === 204 || response.status === 404 ? null : await response.json()) as T;
+}
+
+async function setLabels(number: number, add: string[], remove: string[]) {
+  for (const name of remove) await gh(`/issues/${number}/labels/${encodeURIComponent(name)}`, { method: "DELETE" });
+  if (add.length) await gh(`/issues/${number}/labels`, { method: "POST", body: { labels: add } });
+}
+
+async function comment(number: number, body: string) {
+  await gh(`/issues/${number}/comments`, { method: "POST", body: { body } });
+}
+
+async function listComments(number: number) {
+  const all: { body?: string }[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await gh<{ body?: string }[]>(`/issues/${number}/comments?per_page=100&page=${page}`);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+  }
+}
+
+type Labelled = { labels: { name: string }[] };
+const names = (item: Labelled) => item.labels.map((l) => l.name);
+
+/** 修改既有 AI PR：計算已排過幾輪，超過上限交給擁有者。 */
+async function queueRevision(prNumber: number, labels: string[]) {
+  if (!labels.includes(LABELS.pr)) return;
+  const rounds = (await listComments(prNumber)).filter((c) => c.body?.includes(REVISION_MARKER)).length;
+  if (rounds >= LIMITS.revisionRounds) {
+    await setLabels(prNumber, [LABELS.needsOwner], [LABELS.queued]);
+    await comment(
+      prNumber,
+      `@${owner} 已退回修改 ${rounds} 輪，達上限 ${LIMITS.revisionRounds} 輪，交由擁有者決定。通常代表需求需要再釐清。\n\n${REVISION_MARKER.replace("revision", "revision-limit")}`,
+    );
+    return;
+  }
+  await setLabels(prNumber, [LABELS.queued], [LABELS.failed, LABELS.needsOwner]);
+  await comment(prNumber, `第 ${rounds + 1} 輪修改已排入佇列（上限 ${LIMITS.revisionRounds} 輪）。\n\n${REVISION_MARKER}`);
+}
+
+/** 依觸發事件放進佇列。 */
+async function intake() {
+  const sender: string | undefined = event.sender?.login;
+  if (sender !== owner) return;
+
+  if (eventName === "issues" && event.action === "labeled" && event.label?.name === LABELS.ready && !event.issue.pull_request) {
+    await setLabels(event.issue.number, [LABELS.queued], [LABELS.ready, LABELS.failed, LABELS.needsOwner]);
+    return;
+  }
+
+  if (eventName === "issue_comment" && event.action === "created" && mentionsClaude(event.comment?.body)) {
+    const labels = names(event.issue);
+    if (event.issue.pull_request) {
+      await queueRevision(event.issue.number, labels);
+    } else if (labels.includes(LABELS.needsOwner) || labels.includes(LABELS.failed)) {
+      await setLabels(event.issue.number, [LABELS.queued], [LABELS.failed, LABELS.needsOwner]);
+    }
+    return;
+  }
+
+  if (eventName === "pull_request_review" && event.action === "submitted" && event.review?.state === "changes_requested") {
+    await queueRevision(event.pull_request.number, names(event.pull_request));
+  }
+}
+
+type IssueRow = Labelled & { number: number; created_at: string; updated_at: string; pull_request?: unknown };
+
+async function loadItems(): Promise<(QueueItem & { updatedAt: string })[]> {
+  const rows: IssueRow[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await gh<IssueRow[]>(`/issues?state=open&per_page=100&page=${page}`);
+    rows.push(...batch);
+    if (batch.length < 100) break;
+  }
+  const drafts = new Set<number>();
+  for (let page = 1; ; page++) {
+    const batch = await gh<{ number: number; draft: boolean }[]>(`/pulls?state=open&per_page=100&page=${page}`);
+    for (const pr of batch) if (pr.draft) drafts.add(pr.number);
+    if (batch.length < 100) break;
+  }
+  return rows
+    .filter((row) => names(row).some((n) => n.startsWith("ai:")))
+    .map((row) => ({
+      number: row.number,
+      isPr: !!row.pull_request,
+      draft: drafts.has(row.number),
+      labels: names(row),
+      // 以建立時間近似進入佇列的先後。
+      queuedAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+}
+
+async function countRuns(query: string) {
+  const data = await gh<{ total_count: number }>(`/actions/workflows/${DEV_WORKFLOW}/runs?per_page=1&${query}`);
+  return data.total_count;
+}
+
+/** 標著 ai:working 卻沒有執行中的 ai-dev，通常是工作被整個取消；改標失敗，避免佇列卡死。 */
+async function releaseStale(items: (QueueItem & { updatedAt: string })[]) {
+  const working = items.filter((i) => i.labels.includes(LABELS.working));
+  if (!working.length) return;
+  const active = (await countRuns("status=in_progress")) + (await countRuns("status=queued"));
+  if (active > 0) return;
+  for (const item of working) {
+    if (Date.now() - new Date(item.updatedAt).getTime() < STALE_MS) continue;
+    await setLabels(item.number, [LABELS.failed], [LABELS.working]);
+    await comment(item.number, `@${owner} AI 工作中斷（沒有執行中的開發工作），已標為失敗。留言 \`@claude\` 可以重新排入佇列。`);
+    item.labels = item.labels.filter((l) => l !== LABELS.working).concat(LABELS.failed);
+  }
+}
+
+/** 擁有者核准的 AI PR 會自動合併，視為已驗收，不再佔待驗收名額。 */
+function approvedNow(): number | null {
+  if (eventName !== "pull_request_review" || event.review?.state !== "approved" || event.sender?.login !== owner) return null;
+  return event.pull_request.number;
+}
+
+async function promote() {
+  const approved = approvedNow();
+  const items = (await loadItems()).filter((i) => i.number !== approved);
+  await releaseStale(items);
+  const runsToday = await countRuns(`created=${encodeURIComponent(`>=${taiwanMidnightUtc(new Date()).toISOString()}`)}`);
+  const decision = pickNext({ items, runsToday });
+  if (decision.action === "wait") {
+    console.log(`不啟動：${decision.reason}`);
+    return;
+  }
+  await setLabels(decision.number, [LABELS.working], [LABELS.queued]);
+  await gh(`/actions/workflows/${DEV_WORKFLOW}/dispatches`, {
+    method: "POST",
+    body: { ref: "main", inputs: { number: String(decision.number), mode: decision.mode } },
+  });
+  console.log(`已啟動 #${decision.number}（${decision.mode === "new" ? "新工作" : "修改"}）`);
+}
+
+await intake();
+await promote();

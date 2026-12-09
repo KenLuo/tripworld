@@ -1,0 +1,61 @@
+name: AI 佇列
+
+# 回饋自動開發流程（docs/feedback-pipeline.md）的調度：依事件把 issue 或 PR 放進佇列，
+# 一次只啟動一個 AI 開發（ai-dev.yml）。邏輯在 scripts/ai-queue.ts 與 src/ai-pipeline/rules.ts。
+# 一律從 main 取出腳本執行，PR 裡的修改影響不到調度。
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+  pull_request:
+    types: [closed]
+  workflow_run:
+    workflows: [AI 開發]
+    types: [completed]
+  # 保險：萬一漏掉事件，每 6 小時檢查一次佇列。
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: ai-queue
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    # 留言只在提到 @claude 時處理；審查只看退回（Request changes）與核准；PR 關閉只看 AI 的 PR。
+    # 核准也要處理：自動合併由 GITHUB_TOKEN 執行，合併後的 closed 事件不會觸發 workflow，
+    # 所以在核准時就把那個 PR 當作已驗收，讓下一件開工。
+    if: >-
+      (github.event_name != 'issue_comment' || contains(github.event.comment.body, '@claude')) &&
+      (github.event_name != 'pull_request_review' || github.event.review.state == 'changes_requested' || github.event.review.state == 'approved') &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ai:pr')) &&
+      (github.event_name != 'issues' || github.event.label.name == 'ai:ready')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            src/ai-pipeline
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 調度
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ai-queue.ts

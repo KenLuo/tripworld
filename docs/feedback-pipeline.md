@@ -1,6 +1,6 @@
 # 回饋自動開發流程規格
 
-狀態：規格定案（2026-12-09）。步驟 1（畫面回饋建立 issue）已實作；步驟 2（AI 開發 workflow）、步驟 3（端對端驗證）尚未開始。
+狀態：規格定案（2026-12-09）。步驟 1（畫面回饋建立 issue）、步驟 2（AI 開發 workflow）已實作；步驟 3（以真實 issue 端對端驗證）尚未進行，第 10 節的待查證項目在步驟 3 確認。
 
 ## 1. 目的
 
@@ -42,8 +42,8 @@
 
 | 標籤 | 意義 |
 |---|---|
-| `ai:ready` | 可以由 AI 領取 |
-| `ai:queued` | 待驗收 PR 已達上限，排隊中 |
+| `ai:ready` | 交給 AI 的入口：回饋自動加上，或擁有者手動加上。佇列收到後改成 `ai:queued` |
+| `ai:queued` | 在佇列中等待（一次只跑一個、待驗收已滿、或等待中的修改） |
 | `ai:working` | AI 正在處理 |
 | `ai:needs-owner` | 需要擁有者決定（需求不清、敏感區域、退回超過 3 輪） |
 | `ai:failed` | 逾時或 CI 無法通過 |
@@ -60,26 +60,39 @@
 - Google Places：`src/places/`
 - CI 與 workflow：`.github/`
 - 新增或升級套件：`package.json`、`package-lock.json`
+- 部署設定與工作守則：`vercel.json`、`CLAUDE.md`、`AGENTS.md`
+- 這套流程本身：`src/ai-pipeline/`、`scripts/ai-*`
 - 規格未寫、需要產品判斷的需求
 - 預估修改超過約 10 個檔案
 
-除了在 AI 的指示中寫明，CI 另加一道**路徑檢查**：`ai:pr` 標籤的 PR 只要修改上列路徑就判定失敗。指示可能被忽略，路徑檢查才是強制的控制。
+除了在 AI 的指示中寫明，CI 另加一道**路徑檢查**：分支名稱以 `ai/` 開頭或作者是 `claude[bot]` 的 PR，只要修改上列路徑就判定失敗。指示可能被忽略，路徑檢查才是強制的控制。禁改清單在 `src/ai-pipeline/rules.ts`，檢查程式 `scripts/ai-guard.ts`；CI 從目標分支（main）取出這兩個檔執行，PR 裡對它們的修改不會生效。
 
 ## 6. 執行與上限
 
 | 規則 | 數值 |
 |---|---|
-| 同時執行的 AI 工作 | 1 個（workflow `concurrency` 排隊） |
+| 同時執行的 AI 工作 | 1 個（由佇列判斷，`ai:working` 存在時不啟動新的） |
 | 單次工作時間 | 60 分鐘，並限制對話輪數；超過即停 |
 | 待驗收 AI PR 上限 | 5 個；達到上限時新 issue 改標 `ai:queued` |
-| 自動遞補 | AI PR 合併或關閉時，最早的 `ai:queued` 改為 `ai:ready` |
-| 手動插隊 | 擁有者隨時可把 issue 改標 `ai:ready` |
+| 自動遞補 | AI 工作結束、擁有者核准或關閉 AI PR 時，佇列啟動下一件（先進先出，修改既有 PR 優先） |
+| 手動加入 | 擁有者隨時可把 issue 標成 `ai:ready` |
+| 保險 | 每 6 小時檢查一次佇列；`ai:working` 卻沒有執行中的工作超過 15 分鐘，改標 `ai:failed` |
 | 每日安全上限 | 10 則，只用來防止失控 |
 | 不計入待驗收上限 | Draft PR、`ai:failed` 的 PR |
 | 模型 | Opus |
 | 計費 | Claude 訂閱的 OAuth token（`CLAUDE_CODE_OAUTH_TOKEN`）；若不適用則改用 API 金鑰並另訂費用上限 |
 
-上限判斷放在 workflow，不放在 `src/usage/quotas.ts`；調整數值需修改 workflow 檔。
+上限判斷放在 `src/ai-pipeline/rules.ts` 的 `LIMITS`，由 `.github/workflows/ai-queue.yml` 執行 `scripts/ai-queue.ts`，不放在 `src/usage/quotas.ts`；調整數值需修改程式。
+
+### 實作
+
+| 檔案 | 用途 |
+|---|---|
+| `.github/workflows/ai-queue.yml` | 佇列：接收事件、放進佇列、挑下一件，以 `workflow_dispatch` 啟動開發（以 `GITHUB_TOKEN` 改標籤不會觸發其他 workflow，`workflow_dispatch` 是例外） |
+| `.github/workflows/ai-dev.yml` | 開發：切分支、執行 Claude Code Action、讀結構化結果、截圖與錄影、留言、請審查、啟用自動合併、失敗處理 |
+| `.github/ai/prompt.md` | 給 AI 的工作指示 |
+| `scripts/ai-queue.ts`、`scripts/ai-guard.ts`、`src/ai-pipeline/rules.ts` | 佇列邏輯、路徑檢查、共用規則（以 Node 直接執行 TypeScript，不需 `npm ci`） |
+| `e2e/evidence.ts` | 端對端測試裡的驗收截圖（`AI_EVIDENCE=1` 時才存） |
 
 ## 7. 驗收證據與通知
 
@@ -100,13 +113,20 @@
 |---|---|
 | 需求不清或屬敏感區域 | AI 在 issue 留言提問或提方案，加 `ai:needs-owner`；擁有者留言加 `@claude` 後繼續 |
 | 逾時或 CI 無法通過 | 保留分支、開 Draft PR、留言說明卡點、加 `ai:failed`、通知擁有者 |
-| 驗收不滿意 | 擁有者 Request changes 並寫原因（加 `@claude`）；AI 在同一分支修改、重跑 CI、更新截圖、再請審查；最多 3 輪，超過改標 `ai:needs-owner` |
+| 驗收不滿意 | 擁有者按 Request changes 並寫原因（不需要 `@claude`），或在 PR 留言加 `@claude`；AI 在同一分支修改、重跑 CI、更新截圖、再請審查；最多 3 輪，超過改標 `ai:needs-owner` 由擁有者處理 |
 | 合併後正式環境出錯 | 不交給 AI。用 GitHub Revert 產生還原 PR 後核准；緊急時先用 Vercel 回到上一版部署 |
+
+### 已知的取捨
+
+- 自動合併由 `GITHUB_TOKEN` 執行，合併後的事件不會觸發其他 workflow：`main` 的 CI（push）與清除預覽部署（`cleanup-preview.yml`）不會為 AI 的 PR 執行。CI 已在 PR 上跑過；預覽部署需另行清除。
+- AI 推送與開 PR 用 Claude GitHub App 的身分（由 Action 提供）；佇列、留言、截圖分支與失敗處理用 `GITHUB_TOKEN`。
 
 ## 10. 待查證
 
 - 訂閱的 OAuth token 能否用於 Claude Code Action、是否有使用條款限制。
-- Claude Code Action 的 `@claude` 觸發是否預設只接受有寫入權限的人。開放給同行編輯者或訪客前必須確認。
+- Claude Code Action 在 `workflow_dispatch`（automation 模式）下是否以 Claude GitHub App 的身分設定 git 推送與 `gh`，使 AI 推送與開 PR 能觸發 CI。
+- `--allowedTools` 清單是否足夠（例如 `gh api` 的模式比對）。
+- 佇列只接受 repo 擁有者的動作（`sender` 比對），不依賴 Action 自己的寫入權限檢查；開放給其他人前要重新設計放行閘門。
 - `ai-evidence` 分支上的圖片能否在 GitHub App 的 PR 留言中正常顯示（私有 repo）。
 - 本帳號方案的 Actions 每月免費分鐘數，以及每則 issue 實際耗用的分鐘數。
 - Vercel Hobby 方案的部署回滾範圍。
