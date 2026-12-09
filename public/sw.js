@@ -6,6 +6,7 @@
 // - 網站程式與樣式（/_next/static/）：檔名含雜湊、內容不會變，存過就直接用。
 // - 景點示意圖（T23，存在 R2，網址含限時簽章）：依路徑（不含簽章）存，存過就直接用；
 //   存閱覽頁時一併把頁面上的示意圖縮圖存下來，離線打開景點卡也看得到。
+// - 旅途照片（里程碑三 T27，同樣在 R2）：縮圖與示意圖一樣存；大圖看過才存。
 // - 其他請求一律照常連網，不經過快取（登入、Server Action、API、地圖等）。
 // - 登出時由頁面清除這裡存的所有資料（見 sign-out-button.tsx）。
 
@@ -79,7 +80,7 @@ async function savePage(url, response) {
 }
 
 function isIllustration(url) {
-  return url.protocol === "https:" && url.hostname.endsWith(".r2.cloudflarestorage.com") && url.pathname.includes("/illustrations/");
+  return url.protocol === "https:" && url.hostname.endsWith(".r2.cloudflarestorage.com") && (url.pathname.includes("/illustrations/") || url.pathname.includes("/photos/"));
 }
 
 // 簽章每次不同，存放的鍵只看路徑。圖的內容不會變（檔名含亂數），存過就直接用。

@@ -1,6 +1,7 @@
 import type { Actor } from "@/auth/permissions";
 import { listTripArrangements, type TripArrangement } from "@/bookings/bookings";
 import type { Db } from "@/db/client";
+import { storageConfigFromEnv } from "@/storage/s3";
 
 import { getTripDays, getTripPlaceCards, getTripRecords, getTripTips, type TripPlaceCard, type TripRecord } from "./read";
 
@@ -81,8 +82,14 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
 
   return {
     generatedAt: now.toISOString(),
+    /** 登入者（離線記錄的待送佇列只送本人的，T28）；訪客為 null。 */
+    viewerId: actor.kind === "user" ? actor.userId : null,
     canEdit: data.access.canEdit,
     canRecord: data.access.canRecord,
+    /** 有旅途記錄可回顧（T29）：成員一律有；訪客要擁有者開放短文或照片，且已有記錄。 */
+    recordsVisible: data.access.canRecord || records.length > 0,
+    /** 照片儲存空間有設定（T27）；沒有時不出現「加照片」。 */
+    photosEnabled: data.access.canRecord && storageConfigFromEnv() !== null,
     trip: { id: data.trip.id, title: data.trip.title, subtitle: data.trip.subtitle, timezone: data.trip.timezone, startDate: data.trip.startDate },
     days,
     lines: data.lines,

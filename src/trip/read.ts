@@ -3,11 +3,13 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { itemRecords, items, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
+import { itemRecords, items, photos, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { addDays } from "@/bookings/arrangement";
 import { illustrationSetup } from "@/illustrations/config";
 import { illustrationsFor } from "@/illustrations/service";
+import { photoUrls } from "@/photos/service";
+import { type StorageConfig, storageConfigFromEnv } from "@/storage/s3";
 
 import { getTripView } from "./core";
 import { todayIn } from "./today";
@@ -241,7 +243,13 @@ const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
  * 景點頁：這趟行程用到的地點（景點、活動、餐廳、購物）與它們的景點卡。
  * 已有景點卡但不再出現在行程裡的地點也列出。沒有檢視權限時回傳 null。
  */
-export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
+export async function getTripPlaceCards(
+  db: Db,
+  actor: Actor,
+  tripId: string,
+  storage: StorageConfig | null = storageConfigFromEnv(),
+  now = new Date(),
+) {
   const access = await getTripAccess(db, actor, tripId);
   if (!access.can("trip.view")) return null;
   const view = await getTripView(db, tripId);
@@ -285,9 +293,15 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
   const placeOf = (id: string) => placeRows.find((p) => p.id === id);
   const illustration = illustrationSetup();
   const drawings = await illustrationsFor(db, [...uses.keys()], illustration.storage, illustration.active);
+  const photosAt = await photosByPlace(db, tripId, access.canSee("photos") ? storage : null, now);
+  const canEdit = access.can("trip.edit");
   const list = [...uses.entries()].map(([placeId, use]) => {
     const place = placeOf(placeId);
-    const card = cards.find((c) => c.placeId === placeId) ?? null;
+    const row = cards.find((c) => c.placeId === placeId) ?? null;
+    // 只設了封面照片、還沒寫內容的列不算景點卡。
+    const card = row && hasCardContent(row) ? row : null;
+    const taken = photosAt.get(placeId) ?? [];
+    const cover = row?.coverPhotoId ? (taken.find((p) => p.id === row.coverPhotoId) ?? null) : null;
     return {
       placeId,
       name: place?.name ?? "（未知地點）",
@@ -298,6 +312,9 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
       dates: use.dates.sort(),
       // 示意圖（T23）：限時簽章網址；畫面固定標示「示意圖」。
       illustration: drawings.has(placeId) ? { url: drawings.get(placeId)!.url, thumbUrl: drawings.get(placeId)!.thumbUrl } : null,
+      // 去過後改用自己拍的照片（T29）：有封面時畫面以它取代示意圖；可選的照片只給能編輯的人。
+      cover: cover && { id: cover.id, url: cover.url, thumbUrl: cover.thumbUrl },
+      photoChoices: canEdit ? taken.map((p) => ({ id: p.id, thumbUrl: p.thumbUrl })) : [],
       card: card && {
         area: card.area,
         isMustSee: card.isMustSee,
@@ -326,6 +343,32 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
 }
 
 export type TripPlaceCards = NonNullable<Awaited<ReturnType<typeof getTripPlaceCards>>>;
+
+function hasCardContent(row: typeof tripPlaces.$inferSelect) {
+  return Boolean(
+    row.area || row.blurb || row.sections.length || row.tips.length || row.ticketInfo || row.hoursInfo || row.website || row.isMustSee || row.isOptional,
+  );
+}
+
+/** 每個地點拍的照片（項目的地點或記錄中實際去的地點），附限時簽章網址；沒有儲存空間或看不到照片時為空。 */
+async function photosByPlace(db: Db, tripId: string, storage: StorageConfig | null, now: Date) {
+  const byPlace = new Map<string, { id: string; url: string; thumbUrl: string }[]>();
+  if (!storage) return byPlace;
+  const rows = await db
+    .select({ photo: photos, itemPlaceId: items.placeId, chosenPlaceId: itemRecords.chosenPlaceId })
+    .from(photos)
+    .leftJoin(items, eq(items.id, photos.itemId))
+    .leftJoin(itemRecords, eq(itemRecords.id, photos.recordId))
+    .where(eq(photos.tripId, tripId))
+    .orderBy(asc(photos.takenAt), asc(photos.createdAt), asc(photos.id));
+  for (const { photo, itemPlaceId, chosenPlaceId } of rows) {
+    const entry = { id: photo.id, ...photoUrls(storage, photo, now) };
+    for (const placeId of new Set([itemPlaceId, chosenPlaceId])) {
+      if (placeId) byPlace.set(placeId, [...(byPlace.get(placeId) ?? []), entry]);
+    }
+  }
+  return byPlace;
+}
 
 /** 行程資訊（交通建議、主題資訊、小提醒），依順序；沒有檢視權限時回傳 null。 */
 export async function getTripTips(db: Db, actor: Actor, tripId: string) {
@@ -373,10 +416,20 @@ export type ShareLinkSummary = NonNullable<Awaited<ReturnType<typeof listShareLi
  * 沒有權限時回傳 null。訪客預設看不到記錄（擁有者決定，2026-12-09），回傳空陣列；
  * 開放與否之後由分享設定決定（T29）。
  */
-export async function getTripRecords(db: Db, actor: Actor, tripId: string) {
+export async function getTripRecords(
+  db: Db,
+  actor: Actor,
+  tripId: string,
+  storage: StorageConfig | null = storageConfigFromEnv(),
+  now = new Date(),
+) {
   const access = await getTripAccess(db, actor, tripId);
   if (!access.can("trip.view")) return null;
-  if (access.role === "guest") return [];
+  // 訪客（T29）：擁有者在分享設定開放「旅途短文與打卡」「旅途照片」才看得到，預設都不開放。
+  const seeNotes = access.canSee("recordNotes");
+  const seePhotos = access.canSee("photos");
+  if (!seeNotes && !seePhotos) return [];
+  const seeNames = access.canSee("memberNames");
   const rows = await db
     .select({
       id: itemRecords.id,
@@ -394,15 +447,46 @@ export async function getTripRecords(db: Db, actor: Actor, tripId: string) {
     .orderBy(asc(itemRecords.recordedAt), asc(itemRecords.createdAt), asc(itemRecords.id));
   const userId = actor.kind === "user" ? actor.userId : null;
   const canRecord = access.can("trip.record");
-  return rows.map(({ recordedAt, ...row }) => {
+  // 照片（T27）：限時簽章網址；儲存空間沒有設定時不列照片。
+  const photoRows = storage && seePhotos
+    ? await db
+        .select()
+        .from(photos)
+        .where(eq(photos.tripId, tripId))
+        .orderBy(asc(photos.takenAt), asc(photos.createdAt), asc(photos.id))
+    : [];
+  const photosOf = new Map<string, { id: string; url: string; thumbUrl: string; width: number; height: number; canDelete: boolean }[]>();
+  for (const photo of photoRows) {
+    if (!photo.recordId) continue;
+    const ownPhoto = canRecord && photo.uploaderId !== null && photo.uploaderId === userId;
+    photosOf.set(photo.recordId, [
+      ...(photosOf.get(photo.recordId) ?? []),
+      {
+        id: photo.id,
+        ...photoUrls(storage!, photo, now),
+        width: photo.width,
+        height: photo.height,
+        canDelete: ownPhoto || (canRecord && access.role === "owner"),
+      },
+    ]);
+  }
+  const list = rows.map(({ recordedAt, ...row }) => {
     const own = canRecord && row.recordedBy !== null && row.recordedBy === userId;
     return {
       ...row,
+      status: seeNotes ? row.status : null,
+      chosenPlaceId: seeNotes ? row.chosenPlaceId : null,
+      note: seeNotes ? row.note : null,
+      recordedBy: seeNames ? row.recordedBy : null,
+      recorderName: seeNames ? row.recorderName : "同行成員",
       recordedAt: recordedAt.toISOString(),
+      photos: photosOf.get(row.id) ?? [],
       canEdit: own,
       canDelete: own || (canRecord && access.role === "owner"),
     };
   });
+  // 只開放照片時，沒有照片的記錄不列。
+  return seeNotes ? list : list.filter((record) => record.photos.length > 0);
 }
 
 export type TripRecord = NonNullable<Awaited<ReturnType<typeof getTripRecords>>>[number];

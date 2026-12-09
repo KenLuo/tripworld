@@ -164,3 +164,30 @@ export async function putObject(
   // 錯誤訊息不含網址與金鑰，只留狀態碼。
   if (!res.ok) throw new Error(`儲存服務上傳失敗（HTTP ${res.status}）`);
 }
+
+/** 刪除物件；物件不存在也視為成功（S3 對不存在的物件回 204）。 */
+export async function deleteObject(config: StorageConfig, key: string, fetchImpl: typeof fetch = fetch, now = new Date()) {
+  const target = objectTarget(config, key);
+  const payloadHash = sha256Hex("");
+  const { amz } = amzDate(now);
+  const headers = { host: target.host, "x-amz-content-sha256": payloadHash, "x-amz-date": amz };
+  const { sig, scope, signedHeaders } = signature({
+    method: "DELETE",
+    host: target.host,
+    path: target.path,
+    query: {},
+    headers,
+    payloadHash,
+    ...config,
+    now,
+  });
+  const res = await fetchImpl(`${target.protocol}//${target.host}${target.path}`, {
+    method: "DELETE",
+    headers: {
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amz,
+      authorization: `AWS4-HMAC-SHA256 Credential=${config.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${sig}`,
+    },
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`儲存服務刪除失敗（HTTP ${res.status}）`);
+}

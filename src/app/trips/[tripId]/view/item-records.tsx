@@ -2,17 +2,23 @@
 
 import { useState, useTransition } from "react";
 
+import { enqueue } from "@/offline/outbox";
+import { readExifTakenAt, shrinkForUpload } from "@/photos/client";
+import type { UnplannedInput } from "@/trip/record-input";
+
 import type { TripRecord } from "@/trip/read";
-import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus } from "@/trip/record-status";
+import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus, type StatusRecord } from "@/trip/record-status";
 import type { TravelItem } from "@/trip/travel-view";
 
 import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
-import { addRecordAction, addUnplannedAction, removeRecordAction, updateRecordAction, type UnplannedInput } from "./record-actions";
+import { PendingRecordLines, pendingStatusRecords, usePendingRecords, useOutboxView } from "./outbox-ui";
+import { removePhotoAction, removeRecordAction, updateRecordAction } from "./record-actions";
 
 // 旅途記錄（里程碑三 T26）：閱覽頁項目上的打卡、擇一的實際選擇、短文，以及補記計畫外的項目。
 // 單手操作：狀態按一下就送出。記錄識別碼在手機端產生，重送不會重複。
-// 目前需要連線（離線記錄是 T28）。
+// 新增（打卡、短文、照片、補記）一律先放進手機上的待送佇列再送出，沒有網路也能記（T28，src/offline/outbox.ts）；
+// 修改與刪除已送出的記錄仍要有網路。
 
 const STATUS_STYLE: Record<RecordStatus, string> = {
   as_planned: "bg-season-soft text-season-deep",
@@ -21,7 +27,7 @@ const STATUS_STYLE: Record<RecordStatus, string> = {
   unplanned: "bg-season-bg text-season-deep",
 };
 
-const OFFLINE_MESSAGE = "目前沒有網路，記錄沒有送出；連上網路後再試一次";
+const OFFLINE_MESSAGE = "目前沒有網路；修改與刪除要連上網路才能做";
 
 type Result = { error?: string; message?: string };
 
@@ -44,7 +50,7 @@ function useSubmit() {
   return { pending, error, submit };
 }
 
-export function StatusBadge({ records }: { records: TripRecord[] }) {
+export function StatusBadge({ records }: { records: StatusRecord[] }) {
   const status = itemStatus(records);
   if (!status) return null;
   return (
@@ -54,26 +60,55 @@ export function StatusBadge({ records }: { records: TripRecord[] }) {
   );
 }
 
+/** 閱覽頁的項目狀態：含自己尚未送出的打卡。 */
+export function TravelStatusBadge({ item }: { item: TravelItem }) {
+  const pending = usePendingRecords(item.id);
+  return <StatusBadge records={[...item.records, ...pendingStatusRecords(pending)]} />;
+}
+
+/** 放進待送佇列；手機的儲存空間寫入失敗時回傳可顯示的訊息。 */
+function useEnqueue() {
+  const outbox = useOutboxView();
+  const [error, setError] = useState<string | null>(null);
+  const put = async (entry: Parameters<typeof enqueue>[2]) => {
+    setError(null);
+    if (!outbox?.userId) return false;
+    try {
+      await enqueue(outbox.tripId, outbox.userId, entry);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "無法存到手機上，請再試一次");
+      return false;
+    }
+  };
+  return { put, error };
+}
+
 export function ItemRecords({
   tripId,
   timezone,
   item,
   canRecord,
+  photosEnabled = false,
 }: {
   tripId: string;
   timezone: string;
   item: TravelItem;
   canRecord: boolean;
+  photosEnabled?: boolean;
 }) {
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
-  const { pending, error, submit } = useSubmit();
+  const { put, error } = useEnqueue();
+  const pendingRecords = usePendingRecords(item.id);
   const recordable = canRecord && item.kind !== "note";
-  if (!recordable && item.records.length === 0) return null;
+  if (!recordable && item.records.length === 0 && pendingRecords.length === 0) return null;
 
   const send = (input: { status?: "as_planned" | "changed" | "skipped"; chosenPlaceId?: string; note?: string }, onDone?: () => void) =>
-    submit(() => addRecordAction(tripId, item.id, { ...input, id: crypto.randomUUID(), recordedAt: new Date().toISOString() }), onDone);
-  const choiceName = (id: string | null) => item.choices.find((c) => c.id === id)?.name;
+    void put({ kind: "record", itemId: item.id, record: { ...input, id: crypto.randomUUID(), recordedAt: new Date().toISOString() } }).then(
+      (ok) => ok && onDone?.(),
+    );
+  const choiceName = (id?: string | null) => item.choices.find((c) => c.id === id)?.name;
 
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-2" data-testid="item-records">
@@ -84,6 +119,7 @@ export function ItemRecords({
           ))}
         </ul>
       )}
+      <PendingRecordLines itemId={item.id} choiceName={choiceName} />
 
       {recordable && (
         <>
@@ -92,7 +128,6 @@ export function ItemRecords({
               <button
                 key={status}
                 type="button"
-                disabled={pending}
                 onClick={() => send({ status })}
                 className="min-h-11 rounded-full border border-line bg-paper px-4 text-sm font-medium active:bg-season-soft disabled:opacity-50"
               >
@@ -107,6 +142,7 @@ export function ItemRecords({
             >
               寫短文
             </button>
+            {photosEnabled && <AddPhotos itemId={item.id} />}
           </div>
           {item.choices.length > 1 && (
             <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="實際去了哪裡">
@@ -115,7 +151,6 @@ export function ItemRecords({
                 <button
                   key={choice.id}
                   type="button"
-                  disabled={pending}
                   onClick={() => send({ status: "as_planned", chosenPlaceId: choice.id })}
                   className="min-h-11 rounded-full bg-season-bg px-4 text-season-deep disabled:opacity-50"
                 >
@@ -145,7 +180,7 @@ export function ItemRecords({
                 aria-label="短文"
                 className="field"
               />
-              <button type="submit" disabled={pending || !note.trim()} className="btn-primary min-h-11 self-end">
+              <button type="submit" disabled={!note.trim()} className="btn-primary min-h-11 self-end">
                 送出短文
               </button>
             </form>
@@ -211,6 +246,31 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
       ) : (
         record.note && <p className="whitespace-pre-line text-ink/90">{record.note}</p>
       )}
+      {record.photos.length > 0 && (
+        <ul className="grid grid-cols-3 gap-1.5" aria-label="照片">
+          {record.photos.map((photo) => (
+            <li key={photo.id} className="relative" data-testid="record-photo">
+              <a href={photo.url} target="_blank" rel="noreferrer" aria-label="看大圖">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.thumbUrl} alt="旅途照片" loading="lazy" className="aspect-square w-full rounded-lg bg-card object-cover" />
+              </a>
+              {photo.canDelete && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    if (confirm("刪除這張照片？")) submit(() => removePhotoAction(tripId, photo.id));
+                  }}
+                  aria-label="刪除照片"
+                  className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center rounded-full bg-ink/60 text-sm text-paper"
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {error && (
         <p role="alert" className="text-xs text-danger">
           {error}
@@ -220,15 +280,64 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
   );
 }
 
+/**
+ * 加照片（T27）：可一次選多張，在手機上縮小後依序放進待送佇列（T28），同一批放在同一筆記錄。
+ * 實際上傳由佇列經路由處理器送出（Server Action 的大小上限 1 MB），沒有網路時等連上再送。
+ */
+function AddPhotos({ itemId }: { itemId: string }) {
+  const { put, error } = useEnqueue();
+  const [progress, setProgress] = useState<string | null>(null);
+
+  async function add(files: File[]) {
+    const recordId = crypto.randomUUID();
+    try {
+      for (const [index, file] of files.entries()) {
+        setProgress(`處理中 ${index + 1}/${files.length}`);
+        const takenLocal = file.type === "image/jpeg" ? readExifTakenAt(await file.slice(0, 256 * 1024).arrayBuffer()) : undefined;
+        const blob = await shrinkForUpload(file);
+        if (!(await put({ kind: "photo", id: crypto.randomUUID(), itemId, recordId, blob, takenLocal }))) break;
+      }
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  return (
+    <>
+      <label className={`flex min-h-11 cursor-pointer items-center rounded-full px-3 text-sm text-season-deep underline underline-offset-2 ${progress ? "pointer-events-none opacity-50" : ""}`}>
+        {progress ?? "加照片"}
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          className="sr-only"
+          aria-label="加照片"
+          disabled={!!progress}
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            if (files.length) void add(files);
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="w-full text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
 const UNPLANNED_KINDS = ["meal", "sight", "shopping", "activity", "transit", "free"] as const;
 
 /** 每天最下方：補記計畫外的項目（加在主行程的最後）。 */
-export function AddUnplanned({ tripId, variantId }: { tripId: string; variantId: string }) {
+export function AddUnplanned({ variantId }: { variantId: string }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<UnplannedInput["kind"]>("meal");
   const [note, setNote] = useState("");
-  const { pending, error, submit } = useSubmit();
+  const { put, error } = useEnqueue();
   if (!open) {
     return (
       <button
@@ -248,20 +357,18 @@ export function AddUnplanned({ tripId, variantId }: { tripId: string; variantId:
       onSubmit={(event) => {
         event.preventDefault();
         if (!title.trim()) return;
-        submit(
-          () =>
-            addUnplannedAction(tripId, {
-              variantId,
-              kind,
-              title: title.trim(),
-              record: { id: crypto.randomUUID(), recordedAt: new Date().toISOString(), note: note.trim() || undefined },
-            }),
-          () => {
-            setTitle("");
-            setNote("");
-            setOpen(false);
-          },
-        );
+        void put({
+          kind: "unplanned",
+          variantId,
+          itemKind: kind,
+          title: title.trim(),
+          record: { id: crypto.randomUUID(), recordedAt: new Date().toISOString(), note: note.trim() || undefined },
+        }).then((ok) => {
+          if (!ok) return;
+          setTitle("");
+          setNote("");
+          setOpen(false);
+        });
       }}
     >
       <h3 className="font-medium">補記計畫外的項目</h3>
@@ -278,7 +385,7 @@ export function AddUnplanned({ tripId, variantId }: { tripId: string; variantId:
         <button type="button" onClick={() => setOpen(false)} className="btn-ghost min-h-11">
           取消
         </button>
-        <button type="submit" disabled={pending || !title.trim()} className="btn-primary min-h-11">
+        <button type="submit" disabled={!title.trim()} className="btn-primary min-h-11">
           補記
         </button>
       </span>

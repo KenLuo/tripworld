@@ -8,6 +8,7 @@ import { CameraIcon, ExternalIcon, PinIcon, PlusIcon, StarIcon } from "../../../
 import { LinkedText } from "../../../_ui/linked-text";
 import { mapsLink, photosLink, shortDate } from "../../format";
 import { type CardInput, saveCardAction } from "./actions";
+import { CoverPhotoFigure, CoverPicker } from "./cover-photo";
 import { IllustrateAllButton, IllustrateButton, IllustrationFigure } from "./illustrations";
 
 type Filter = "all" | "with" | "without";
@@ -185,11 +186,14 @@ export function Card({
         )}
       </header>
 
-      {place.illustration ? (
+      {place.cover ? (
+        <CoverPhotoFigure cover={place.cover} name={place.name} />
+      ) : place.illustration ? (
         <IllustrationFigure illustration={place.illustration} name={place.name} />
       ) : (
         canIllustrate && !editing && <IllustrateButton tripId={tripId} placeId={place.placeId} />
       )}
+      {canEdit && !editing && place.photoChoices.length > 0 && <CoverPicker tripId={tripId} place={place} />}
 
       {editing ? (
         <CardForm

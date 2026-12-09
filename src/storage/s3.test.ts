@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { presignUrl, putObject, signedObjectUrl, storageConfigFromEnv, uriEncode } from "./s3";
+import { deleteObject, presignUrl, putObject, signedObjectUrl, storageConfigFromEnv, uriEncode } from "./s3";
 
 describe("S3 簽章", () => {
   it("預簽章網址與 AWS 文件的範例一致", () => {
@@ -64,6 +64,22 @@ describe("S3 簽章", () => {
 
     const fail = (async () => new Response("no", { status: 403 })) as unknown as typeof fetch;
     await expect(putObject(config, "k", new Uint8Array(), "image/webp", fail)).rejects.toThrow("HTTP 403");
+  });
+
+  it("刪除帶簽章標頭；物件不存在也算成功，其他錯誤訊息不含網址", async () => {
+    const config = { endpoint: "https://acct.r2.cloudflarestorage.com", region: "auto", bucket: "trip", accessKeyId: "AKID", secretAccessKey: "SECRET-VALUE" };
+    const calls: { url: string; init: RequestInit }[] = [];
+    const respond = (status: number) =>
+      (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(null, { status });
+      }) as unknown as typeof fetch;
+    await deleteObject(config, "photos/a.webp", respond(204));
+    expect(calls[0].url).toBe("https://acct.r2.cloudflarestorage.com/trip/photos/a.webp");
+    expect(calls[0].init.method).toBe("DELETE");
+    expect((calls[0].init.headers as Record<string, string>).authorization).toMatch(/SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
+    await deleteObject(config, "photos/gone.webp", respond(404));
+    await expect(deleteObject(config, "photos/b.webp", respond(500))).rejects.toThrow(/^儲存服務刪除失敗（HTTP 500）$/);
   });
 
   it("環境變數不齊時停用", () => {
