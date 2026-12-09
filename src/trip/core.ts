@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import type { Db } from "@/db/client";
@@ -987,7 +987,10 @@ export async function removeRecord(db: Db, tripId: string, recordId: string): Pr
   return db.transaction(async (tx) => {
     await recordOf(tx, tripId, recordId);
     const attached = await photoRowsOf(tx, [recordId]);
-    if (attached.length) await tx.delete(photos).where(inArray(photos.id, attached.map((p) => p.id)));
+    if (attached.length) {
+      await clearCovers(tx, attached.map((p) => p.id));
+      await tx.delete(photos).where(inArray(photos.id, attached.map((p) => p.id)));
+    }
     await tx.delete(itemRecords).where(eq(itemRecords.id, recordId));
     return attached.flatMap((p) => [p.storageKey, p.thumbKey]);
   });
@@ -1110,6 +1113,7 @@ export async function removePhoto(db: Db, tripId: string, photoId: string): Prom
       .from(photos)
       .where(and(eq(photos.id, photoId), eq(photos.tripId, tripId)));
     if (!photo) throw new TripRuleError("找不到這張照片");
+    await clearCovers(tx, [photoId]);
     await tx.delete(photos).where(eq(photos.id, photoId));
     if (photo.recordId) {
       const [record] = await tx.select().from(itemRecords).where(eq(itemRecords.id, photo.recordId));
@@ -1119,6 +1123,40 @@ export async function removePhoto(db: Db, tripId: string, photoId: string): Prom
       }
     }
     return [photo.storageKey, photo.thumbKey];
+  });
+}
+
+/** 照片刪除時，用它當封面的景點卡改回示意圖（T29）。 */
+async function clearCovers(tx: Tx, photoIds: string[]) {
+  await tx.update(tripPlaces).set({ coverPhotoId: null }).where(inArray(tripPlaces.coverPhotoId, photoIds));
+}
+
+/**
+ * 在某地點拍的照片（T29）：照片所在項目的地點，或記錄中「實際去了」的候選地點。
+ * 景點卡改用自己的照片時從這裡選。
+ */
+export async function placePhotoIds(db: Db | Tx, tripId: string, placeId: string) {
+  const rows = await db
+    .select({ id: photos.id })
+    .from(photos)
+    .leftJoin(items, eq(items.id, photos.itemId))
+    .leftJoin(itemRecords, eq(itemRecords.id, photos.recordId))
+    .where(and(eq(photos.tripId, tripId), or(eq(items.placeId, placeId), eq(itemRecords.chosenPlaceId, placeId))))
+    .orderBy(asc(photos.takenAt), asc(photos.createdAt), asc(photos.id));
+  return rows.map((r) => r.id);
+}
+
+/** 景點卡改用自己拍的照片，或傳 null 改回示意圖（T29）。照片必須是在這個地點拍的。 */
+export async function setPlaceCover(db: Db, tripId: string, placeId: string, photoId: string | null) {
+  await db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    if (photoId && !(await placePhotoIds(tx, tripId, placeId)).includes(photoId)) {
+      throw new TripRuleError("只能用在這個地點拍的照片");
+    }
+    await tx
+      .insert(tripPlaces)
+      .values({ tripId, placeId, coverPhotoId: photoId, source: "user" })
+      .onConflictDoUpdate({ target: [tripPlaces.tripId, tripPlaces.placeId], set: { coverPhotoId: photoId } });
   });
 }
 

@@ -26,7 +26,7 @@ import { OutboxBanner, OutboxProvider, PendingUnplanned } from "./outbox-ui";
 
 const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
 
-export function TravelView({ data, initialDate }: { data: TravelData; initialDate?: string }) {
+export function TravelView({ data, initialDate, journalHref }: { data: TravelData; initialDate?: string; journalHref?: string }) {
   const dates = data.days.map((d) => d.date);
   // 伺服器繪製時先顯示指定的日子或第一天，到了瀏覽器再依當地日期跳到今天，避免伺服器與手機的時間不一致。
   const [selected, setSelected] = useState(() => (initialDate && dates.includes(initialDate) ? initialDate : (dates[0] ?? null)));
@@ -68,11 +68,18 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
             </h1>
             {data.trip.subtitle && <p className="text-sm text-muted">{data.trip.subtitle}</p>}
           </div>
-          {data.canEdit && (
-            <Link href={`/trips/${data.trip.id}/days?day=${day.date}`} className="shrink-0 text-sm text-muted underline underline-offset-4 hover:text-ink">
-              回到規劃
-            </Link>
-          )}
+          <span className="flex shrink-0 flex-col items-end gap-1 text-sm">
+            {data.canEdit && (
+              <Link href={`/trips/${data.trip.id}/days?day=${day.date}`} className="text-muted underline underline-offset-4 hover:text-ink">
+                回到規劃
+              </Link>
+            )}
+            {journalHref && data.recordsVisible && (
+              <Link href={journalHref} className="text-season-deep underline underline-offset-4">
+                旅途回顧
+              </Link>
+            )}
+          </span>
         </header>
 
         <DayStrip days={data.days} selected={day.date} today={today} timezone={data.trip.timezone} onSelect={setSelected} />

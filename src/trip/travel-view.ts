@@ -86,6 +86,8 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
     viewerId: actor.kind === "user" ? actor.userId : null,
     canEdit: data.access.canEdit,
     canRecord: data.access.canRecord,
+    /** 有旅途記錄可回顧（T29）：成員一律有；訪客要擁有者開放短文或照片，且已有記錄。 */
+    recordsVisible: data.access.canRecord || records.length > 0,
     /** 照片儲存空間有設定（T27）；沒有時不出現「加照片」。 */
     photosEnabled: data.access.canRecord && storageConfigFromEnv() !== null,
     trip: { id: data.trip.id, title: data.trip.title, subtitle: data.trip.subtitle, timezone: data.trip.timezone, startDate: data.trip.startDate },

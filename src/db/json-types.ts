@@ -96,6 +96,9 @@ export const sensitiveFields = [
   "roomNumber",
   "cost",
   "memberNames",
+  // 旅途記錄（里程碑三 T29）：短文（含打卡狀態）與照片，訪客預設看不到。
+  "recordNotes",
+  "photos",
 ] as const;
 export const revealFieldsSchema = z.array(z.enum(sensitiveFields));
 export type SensitiveField = (typeof sensitiveFields)[number];
