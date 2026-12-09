@@ -63,7 +63,8 @@
 | `src/weather/` | 天氣預報（T20）：Open-Meteo 呼叫（`provider.ts`，位置用它自己的地名查詢，不用 Google 座標）、今天起七天內的日子與每趟每天上限（`service.ts`）、日期範圍（`window.ts`，畫面共用）；每日排程 `src/app/api/cron/weather/`，每日畫面「更新天氣」 |
 | `src/photos/` | 旅途照片（里程碑三 T27）：手機端讀拍攝時間與縮小（`client.ts`）、伺服器重新壓縮並去除中繼資料、容量上限 `trip_storage`（MB）、簽章網址（`service.ts`） |
 | `src/offline/` | 離線記錄（里程碑三 T28）：手機上的待送佇列（`outbox.ts`，IndexedDB；打卡、短文、照片、補記一律先放進來再依序送出）、依回應決定重送或標示失敗（`outbox-rules.ts`）；畫面在 `src/app/trips/[tripId]/view/outbox-ui.tsx` |
-| `src/feedback/` | 畫面回饋（`feedback.ts`）：整理成 GitHub issue 並建立，路由 `src/app/api/feedback/`，頂端列按鈕 `src/app/_ui/feedback-button.tsx`；只有系統擁有者（管理者）可以送，權限 `assertCanSendFeedback`。後續 AI 自動開發流程見 `docs/feedback-pipeline.md` |
+| `src/feedback/` | 畫面回饋（`feedback.ts`）：整理成 GitHub issue 並建立，路由 `src/app/api/feedback/`，頂端列按鈕 `src/app/_ui/feedback-button.tsx`；只有系統擁有者（管理者）可以送，權限 `assertCanSendFeedback`。AI 自動開發流程見 `docs/feedback-pipeline.md` |
+| `src/ai-pipeline/rules.ts`、`scripts/ai-queue.ts`、`scripts/ai-guard.ts` | 回饋自動開發：AI 禁改路徑與佇列規則、佇列調度（`.github/workflows/ai-queue.yml`）、CI 的 AI 修改範圍檢查。AI 開發本身在 `.github/workflows/ai-dev.yml`，指示在 `.github/ai/prompt.md`，驗收截圖用 `e2e/evidence.ts` |
 | `src/usage/` | 用量上限（里程碑三 T30）：六項上限的預設值與讀取、管理者調整（`quotas.ts`，各模組一律經 `quotaLimit()`）、管理頁的用量報表（`report.ts`） |
 | `src/storage/s3.ts` | S3 相容儲存（R2）：上傳、刪除與限時簽章網址（AWS Signature V4）；環境變數 `R2_*` 不齊時停用 |
 | `src/illustrations/` | 景點示意插畫（T23）：兩家圖像服務（`provider.ts`）、提示詞、壓縮、每個地點只畫一次、每趟上限（`service.ts`）、設定（`config.ts`）；畫面在 `src/app/trips/[tripId]/places/illustrations.tsx`，管理者的試產比較在 `src/app/admin/illustrations/` |

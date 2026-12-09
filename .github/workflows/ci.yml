@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # AI 修改範圍檢查要讀 PR 的變更檔案清單。
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -38,6 +40,26 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # AI 開的 PR 不得修改禁改路徑（docs/feedback-pipeline.md 第 5 節）。
+      # 檢查程式從目標分支（main）取出執行，PR 裡對檢查程式的修改不會生效。
+      - name: 取出目標分支的檢查程式
+        if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'ai/') || github.event.pull_request.user.login == 'claude[bot]')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .ai-guard-base
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            src/ai-pipeline
+      - name: AI 修改範圍檢查
+        if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'ai/') || github.event.pull_request.user.login == 'claude[bot]')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON .ai-guard-base/scripts/ai-guard.ts "$PR_NUMBER"
+          rm -rf .ai-guard-base
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test

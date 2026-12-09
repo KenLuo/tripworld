@@ -1,0 +1,305 @@
+name: AI 開發
+
+# 回饋自動開發流程（docs/feedback-pipeline.md）：由 ai-queue.yml 以 workflow_dispatch 啟動，一次一個。
+# - new：依 issue 開發，AI 以 Claude GitHub App 的身分推送並開 PR（這樣 CI 才會觸發，擁有者也能核准）。
+# - revise：擁有者退回後，依意見修改既有 PR。
+# 完成後附上驗收截圖與錄影，請擁有者審查並啟用自動合併；做不完或需要擁有者決定時標示並通知。
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: issue（new）或 PR（revise）編號
+        required: true
+      mode:
+        description: new 或 revise
+        required: true
+        default: new
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  # Claude GitHub App 的權杖以 OIDC 交換取得。
+  id-token: write
+  actions: read
+
+concurrency:
+  group: ai-dev
+  cancel-in-progress: false
+
+jobs:
+  develop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # 只供測試用的臨時資料庫，隨工作結束銷毀。
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      NUMBER: ${{ inputs.number }}
+      MODE: ${{ inputs.mode }}
+      OWNER: ${{ github.repository_owner }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: 檢查輸入
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::編號不正確"; exit 1; }
+          [[ "$MODE" == "new" || "$MODE" == "revise" ]] || { echo "::error::模式不正確"; exit 1; }
+
+      # 不保留 GITHUB_TOKEN：AI 推送時要用 Claude GitHub App 的身分，用 GITHUB_TOKEN 推送不會觸發 CI。
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: 準備分支
+        id: prep
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "claude[bot]"
+          git config user.email "41898282+claude[bot]@users.noreply.github.com"
+          if [ "$MODE" = "new" ]; then
+            ISSUE="$NUMBER"; BRANCH="ai/issue-$NUMBER"; PR=""
+          else
+            PR="$NUMBER"
+            BRANCH=$(gh pr view "$PR" --json headRefName -q .headRefName)
+            [[ "$BRANCH" =~ ^ai/issue-([0-9]+)$ ]] || { echo "::error::不是 AI 的分支：$BRANCH"; exit 1; }
+            ISSUE="${BASH_REMATCH[1]}"
+          fi
+          # 先前做到一半（失敗後重試）的分支沿用。
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -b "$BRANCH"
+          fi
+          { echo "issue=$ISSUE"; echo "branch=$BRANCH"; echo "pr=$PR"; } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: 組合指示
+        id: prompt
+        env:
+          ISSUE: ${{ steps.prep.outputs.issue }}
+          BRANCH: ${{ steps.prep.outputs.branch }}
+          PR: ${{ steps.prep.outputs.pr }}
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON - <<'EOF' > "$RUNNER_TEMP/prompt.md"
+          const fs = require("node:fs");
+          const { MODE, ISSUE, BRANCH, PR, REPO } = process.env;
+          const revise = MODE === "revise";
+          const values = {
+            MODE_TEXT: revise ? "修改：擁有者驗收後退回，依意見修改既有 PR" : "新工作：依 issue 實作",
+            ISSUE, BRANCH,
+            PR_TEXT: revise ? `#${PR}` : "尚未建立，完成後由你建立",
+            REVISE_READ: revise
+              ? `退回意見：\`gh pr view ${PR} --comments\`，逐行意見：\`gh api repos/${REPO}/pulls/${PR}/comments\`。以最新一次退回的意見為主。`
+              : "",
+            PR_STEP: revise
+              ? `6. 不要建立新的 PR。推送後用 \`gh pr comment ${PR} --body "..."\` 說明這一輪改了什麼。`
+              : `6. 建立 PR：先用 \`gh pr list --head ${BRANCH}\` 確認，已經有 PR（先前失敗留下的）就不要再建立，改用 \`gh pr comment\` 說明；沒有才 \`gh pr create --base main --head ${BRANCH} --title "<繁體中文標題>" --body "<修改摘要與測試結果，最後一行 Closes #${ISSUE}>"\`。`,
+          };
+          const text = fs.readFileSync(".github/ai/prompt.md", "utf8").replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? "");
+          process.stdout.write(text);
+          EOF
+          {
+            echo "text<<PROMPT_END_$GITHUB_RUN_ID"
+            cat "$RUNNER_TEMP/prompt.md"
+            echo "PROMPT_END_$GITHUB_RUN_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      # 單次上限 60 分鐘（第 6 節）。逾時視為失敗，交給下面的失敗處理。
+      - name: AI 開發
+        id: claude
+        timeout-minutes: 60
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: ${{ steps.prompt.outputs.text }}
+          claude_args: >-
+            --model opus
+            --max-turns 200
+            --permission-mode acceptEdits
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run lint),Bash(npm run typecheck),Bash(npm run test),Bash(npm run check),Bash(npm run build),Bash(npx vitest run:*),Bash(npx tsx e2e/prepare.ts),Bash(npx playwright test:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*)"
+            --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(npm install:*),Bash(npm i:*)"
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","needs_owner","failed"]},"summary":{"type":"string"},"question":{"type":"string"},"evidence_specs":{"type":"array","items":{"type":"string"}}},"required":["status","summary","question","evidence_specs"]}'
+
+      - name: 讀取結果
+        id: result
+        if: always() && steps.prep.outcome == 'success'
+        env:
+          OUTPUT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          OUT="${OUTPUT:-}"
+          jq -e . >/dev/null 2>&1 <<<"$OUT" || OUT='{}'
+          STATUS=$(jq -r '.status // "failed"' <<<"$OUT")
+          [[ "$STATUS" =~ ^(done|needs_owner|failed)$ ]] || STATUS=failed
+          jq -r '.summary // ""' <<<"$OUT" > "$RUNNER_TEMP/summary.md"
+          jq -r '.question // ""' <<<"$OUT" > "$RUNNER_TEMP/question.md"
+          # 只接受 e2e 資料夾裡的 spec 檔名，避免任意參數。
+          SPECS=$(jq -r '.evidence_specs[]? // empty' <<<"$OUT" | grep -E '^e2e/[A-Za-z0-9._-]+\.spec\.ts$' | tr '\n' ' ' || true)
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "specs=$SPECS" >> "$GITHUB_OUTPUT"
+          echo "AI 回報：$STATUS"
+
+      - name: 需要擁有者決定
+        if: always() && steps.result.outputs.status == 'needs_owner'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.prep.outputs.issue }}
+        run: |
+          {
+            echo "@$OWNER 這件需要你決定，AI 沒有修改程式。"
+            echo
+            cat "$RUNNER_TEMP/question.md"
+            echo
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo "回覆時留言加上 \`@claude\`，就會重新排入佇列。（[執行紀錄]($RUN_URL)）"
+          } > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+          gh issue edit "$NUMBER" --add-label ai:needs-owner --remove-label ai:working
+
+      - name: 找出 PR
+        id: pr
+        if: steps.result.outputs.status == 'done'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.prep.outputs.branch }}
+        run: |
+          PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
+          if [ -z "$PR" ]; then
+            echo "::error::AI 回報完成，但找不到分支 $BRANCH 的 PR"
+            exit 1
+          fi
+          echo "number=$PR" >> "$GITHUB_OUTPUT"
+
+      - name: 驗收截圖與錄影
+        if: steps.result.outputs.status == 'done' && steps.result.outputs.specs != ''
+        env:
+          AI_EVIDENCE: "1"
+          SPECS: ${{ steps.result.outputs.specs }}
+        run: |
+          npm run build
+          npx tsx e2e/prepare.ts
+          # shellcheck disable=SC2086
+          npx playwright test $SPECS --trace off
+
+      - name: 保存錄影
+        id: video
+        if: steps.result.outputs.status == 'done' && steps.result.outputs.specs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-video-pr-${{ steps.pr.outputs.number }}-run-${{ github.run_id }}
+          path: test-results/**/*.webm
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: 貼上證據並請擁有者審查
+        if: steps.result.outputs.status == 'done'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          ISSUE: ${{ steps.prep.outputs.issue }}
+          VIDEO_URL: ${{ steps.video.outputs.artifact-url }}
+        run: |
+          DIR=test-results/evidence
+          DEST="pr-$PR/run-$GITHUB_RUN_ID"
+          IMAGES=""
+          if [ -f "$DIR/captions.tsv" ]; then
+            # 截圖放在專門的 ai-evidence 分支，留言引用（第 7 節）。
+            WORK="$RUNNER_TEMP/evidence"
+            REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+            if git ls-remote --exit-code --heads "$REMOTE" ai-evidence >/dev/null 2>&1; then
+              git clone --quiet --depth 1 --branch ai-evidence "$REMOTE" "$WORK"
+            else
+              git init --quiet "$WORK" && git -C "$WORK" checkout --quiet --orphan ai-evidence
+            fi
+            mkdir -p "$WORK/$DEST"
+            cp "$DIR"/*.png "$WORK/$DEST/"
+            git -C "$WORK" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" add .
+            git -C "$WORK" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --quiet -m "PR #$PR 的驗收截圖"
+            git -C "$WORK" push --quiet "$REMOTE" HEAD:ai-evidence
+            while IFS=$'\t' read -r file caption; do
+              [ -n "$file" ] || continue
+              IMAGES+=$'\n'"**${caption}**"$'\n\n'"<img src=\"https://github.com/${REPO}/blob/ai-evidence/${DEST}/${file}?raw=true\" width=\"320\">"$'\n'
+            done < "$DIR/captions.tsv"
+          fi
+          {
+            if [ "$MODE" = "revise" ]; then echo "## 修改完成，請再次驗收"; else echo "## 請驗收"; fi
+            echo
+            cat "$RUNNER_TEMP/summary.md"
+            echo
+            echo "- 預覽網址：見 Vercel 的留言（手機可直接操作）"
+            if [ -n "$VIDEO_URL" ]; then echo "- 錄影：[下載]($VIDEO_URL)（保存 14 天）"; fi
+            echo "- [執行紀錄]($RUN_URL)"
+            echo
+            if [ -n "$IMAGES" ]; then echo "### 截圖"; echo "$IMAGES"; else echo "（這次沒有截圖）"; fi
+            echo
+            echo "沒問題就按 **Approve**，CI 通過後自動合併。要修改請按 **Request changes** 並寫明原因（最多 3 輪）。"
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
+          # 先前失敗時留下的 Draft PR，完成後改回可審查。
+          gh pr ready "$PR" 2>/dev/null || true
+          gh pr edit "$PR" --add-label ai:pr --remove-label ai:failed --remove-label ai:needs-owner --remove-label ai:working
+          if [ "$MODE" = "new" ]; then gh issue edit "$ISSUE" --remove-label ai:working; fi
+          gh api -X POST "repos/$REPO/pulls/$PR/requested_reviewers" -f "reviewers[]=$OWNER" >/dev/null
+          gh pr merge "$PR" --auto --squash
+
+      # 逾時、檢查不過、AI 回報 failed，或上面任何一步出錯（第 9 節）。
+      - name: 失敗處理
+        if: >-
+          always() && steps.prep.outcome == 'success' &&
+          steps.result.outputs.status != 'needs_owner' &&
+          (failure() || cancelled() || steps.result.outputs.status == 'failed')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.prep.outputs.issue }}
+          BRANCH: ${{ steps.prep.outputs.branch }}
+        run: |
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          # 保留做到一半的結果：有新的提交就推上分支。
+          if [ "$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)" -gt 0 ]; then
+            git push --quiet "$REMOTE" "HEAD:refs/heads/$BRANCH" || true
+          fi
+          PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
+          if [ -z "$PR" ] && git ls-remote --exit-code --heads "$REMOTE" "$BRANCH" >/dev/null 2>&1; then
+            gh pr create --draft --base main --head "$BRANCH" --title "（未完成）#$ISSUE 的 AI 開發" \
+              --body "AI 沒能完成，保留做到一半的結果。詳見 #$ISSUE 與[執行紀錄]($RUN_URL)。" || true
+            PR=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
+          fi
+          if [ -n "$PR" ]; then
+            gh pr ready "$PR" --undo || true
+            gh pr edit "$PR" --add-label ai:pr --add-label ai:failed --remove-label ai:working --remove-label ai:queued || true
+          fi
+          {
+            echo "@$OWNER AI 沒能完成這件工作。"
+            echo
+            cat "$RUNNER_TEMP/summary.md" 2>/dev/null || true
+            echo
+            if [ -n "$PR" ]; then echo "- 做到一半的結果：#$PR（Draft，不佔待驗收名額）"; fi
+            echo "- [執行紀錄]($RUN_URL)"
+            echo
+            echo "補充說明後留言加上 \`@claude\` 可以重試；或直接關掉。"
+          } > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/comment.md"
+          gh issue edit "$NUMBER" --add-label ai:failed --remove-label ai:working || true

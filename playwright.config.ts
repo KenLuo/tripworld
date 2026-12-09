@@ -16,6 +16,8 @@ export default defineConfig({
     baseURL: `http://localhost:${E2E_PORT}`,
     storageState: E2E_STORAGE,
     trace: "off",
+    // AI 開發的驗收證據（docs/feedback-pipeline.md 第 7 節）：錄下操作過程，平常不錄。
+    video: process.env.AI_EVIDENCE ? "on" : "off",
   },
   projects: [{ name: "手機", use: { ...devices["Pixel 7"] } }],
   webServer: {

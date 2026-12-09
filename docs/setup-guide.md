@@ -42,6 +42,14 @@
 
 - 只有正式環境送出的回饋會加上 `ai:ready` 標籤、交給 AI 開發；本機開發時送出的只建立 issue。
 
+### 1.2 AI 自動開發（docs/feedback-pipeline.md）
+
+- 在自己的電腦執行 `claude setup-token`，把結果存成 GitHub repo secret `CLAUDE_CODE_OAUTH_TOKEN`（Settings → Secrets and variables → Actions）。
+- Claude GitHub App 已安裝在本 repo（AI 推送與開 PR 用它的身分）。
+- Settings → General 開啟「Allow auto-merge」。
+- `main` 的規則集：必須通過 `check`（含 AI 修改範圍檢查）、必須有 1 個核准。
+- 標籤：`feedback`、`type:bug`、`type:improvement`、`type:feature`、`env:production`、`env:development`、`env:preview`、`ai:ready`、`ai:queued`、`ai:working`、`ai:needs-owner`、`ai:failed`、`ai:pr`。
+
 ## 2. Vercel
 
 - 網址：https://vercel.com
@@ -182,6 +190,7 @@
 - [x] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] `CRON_SECRET` 已加入 Vercel（正式環境）
 - [ ] `GITHUB_FEEDBACK_TOKEN` 已加入 Vercel（正式環境），權杖只開 `tripworld` 的 Issues 讀寫
+- [ ] `CLAUDE_CODE_OAUTH_TOKEN` 已加入 GitHub Actions Secrets，已開啟 auto-merge
 - [x] R2 四個變數已加入 Vercel
 - [x] `OPENAI_API_KEY`、`GEMINI_API_KEY` 已加入 Vercel
 - [ ] 示意插畫試產後設定 `ILLUSTRATION_PROVIDER`
