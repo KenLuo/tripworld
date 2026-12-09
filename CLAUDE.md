@@ -34,13 +34,13 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁（含旅途記錄的打卡與短文）、`[tripId]/journal` 旅途回顧（計畫與實際對照）、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁，含 `journal` 回顧）、`admin/invites`（邀請名單）、`admin/usage`（用量與上限）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`api/trips/[tripId]/photos`（旅途照片上傳）、`api/trips/[tripId]/records`（離線佇列送出記錄）、`api/trips/[tripId]/export`（行程備份下載）、`trips/[tripId]/preflight`（出發前檢查）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁（含旅途記錄的打卡與短文）、`[tripId]/journal` 旅途回顧（計畫與實際對照）、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁，含 `journal` 回顧）、`admin/invites`（邀請名單與一次性邀請連結）、`join/[token]`（邀請連結落地頁）、`admin/usage`（用量與上限）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`api/trips/[tripId]/photos`（旅途照片上傳）、`api/trips/[tripId]/records`（離線佇列送出記錄）、`api/trips/[tripId]/export`（行程備份下載）、`trips/[tripId]/preflight`（出發前檢查）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`）、標誌（`logo-art.ts` 為圖形唯一來源，四季版本依台灣日期自動切換；`logo.tsx`） |
-| `src/auth/` | 登入（`auth.ts`，預覽網址的 Google 登入經正式網站代轉，`OAUTH_PROXY_SECRET`；`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
+| `src/auth/` | 登入（`auth.ts`，預覽網址的 Google 登入經正式網站代轉，`OAUTH_PROXY_SECRET`；`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、一次性邀請連結（`invite-links.ts`，落地頁 `src/app/join/[token]/`，代碼經 OAuth 狀態的伺服器區帶過 Google 往返）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（33 張；旅途記錄 `item_record`（項目上的 `actual` 欄位停用），訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（34 張；一次性邀請連結 `invite_link`；旅途記錄 `item_record`（項目上的 `actual` 欄位停用），訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |

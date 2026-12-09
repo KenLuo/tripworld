@@ -2,12 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { INVITE_LINK_DAYS, listInviteLinks } from "@/auth/invite-links";
 import { listInvites } from "@/auth/invites";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
+import { listTripSummaries } from "@/trip/read";
 
-import { removeInviteAction } from "./actions";
+import { removeInviteAction, revokeInviteLinkAction } from "./actions";
 import { AddInviteForm } from "./add-invite-form";
+import { InviteLinkForm } from "./invite-link-form";
 
 export default function InvitesPage() {
   return (
@@ -40,9 +43,49 @@ async function InviteList() {
   const actor = await getActor();
   if (actor.kind !== "user") redirect("/login");
   if (!actor.isAdmin) return <p>只有管理者可以管理邀請名單。</p>;
-  const rows = await listInvites(getDb(), actor);
+  const db = getDb();
+  const [rows, links, trips] = await Promise.all([
+    listInvites(db, actor),
+    listInviteLinks(db, actor),
+    listTripSummaries(db, actor),
+  ]);
+  const ownTrips = trips.filter((trip) => trip.role === "owner").map(({ id, title }) => ({ id, title }));
   return (
     <>
+      <InviteLinkForm trips={ownTrips} days={INVITE_LINK_DAYS} />
+      {links.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-semibold">最近產生的連結</h2>
+          <ul className="divide-y divide-line" data-testid="invite-links">
+            {links.map((link) => (
+              <li key={link.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                <span className="min-w-0">
+                  <span className="block truncate">
+                    {link.label ?? "（未填備註）"}
+                    {link.tripTitle && <span className="text-muted">・{link.tripTitle}</span>}
+                  </span>
+                  <span className="block text-xs text-muted">
+                    {link.usedAt
+                      ? `已使用：${link.usedEmail ?? ""}（${formatTaipei(link.usedAt)}）`
+                      : link.expired
+                        ? `已過期（${formatTaipei(link.expiresAt)}）`
+                        : `尚未使用，${formatTaipei(link.expiresAt)} 失效`}
+                  </span>
+                </span>
+                {!link.usedAt && !link.expired && (
+                  <form action={revokeInviteLinkAction}>
+                    <input type="hidden" name="id" value={link.id} />
+                    <button type="submit" className="shrink-0 text-danger underline">
+                      撤銷
+                    </button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <h2 className="font-semibold">邀請名單</h2>
       <AddInviteForm />
       {rows.length === 0 ? (
         <p className="text-muted">名單目前是空的。</p>
@@ -63,4 +106,16 @@ async function InviteList() {
       )}
     </>
   );
+}
+
+// 管理者多半在台灣，時間一律用台灣時間顯示。
+function formatTaipei(date: Date) {
+  return date.toLocaleString("zh-TW", {
+    timeZone: "Asia/Taipei",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 }

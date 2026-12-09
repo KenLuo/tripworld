@@ -1476,6 +1476,17 @@ export async function addEditor(db: Db, tripId: string, email: string) {
   });
 }
 
+/**
+ * 一次性邀請連結登入後，把本人加為同行編輯者。已經是成員（含擁有者）時不變更。
+ * 誰可以產生這種連結由權限模組判斷（只有行程擁有者兼管理者）。
+ */
+export async function joinTripAsEditor(db: Db, tripId: string, userId: string) {
+  await db
+    .insert(tripMembers)
+    .values({ tripId, userId, role: "editor" })
+    .onConflictDoNothing({ target: [tripMembers.tripId, tripMembers.userId] });
+}
+
 /** 移除同行編輯者。擁有者不能移除。 */
 export async function removeEditor(db: Db, tripId: string, userId: string) {
   await db.transaction(async (tx) => {
