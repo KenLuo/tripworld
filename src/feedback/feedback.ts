@@ -13,6 +13,14 @@ export type FeedbackType = keyof typeof FEEDBACK_TYPES;
 
 export const MAX_DESCRIPTION = 4000;
 
+/** 成功建立 issue 後，回饋視窗顯示結果多久自動關閉（毫秒）。 */
+export const FEEDBACK_AUTO_CLOSE_MS = 1000;
+
+/** 送出結果是否要自動關閉視窗：只有成功建立 issue 才關；失敗時留著讓使用者看訊息、重送。 */
+export function shouldAutoCloseFeedback(result: { kind: "done" | "error" } | null): boolean {
+  return result?.kind === "done";
+}
+
 /** 瀏覽器送來的內容。 */
 export const feedbackInputSchema = z.object({
   type: z.enum(Object.keys(FEEDBACK_TYPES) as [FeedbackType, ...FeedbackType[]], { error: "請選擇回饋類型" }),

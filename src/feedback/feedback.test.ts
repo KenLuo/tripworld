@@ -10,7 +10,16 @@ import {
   FeedbackError,
   feedbackConfigFromEnv,
   feedbackInputSchema,
+  shouldAutoCloseFeedback,
 } from "./feedback";
+
+describe("回饋視窗自動關閉", () => {
+  it("成功建立 issue 才自動關閉，失敗或尚未送出時不關", () => {
+    expect(shouldAutoCloseFeedback({ kind: "done" })).toBe(true);
+    expect(shouldAutoCloseFeedback({ kind: "error" })).toBe(false);
+    expect(shouldAutoCloseFeedback(null)).toBe(false);
+  });
+});
 
 const input = {
   type: "bug" as const,
