@@ -70,6 +70,21 @@ type Invite = {
   createdAt: Date;
 };
 
+// 一次性邀請連結：不必先知道對方信箱。對方憑連結以 Google 登入後，信箱加入邀請名單，
+// 有指定行程時同時成為同行編輯者。
+type InviteLink = {
+  id: string;
+  tokenHash: string;         // 連結代碼的 SHA-256，代碼本身不保存
+  label?: string;            // 給誰（管理者的備註）
+  tripId?: string;           // 登入後加入的行程（角色固定為同行編輯者）
+  createdBy: string;         // User.id，須為管理者，指定行程時須為該行程擁有者
+  expiresAt: Date;           // 產生後 7 天
+  usedAt?: Date;             // 只能使用一次
+  usedBy?: string;
+  usedEmail?: string;
+  createdAt: Date;
+};
+
 type TripMember = {
   tripId: string;
   userId: string;
@@ -81,6 +96,7 @@ type TripMember = {
 
 - 使用者、登入方式、工作階段等資料表（`user`、`account`、`session`、`verification`）依 Better Auth 1.7 的結構建立，由它管理；上方 `User` 只列出本系統會用到與額外加上的欄位。
 - 邀請名單在登入流程中檢查兩次：建立帳號前（名單外拒絕建立）與每次登入前（被移出名單者無法再登入）。
+- 一次性邀請連結：開始登入時瀏覽器送出代碼，伺服器確認可用後放進 OAuth 狀態中伺服器專用的區塊（Better Auth 的 `serverContext`，瀏覽器改不了），名單外的信箱因此能建立帳號；建立工作階段前標示連結已使用（同一時間只有一人用得到）、信箱加入邀請名單、有指定行程時經行程核心邏輯加為同行編輯者。預覽網址經正式網站代轉時，帳號在預覽環境建立，同樣適用。
 - `isAdmin` 只在建立帳號時依環境變數 `ADMIN_EMAILS` 設定，使用者無法自行修改；管理者信箱不必在邀請名單內。管理者身分不會讓人看到別人的行程。
 
 ## 3. 地點與示意插畫

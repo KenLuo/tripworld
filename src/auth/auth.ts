@@ -1,6 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
+import { addOAuthServerContext, APIError, createAuthMiddleware, getOAuthState } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { oAuthProxy } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
@@ -9,14 +9,29 @@ import { type Db, getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { users } from "@/db/schema";
 
+import { findUsableInviteLink, isInviteTokenFormat, redeemInviteLink } from "./invite-links";
 import { isEmailAllowed, normalizeEmail, parseAdminEmails } from "./invites";
 
 // 登入：Better Auth 加 Google 登入，邀請制。
 // - 建立帳號前檢查邀請名單；名單外的信箱建立不了帳號。
 // - 每次登入（建立工作階段）前再檢查一次；被移出名單的人無法再登入。
 // - 管理者身分只在建立帳號時依 ADMIN_EMAILS 設定，使用者無法自行修改。
+// - 一次性邀請連結（invite-links.ts）：開始登入時代碼由瀏覽器送來，伺服器確認可用後放進
+//   OAuth 狀態的伺服器區（瀏覽器改不了），Google 回來後名單外的信箱也能建立帳號；
+//   建立工作階段前使用連結，信箱加入名單、有指定行程時成為同行編輯者。
 
 export const NOT_INVITED_MESSAGE = "這個信箱不在邀請名單內，請聯絡行程擁有者";
+export const INVITE_LINK_INVALID_MESSAGE = "這個邀請連結已使用過或已過期，請向邀請你的人要一個新的";
+
+/** 這次 Google 登入帶著的邀請連結代碼（只認伺服器放進去的）。不在登入流程中時為 null。 */
+async function inviteTokenInFlow() {
+  try {
+    const token = (await getOAuthState())?.serverContext?.inviteToken;
+    return isInviteTokenFormat(token) ? token : null;
+  } catch {
+    return null;
+  }
+}
 
 export type AuthConfig = {
   db: Db;
@@ -41,6 +56,27 @@ export function createAuth(config: AuthConfig) {
     }
   };
 
+  // 開始 Google 登入時：帶了邀請連結代碼的，確認可用後交給伺服器保管，隨 OAuth 狀態往返。
+  const inviteLinkPlugin = {
+    id: "tripworld-invite-link",
+    hooks: {
+      before: [
+        {
+          matcher: (ctx: { path?: string }) => ctx.path === "/sign-in/social",
+          handler: createAuthMiddleware(async (ctx) => {
+            const token = (ctx.body as { additionalData?: { inviteToken?: unknown } } | undefined)?.additionalData
+              ?.inviteToken;
+            if (token === undefined) return;
+            if (!(await findUsableInviteLink(db, token))) {
+              throw new APIError("FORBIDDEN", { message: INVITE_LINK_INVALID_MESSAGE });
+            }
+            await addOAuthServerContext({ inviteToken: token });
+          }),
+        },
+      ],
+    },
+  };
+
   return betterAuth({
     secret: config.secret,
     baseURL: config.baseURL,
@@ -61,7 +97,8 @@ export function createAuth(config: AuthConfig) {
       user: {
         create: {
           before: async (user) => {
-            await assertAllowed(user.email);
+            const token = await inviteTokenInFlow();
+            if (!token || !(await findUsableInviteLink(db, token))) await assertAllowed(user.email);
             return {
               data: {
                 ...user,
@@ -80,6 +117,8 @@ export function createAuth(config: AuthConfig) {
               .from(users)
               .where(eq(users.id, session.userId));
             if (!user) throw new APIError("FORBIDDEN", { message: NOT_INVITED_MESSAGE });
+            const token = await inviteTokenInFlow();
+            if (token) await redeemInviteLink(db, token, { id: session.userId, email: user.email });
             await assertAllowed(user.email);
           },
         },
@@ -87,8 +126,12 @@ export function createAuth(config: AuthConfig) {
     },
     // nextCookies 必須放最後。
     plugins: config.oauthProxy
-      ? [oAuthProxy({ productionURL: config.oauthProxy.productionURL, secret: config.oauthProxy.secret }), nextCookies()]
-      : [nextCookies()],
+      ? [
+          inviteLinkPlugin,
+          oAuthProxy({ productionURL: config.oauthProxy.productionURL, secret: config.oauthProxy.secret }),
+          nextCookies(),
+        ]
+      : [inviteLinkPlugin, nextCookies()],
   });
 }
 

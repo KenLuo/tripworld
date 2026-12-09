@@ -212,6 +212,25 @@ export const invites = pgTable(
   (t) => [check("invite_email_lowercase", sql`${t.email} = lower(${t.email})`)],
 );
 
+// 一次性邀請連結：管理者產生後交給家人，對方點開以 Google 登入，信箱自動加入邀請名單，
+// 有指定行程時同時成為同行編輯者。只保存代碼的雜湊；用過一次或逾期即失效。
+export const inviteLinks = pgTable(
+  "invite_link",
+  {
+    id: id(),
+    tokenHash: text().notNull().unique(),
+    /** 給誰（管理者自己看的備註）。 */
+    label: text(),
+    tripId: uuid().references(() => trips.id, { onDelete: "cascade" }),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    usedAt: timestamp({ withTimezone: true }),
+    usedBy: text().references(() => users.id, { onDelete: "set null" }),
+    usedEmail: text(),
+    createdAt: createdAt(),
+  },
+);
+
 // ---------- 地點 ----------
 
 export const places = pgTable(
