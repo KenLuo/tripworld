@@ -49,3 +49,4 @@
 - `summary`：繁體中文，給擁有者看的修改摘要或卡住的原因，3 到 6 行。
 - `question`：`needs_owner` 時的問題或方案；其他情況留空字串。
 - `evidence_specs`：`done` 時，含驗收截圖的 spec 檔路徑清單，例如 `["e2e/trip.spec.ts"]`；其他情況空陣列。
+- `record_video`：驗收預設只附截圖、不錄影。只有擁有者在 issue 內容或留言（含退回意見）明確要求錄影時才填 `true`，其他情況一律 `false`。描述裡提到「錄影」但指的是功能本身，不算要求。

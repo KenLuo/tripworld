@@ -13,7 +13,7 @@
   → API 建立 GitHub issue（自動加 ai:ready）
   → AI 工作 workflow：檢查上限 → 領取 → 開發 → 測試 → 開 PR
   → CI（lint、typecheck、test、build、e2e）＋ 路徑檢查
-  → 截圖貼到 PR 留言、錄影存 artifact、Vercel 預覽網址
+  → 截圖貼到 PR 留言、Vercel 預覽網址（擁有者要求時加錄影，存 artifact）
   → 指定擁有者為審查者（GitHub App 推播）
   → 擁有者 Approve → CI 通過後自動 squash 合併 → Vercel 部署正式環境
 ```
@@ -89,7 +89,7 @@
 | 檔案 | 用途 |
 |---|---|
 | `.github/workflows/ai-queue.yml` | 佇列：接收事件、放進佇列、挑下一件，以 `workflow_dispatch` 啟動開發（以 `GITHUB_TOKEN` 改標籤不會觸發其他 workflow，`workflow_dispatch` 是例外）。AI 開發結束時由 `ai-dev.yml` 最後一步以 `workflow_dispatch` 叫佇列（`GITHUB_TOKEN` 啟動的 workflow 結束時不會發出 `workflow_run` 事件，2026-12-09 實測） |
-| `.github/workflows/ai-dev.yml` | 開發：切分支、執行 Claude Code Action、讀結構化結果、截圖與錄影、留言、請審查、啟用自動合併、失敗處理 |
+| `.github/workflows/ai-dev.yml` | 開發：切分支、執行 Claude Code Action、讀結構化結果、截圖（要求時加錄影）、留言、請審查、啟用自動合併、失敗處理 |
 | `.github/ai/prompt.md` | 給 AI 的工作指示 |
 | `scripts/ai-queue.ts`、`scripts/ai-guard.ts`、`src/ai-pipeline/rules.ts` | 佇列邏輯、路徑檢查、共用規則（以 Node 直接執行 TypeScript，不需 `npm ci`） |
 | `e2e/evidence.ts` | 端對端測試裡的驗收截圖（`AI_EVIDENCE=1` 時才存） |
@@ -98,7 +98,7 @@
 
 1. **Vercel 預覽網址**（主要依據）：Preview 環境使用獨立的 Neon 資料庫分支。
 2. **截圖**：AI 為該 issue 新增或修改端對端測試，在關鍵步驟以手機尺寸截圖；workflow 把截圖提交到 `ai-evidence` 分支，在 PR 留言引用。該分支根目錄放 `vercel.json`（`git.deploymentEnabled: false`），不觸發 Vercel 部署。
-3. **錄影**：Playwright 錄影，以 Actions artifact 保存，PR 留言附連結。
+3. **錄影**：預設不錄（2026-12-09 擁有者決定）。擁有者在 issue 或留言明確要求時，AI 在結構化輸出回報 `record_video: true`，workflow 以 `AI_EVIDENCE_VIDEO=1` 讓 Playwright 錄影，以 Actions artifact 保存（14 天），PR 留言附連結。
 4. **通知**：workflow 把擁有者設為審查者，由 GitHub App 推播。
 
 ## 8. 合併
