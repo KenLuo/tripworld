@@ -1,5 +1,5 @@
 import tzLookup from "@photostructure/tz-lookup";
-import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
 import { QUOTA_DEFAULTS, quotaLimit } from "@/usage/quotas";
@@ -210,4 +210,77 @@ export async function purgeExpiredGeo(db: Db, now = new Date()) {
     .where(and(isNotNull(places.geoFetchedAt), lt(places.geoFetchedAt, cutoff)))
     .returning({ id: places.id });
   return rows.length;
+}
+
+// ---------- 出發前更新座標（里程碑三 T31） ----------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 座標在 until 之前是否仍有效（沒有座標，或會在 until 前被清除的，都要重新取得）。 */
+export function geoCovers(fetchedAt: Date | null, until: Date) {
+  return !!fetchedAt && fetchedAt.getTime() + GEO_CACHE_MAX_AGE_DAYS * DAY_MS >= until.getTime();
+}
+
+/** 最早在哪一天更新，座標才能撐到 until（座標快取只有 30 天）。 */
+export function earliestGeoRefresh(until: Date) {
+  return new Date(until.getTime() - GEO_CACHE_MAX_AGE_DAYS * DAY_MS);
+}
+
+/** 這些地點中，經地圖服務驗證過、且座標撐不到 until 的。 */
+export async function placesNeedingGeo(db: Db, placeIds: string[], until: Date) {
+  if (!placeIds.length) return { verified: 0, unverified: 0, stale: [] as { id: string; provider: string; providerPlaceId: string }[] };
+  const rows = await db
+    .select({ id: places.id, provider: places.provider, providerPlaceId: places.providerPlaceId, geoFetchedAt: places.geoFetchedAt })
+    .from(places)
+    .where(inArray(places.id, placeIds));
+  const verified = rows.filter((r) => r.provider && r.providerPlaceId);
+  return {
+    verified: verified.length,
+    unverified: rows.length - verified.length,
+    stale: verified.filter((r) => !geoCovers(r.geoFetchedAt, until)).map((r) => ({ id: r.id, provider: r.provider!, providerPlaceId: r.providerPlaceId! })),
+  };
+}
+
+/**
+ * 重新取得座標撐不到 until 的地點，每個地點算一次地點查詢（計入這趟行程的上限）。
+ * 達上限時停止；個別地點失敗時略過，回傳筆數讓畫面說明。
+ */
+export async function refreshTripGeo(
+  db: Db,
+  deps: PlaceServiceDeps,
+  input: { tripId: string; userId: string; placeIds: string[]; until: Date },
+) {
+  const provider = deps.provider;
+  if (!provider) throw new PlacesProviderError("尚未設定地圖服務");
+  const now = deps.now ?? (() => new Date());
+  const { stale } = await placesNeedingGeo(db, input.placeIds, input.until);
+  const result = { refreshed: 0, failed: 0, skipped: 0, quotaLimit: null as number | null };
+  const charge = { input: "", kind: "sight" as const, tripId: input.tripId, userId: input.userId };
+  for (const place of stale) {
+    if (place.provider !== provider.name) {
+      result.skipped++;
+      continue;
+    }
+    try {
+      await chargeOrThrow(db, charge, 1);
+      const location = await provider.getLocation(place.providerPlaceId);
+      if (!location) {
+        result.failed++;
+        continue;
+      }
+      await db.update(places).set(geoColumns(location, now())).where(eq(places.id, place.id));
+      result.refreshed++;
+    } catch (error) {
+      if (error instanceof PlaceQuotaError) {
+        result.quotaLimit = error.limit;
+        break;
+      }
+      if (error instanceof PlacesProviderError) {
+        result.failed++;
+        continue;
+      }
+      throw error;
+    }
+  }
+  return result;
 }

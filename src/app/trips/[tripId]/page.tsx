@@ -99,6 +99,15 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
               )}
               {page.access.canManageMembers && <Members tripId={page.trip.id} members={page.members} />}
               {shares && <ShareLinks tripId={page.trip.id} links={shares} />}
+              {page.access.canExport && (
+                <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">
+                  <h2 className="text-lg font-medium">出發前檢查與備份</h2>
+                  <p className="text-sm text-muted">更新地點座標、下載整趟行程備份、確認各服務與家人的手機。</p>
+                  <Link href={`/trips/${page.trip.id}/preflight`} className="btn-ghost self-start">
+                    打開出發前檢查
+                  </Link>
+                </section>
+              )}
             </>
           }
         />

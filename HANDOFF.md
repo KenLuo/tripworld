@@ -57,6 +57,7 @@
 | #41 | 里程碑三 T27：旅途照片 | 已合併（2026-12-09） |
 | #42 | 里程碑三 T28：離線記錄 | 已合併（2026-12-09） |
 | #43 | 里程碑三 T29：計畫與實際對照 | 已合併（2026-12-09） |
+| #45 | 里程碑三 T30：用量上限與管理頁，含第十六個遷移 `0015_quota_weather` | 已合併（2026-12-09） |
 
 正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案的第六個遷移 `0005_trip_draft` 隨 #13 合併。第七個遷移 `0006_ai_usage_travel`（`ai_call` 表、行程的往返欄位、地點的英文名稱）隨 #14 合併。T14 每日提案沒有新的遷移。T15 新增第八個遷移 `0007_lodging_search`（`lodging_advice` 表、`ai_call.web_searches`），隨 #16 合併部署時套用。一鍵排整趟每日行程新增第九個遷移 `0008_daily_batch`（`daily_batch`、`daily_batch_segment` 兩張表），合併部署時套用。長城市段拆批新增第十二個遷移 `0011_daily_batch_parts`（`daily_batch_segment` 新增 `day_from`、`day_count`，主鍵改為批次加順序；既有資料的順序本來就不重複，可直接套用），合併部署時套用。T30 新增第十六個遷移 `0015_quota_weather`（`quota_scope` 加一個值，只新增、不改既有資料），合併部署時套用。
 
@@ -87,7 +88,7 @@
 | 刪除行程 | 行程列表卡片上的刪除按鈕（只有擁有者看得到，權限 `trip.delete`）；卡片上確認一次；附屬資料由串聯刪除一併移除，地點與願望條目保留，條目不再排在任何一天時回到「想去」；無法還原，沒有新的遷移 | `src/trip/core.ts`（`deleteTrip`）、`src/app/trips/delete-trip-button.tsx`、`src/app/trips/actions.ts`（`deleteTripAction`）、`src/auth/permissions.ts`（`roleCan`） |
 | T6 舊行程測試資料 | 廣島與曼谷種子資料，`npm run db:seed` 一行載入、可重複執行；核心邏輯補上總天數固定的晚數調配、行程與城市段與版本的其他欄位、天氣、交通路線、行程資訊、景點卡、訂位 | `src/seed/`、`scripts/seed.ts`、`src/trip/core.ts`、`docs/seed-data.md`、`drizzle/0001_local_title.sql` |
 
-單元與整合測試共 319 項（12/09 里程碑三 T30 用量上限新增 `src/usage/quotas.test.ts` 5；12/09 里程碑三 T29 計畫與實際新增 `src/trip/journal.test.ts` 1、`src/photos/service.test.ts` 2；12/09 里程碑三 T28 離線記錄新增 `src/offline/outbox-rules.test.ts` 3、`src/photos/service.test.ts` 3；12/09 里程碑三 T27 照片新增 `src/photos/service.test.ts` 8、`src/photos/client.test.ts` 2、`src/storage/s3.test.ts` 1；12/09 里程碑三 T25 旅途記錄新增 `src/trip/records.test.ts` 9、`src/trip/record-status.test.ts` 2；12/09 #36 標誌新增 `src/app/_ui/logo-art.test.ts` 5；12/09 T23 示意插畫新增 `src/storage/s3.test.ts` 6、`src/illustrations/provider.test.ts` 4、`src/illustrations/service.test.ts` 5；12/09 T20 天氣預報新增 `src/weather/service.test.ts` 7；12/09 T19 密碼分享新增 `src/auth/share.test.ts` 8；12/08 T21 行程資訊新增 `src/trip/tips.test.ts` 2；12/08 T17 閱覽頁新增 `src/trip/travel-view.test.ts` 5；12/08 每日畫面分批新增 `src/ai/daily-batch.test.ts` 1；長城市段拆批新增 `src/ai/daily-batch.test.ts` 2；12/08 貼地圖連結新增 `src/ai/intake.test.ts` 3、`src/places/service.test.ts` 1；12/08 的 12 項改善新增 `src/proposals/engine.test.ts` 3、`src/trip/core.test.ts` 1、`src/ai/daily.test.ts` 1、`src/ai/daily-batch.test.ts` 1、`src/app/_ui/linked-text.test.ts` 2；已確定的安排與提問新增 `src/bookings/bookings.test.ts` 5、`src/ai/interview.test.ts` 4、草案測試 2；刪除行程新增 `src/trip/core.test.ts` 1；一鍵排行程新增 `src/ai/daily-batch.test.ts` 6；T11 新增 `src/trip/read.test.ts` 1、T15 新增 `src/ai/cards.test.ts` 3；T14 每日提案新增 `src/ai/daily.test.ts` 4；AI 用量與往返新增 `src/places/airports.test.ts` 3、`src/ai/pricing.test.ts` 2，草案測試改寫為 9 項；AI 草案新增 `src/ai/draft.test.ts` 7、卡片諮詢新增 `src/ai/consult.test.ts` 4、骨架背景 1；T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 137 項需要 `TEST_DATABASE_URL`。端對端測試 30 項（12/09 里程碑三 T30 新增 `e2e/usage.spec.ts` 1；12/09 里程碑三 T29 新增 `e2e/journal.spec.ts` 1；12/09 里程碑三 T28 新增 `e2e/offline-records.spec.ts` 1；12/09 里程碑三 T27 新增 `e2e/photos.spec.ts` 1；12/09 里程碑三 T26 新增 `e2e/records.spec.ts` 1，`e2e/share.spec.ts` 加查訪客沒有打卡按鈕；12/09 T23 新增 `e2e/illustrations.spec.ts` 1；12/09 T22 新增 `e2e/long-trip.spec.ts` 2；12/09 T20 新增 `e2e/trip.spec.ts` 天氣排程端點需要密鑰 1；12/09 T19 新增 `e2e/share.spec.ts` 1；12/08 T18 離線新增 `e2e/offline.spec.ts` 1；12/08 T21 新增 `e2e/tips.spec.ts` 1；12/08 T17 新增 `e2e/view.spec.ts` 1；12/08 貼地圖連結新增 `e2e/days.spec.ts` 1；12/08 每日畫面匯入確認信新增 `e2e/days.spec.ts` 1；12/08 改善新增 `e2e/places.spec.ts` 住宿加入行程 1，並改寫每日畫面拖到別的時段、提案採用後跳轉與標示、原頁面景點卡；刪除行程新增 `e2e/trip.spec.ts` 1；`e2e/daily-batch.spec.ts` 1、`e2e/places.spec.ts` 1、`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 4、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2、`e2e/drafts.spec.ts` 3，草案測試另檢查往返日期、城市名稱、用量），以 `npm run test:e2e` 執行，CI 會跑。
+單元與整合測試共 334 項（12/09 里程碑三 T31 出發前檢查新增 `src/trip/backup.test.ts` 3、`src/trip/preflight.test.ts` 5，權限測試的行數增加；12/09 里程碑三 T30 用量上限新增 `src/usage/quotas.test.ts` 5；12/09 里程碑三 T29 計畫與實際新增 `src/trip/journal.test.ts` 1、`src/photos/service.test.ts` 2；12/09 里程碑三 T28 離線記錄新增 `src/offline/outbox-rules.test.ts` 3、`src/photos/service.test.ts` 3；12/09 里程碑三 T27 照片新增 `src/photos/service.test.ts` 8、`src/photos/client.test.ts` 2、`src/storage/s3.test.ts` 1；12/09 里程碑三 T25 旅途記錄新增 `src/trip/records.test.ts` 9、`src/trip/record-status.test.ts` 2；12/09 #36 標誌新增 `src/app/_ui/logo-art.test.ts` 5；12/09 T23 示意插畫新增 `src/storage/s3.test.ts` 6、`src/illustrations/provider.test.ts` 4、`src/illustrations/service.test.ts` 5；12/09 T20 天氣預報新增 `src/weather/service.test.ts` 7；12/09 T19 密碼分享新增 `src/auth/share.test.ts` 8；12/08 T21 行程資訊新增 `src/trip/tips.test.ts` 2；12/08 T17 閱覽頁新增 `src/trip/travel-view.test.ts` 5；12/08 每日畫面分批新增 `src/ai/daily-batch.test.ts` 1；長城市段拆批新增 `src/ai/daily-batch.test.ts` 2；12/08 貼地圖連結新增 `src/ai/intake.test.ts` 3、`src/places/service.test.ts` 1；12/08 的 12 項改善新增 `src/proposals/engine.test.ts` 3、`src/trip/core.test.ts` 1、`src/ai/daily.test.ts` 1、`src/ai/daily-batch.test.ts` 1、`src/app/_ui/linked-text.test.ts` 2；已確定的安排與提問新增 `src/bookings/bookings.test.ts` 5、`src/ai/interview.test.ts` 4、草案測試 2；刪除行程新增 `src/trip/core.test.ts` 1；一鍵排行程新增 `src/ai/daily-batch.test.ts` 6；T11 新增 `src/trip/read.test.ts` 1、T15 新增 `src/ai/cards.test.ts` 3；T14 每日提案新增 `src/ai/daily.test.ts` 4；AI 用量與往返新增 `src/places/airports.test.ts` 3、`src/ai/pricing.test.ts` 2，草案測試改寫為 9 項；AI 草案新增 `src/ai/draft.test.ts` 7、卡片諮詢新增 `src/ai/consult.test.ts` 4、骨架背景 1；T13 新增 `src/ai/skeleton.test.ts` 7；T12 新增 `src/proposals/engine.test.ts` 7；T7 新增 `src/places/service.test.ts` 9、`src/places/links.test.ts` 4；T10 新增 `src/wishes/wishes.test.ts` 4、核心邏輯 1）：`src/lib/db.test.ts` 2、`src/db/rules.test.ts` 9、`src/db/validation.test.ts` 11、`src/db/migration.test.ts` 8、`src/trip/core.test.ts` 27、`src/seed/load.test.ts` 11、`src/auth/auth.test.ts` 5、`src/auth/permissions.test.ts` 55、`src/trip/read.test.ts` 5、`src/places/timezones.test.ts` 5、`src/app/trips/[tripId]/days/periods.test.ts` 3；`src/trip/core.test.ts` 增為 28。其中 137 項需要 `TEST_DATABASE_URL`。端對端測試 31 項（12/09 里程碑三 T31 新增 `e2e/preflight.spec.ts` 1；12/09 里程碑三 T30 新增 `e2e/usage.spec.ts` 1；12/09 里程碑三 T29 新增 `e2e/journal.spec.ts` 1；12/09 里程碑三 T28 新增 `e2e/offline-records.spec.ts` 1；12/09 里程碑三 T27 新增 `e2e/photos.spec.ts` 1；12/09 里程碑三 T26 新增 `e2e/records.spec.ts` 1，`e2e/share.spec.ts` 加查訪客沒有打卡按鈕；12/09 T23 新增 `e2e/illustrations.spec.ts` 1；12/09 T22 新增 `e2e/long-trip.spec.ts` 2；12/09 T20 新增 `e2e/trip.spec.ts` 天氣排程端點需要密鑰 1；12/09 T19 新增 `e2e/share.spec.ts` 1；12/08 T18 離線新增 `e2e/offline.spec.ts` 1；12/08 T21 新增 `e2e/tips.spec.ts` 1；12/08 T17 新增 `e2e/view.spec.ts` 1；12/08 貼地圖連結新增 `e2e/days.spec.ts` 1；12/08 每日畫面匯入確認信新增 `e2e/days.spec.ts` 1；12/08 改善新增 `e2e/places.spec.ts` 住宿加入行程 1，並改寫每日畫面拖到別的時段、提案採用後跳轉與標示、原頁面景點卡；刪除行程新增 `e2e/trip.spec.ts` 1；`e2e/daily-batch.spec.ts` 1、`e2e/places.spec.ts` 1、`e2e/trip.spec.ts` 3、`e2e/days.spec.ts` 4、`e2e/wishes.spec.ts` 1、`e2e/proposals.spec.ts` 2、`e2e/drafts.spec.ts` 3，草案測試另檢查往返日期、城市名稱、用量），以 `npm run test:e2e` 執行，CI 會跑。
 
 非程式的產出：
 
@@ -128,11 +129,32 @@
 | — | T22 長行程的瀏覽檢查 | T17 | 完成（2026-12-09） |
 | — | T23 示意插畫 | R2、圖像生成服務帳號 | 程式完成（2026-12-09）；待擁有者在 `/admin/illustrations` 試產兩家、設定 `ILLUSTRATION_PROVIDER` |
 | 6 | T24 里程碑二驗收 | T17 至 T22 | 待擁有者與家人實際操作（`docs/milestone-2.md` 驗收清單） |
-| 7 | 里程碑三 T25 至 T32 | 見 `docs/milestone-3.md` | 已拆解（2026-12-09）；擁有者同意六項建議（記錄改用獨立資料表、離線只記錄等）。T25 記錄的資料與核心邏輯完成（#39，2026-12-09，含第十五個遷移 `0014_item_record`）；T26 打卡與短文完成（#40，2026-12-09）；T27 照片完成（#41，2026-12-09，沒有新的遷移）；T28 離線記錄完成（#42，2026-12-09，沒有新的遷移）；T29 計畫與實際對照完成（#43，2026-12-09，沒有新的遷移）；T30 用量上限與管理頁完成（2026-12-09，第十六個遷移 `0015_quota_weather`）；下一步 T31 出發前檢查 |
+| 7 | 里程碑三 T25 至 T32 | 見 `docs/milestone-3.md` | 已拆解（2026-12-09）；擁有者同意六項建議（記錄改用獨立資料表、離線只記錄等）。T25 記錄的資料與核心邏輯完成（#39，2026-12-09，含第十五個遷移 `0014_item_record`）；T26 打卡與短文完成（#40，2026-12-09）；T27 照片完成（#41，2026-12-09，沒有新的遷移）；T28 離線記錄完成（#42，2026-12-09，沒有新的遷移）；T29 計畫與實際對照完成（#43，2026-12-09，沒有新的遷移）；T30 用量上限與管理頁完成（#45，2026-12-09，第十六個遷移 `0015_quota_weather`）；T31 出發前檢查程式完成（2026-12-09，沒有新的遷移），清單待出發前一週內做完（見「出發前檢查紀錄」）；下一步 T32 演練與正式旅行 |
 
 T16 里程碑一驗收：擁有者 2026-12-08 表示驗收完畢。里程碑二目標 2027-01-10、底線 01-20，已拆解於 `docs/milestone-2.md`；里程碑三（目標 2027-01-24）已於 2026-12-09 拆解於 `docs/milestone-3.md`，六項待決定事項擁有者全部照建議。擁有者 2026-12-09 決定：插畫不延後（在里程碑二做）；離線只做唯讀（T18 已依此實作）；Cloudflare R2 已申請。
 
 Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `ANTHROPIC_API_KEY`（2026-12-01）；`CRON_SECRET` 已在 Vercel 正式環境設定（擁有者 2026-12-08 確認）。Cloudflare R2 擁有者 2026-12-09 告知已申請，金鑰尚未設定到 Vercel。圖像生成服務尚未選定。
+
+### 出發前檢查紀錄（T31）
+
+擁有者出發前一週內（座標更新要在 2027-01-31 之後）打開葡萄牙行程的「出發前檢查」逐項做完，結果記在這裡。
+
+| 項目 | 結果 | 日期 |
+|---|---|---|
+| AI（Claude）提案一次 | 待做 | |
+| 地點查詢（貼一個地圖連結） | 待做 | |
+| 天氣（出發前 7 天內按「更新天氣」） | 待做 | |
+| 照片上傳一張再刪掉（R2） | 待做 | |
+| 示意圖（可略過） | 待做 | |
+| Vercel Cron Jobs 兩個排程都成功 | 待做 | |
+| 更新座標，顯示全部撐得到回家那天 | 待做 | |
+| 下載備份並存到手機以外 | 待做 | |
+| 備份匯回測試資料庫一次（`npm run db:import-trip`） | 待做 | |
+| 家人手機加入主畫面並登入 | 待做 | |
+| 家人手機飛航模式開過閱覽頁 | 待做 | |
+| 飛航模式打卡後自動送出 | 待做 | |
+| 各服務後台的每月預算警示 | 待做 | |
+| 分享連結以無痕視窗試過密碼 | 待做 | |
 
 ## 重要設計決策與理由
 

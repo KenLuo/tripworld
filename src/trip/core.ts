@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
 import type { Db } from "@/db/client";
@@ -22,6 +23,7 @@ import {
   itemRecords,
   items,
   photos,
+  places,
   shareLinks,
   tipSections,
   transitLines,
@@ -1664,3 +1666,112 @@ export async function getTripView(db: Db, tripId: string) {
 }
 
 export type TripView = Awaited<ReturnType<typeof getTripView>>;
+
+// ---------- 備份還原（里程碑三 T31） ----------
+
+/** JSON 裡的時刻是字串，依資料表定義換回 Date（日期欄位維持字串）。 */
+function revive<T extends PgTable>(table: T, rows: readonly Record<string, unknown>[]) {
+  const timestampKeys = Object.entries(getTableColumns(table))
+    .filter(([, column]) => column.dataType === "date")
+    .map(([key]) => key);
+  return rows.map((row) => {
+    const copy: Record<string, unknown> = { ...row };
+    for (const key of timestampKeys) if (typeof copy[key] === "string") copy[key] = new Date(copy[key] as string);
+    return copy as T["$inferInsert"];
+  });
+}
+
+type BackupRows = Record<string, unknown>[];
+export type TripBackupInput = {
+  format: string;
+  version: number;
+  trip: Record<string, unknown> & { id: string; title: string };
+  members: { userId: string; role: "owner" | "editor"; name: string; email: string }[];
+  places: (Record<string, unknown> & { id: string; provider?: string | null; providerPlaceId?: string | null })[];
+  segments: BackupRows;
+  days: BackupRows;
+  variants: BackupRows;
+  transitLines: BackupRows;
+  tipSections: BackupRows;
+  bookings: BackupRows;
+  items: BackupRows;
+  itemRecords: BackupRows;
+  tripPlaces: BackupRows;
+  photos: BackupRows;
+};
+
+/**
+ * 把匯出的備份（src/trip/backup.ts）寫回資料庫，保留原本的識別碼。用於服務中斷後的還原與
+ * 「匯出檔可重新匯入」的驗收（scripts/import-trip.ts）。
+ * - 行程已存在時拒絕，不覆蓋。
+ * - 成員依信箱對應既有帳號；沒有的建立帳號（之後仍要在邀請名單內才能登入）。
+ * - 地點依識別碼或地圖服務的識別碼對應既有地點；沒有的建立（不含座標）。
+ */
+export async function restoreTripBackup(db: Db, backup: TripBackupInput) {
+  if (!backup || typeof backup !== "object" || backup.format !== "tripworld-trip-backup" || backup.version !== 1) throw new TripRuleError("不是這個系統的行程備份，或版本不支援");
+  return db.transaction(async (tx) => {
+    const [exists] = await tx.select({ id: trips.id }).from(trips).where(eq(trips.id, backup.trip.id));
+    if (exists) throw new TripRuleError(`這趟行程已存在（${backup.trip.title}），不覆蓋`);
+
+    const userMap = new Map<string, string>();
+    for (const member of backup.members) {
+      const [byEmail] = await tx.select({ id: users.id }).from(users).where(eq(users.email, member.email));
+      if (byEmail) userMap.set(member.userId, byEmail.id);
+      else {
+        await tx.insert(users).values({ id: member.userId, name: member.name, email: member.email });
+        userMap.set(member.userId, member.userId);
+      }
+    }
+    // 不在成員名單的人（已離開的成員）留下的記錄，記錄者改為空。
+    const user = (id: unknown) => (typeof id === "string" ? (userMap.get(id) ?? null) : null);
+
+    const placeMap = new Map<string, string>();
+    for (const place of backup.places) {
+      const [byId] = await tx.select({ id: places.id }).from(places).where(eq(places.id, place.id));
+      if (byId) {
+        placeMap.set(place.id, byId.id);
+        continue;
+      }
+      if (place.provider && place.providerPlaceId) {
+        const [same] = await tx
+          .select({ id: places.id })
+          .from(places)
+          .where(and(eq(places.provider, place.provider), eq(places.providerPlaceId, place.providerPlaceId)));
+        if (same) {
+          placeMap.set(place.id, same.id);
+          continue;
+        }
+      }
+      await tx.insert(places).values(revive(places, [{ ...place, geoLat: null, geoLng: null, geoFetchedAt: null }]));
+      placeMap.set(place.id, place.id);
+    }
+    const place = (id: unknown) => (typeof id === "string" ? (placeMap.get(id) ?? id) : null);
+    const placeField = (rows: BackupRows, ...keys: string[]) =>
+      rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, keys.includes(k) ? place(v) : v])));
+
+    await tx.insert(trips).values(revive(trips, [backup.trip]));
+    await tx.insert(tripMembers).values(backup.members.map((m) => ({ tripId: backup.trip.id, userId: userMap.get(m.userId)!, role: m.role })));
+    const insert = async <T extends PgTable>(table: T, rows: BackupRows) => {
+      if (rows.length) await tx.insert(table).values(revive(table, rows));
+    };
+    await insert(tripSegments, placeField(backup.segments, "cityPlaceId"));
+    await insert(tripDays, backup.days);
+    await insert(dayVariants, backup.variants);
+    await insert(transitLines, backup.transitLines);
+    await insert(tipSections, backup.tipSections);
+    await insert(bookings, placeField(backup.bookings, "departAirportPlaceId", "arriveAirportPlaceId", "placeId"));
+    await insert(
+      items,
+      placeField(backup.items, "placeId").map((item) => ({
+        ...item,
+        wishItemId: null,
+        updatedBy: user(item.updatedBy),
+        choicePlaceIds: Array.isArray(item.choicePlaceIds) ? item.choicePlaceIds.map((id) => place(id)) : item.choicePlaceIds,
+      })),
+    );
+    await insert(itemRecords, placeField(backup.itemRecords, "chosenPlaceId").map((r) => ({ ...r, recordedBy: user(r.recordedBy) })));
+    await insert(tripPlaces, placeField(backup.tripPlaces, "placeId"));
+    await insert(photos, backup.photos.map((p) => ({ ...p, uploaderId: user(p.uploaderId) })));
+    return backup.trip.id;
+  });
+}
