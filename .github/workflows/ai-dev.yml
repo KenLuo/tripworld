@@ -22,7 +22,8 @@ permissions:
   issues: write
   # Claude GitHub App 的權杖以 OIDC 交換取得。
   id-token: write
-  actions: read
+  # 結束時以 workflow_dispatch 叫佇列挑下一件。
+  actions: write
 
 concurrency:
   group: ai-dev
@@ -310,3 +311,11 @@ jobs:
           } > "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE" --body-file "$RUNNER_TEMP/comment.md"
           gh issue edit "$NUMBER" --add-label ai:failed --remove-label ai:working || true
+
+      # 叫佇列挑下一件。ai-queue.yml 的 workflow_run 觸發收不到這裡的完成事件
+      # （本 workflow 由 GITHUB_TOKEN 啟動），所以在這裡直接以 workflow_dispatch 啟動。
+      - name: 通知佇列
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$REPO/actions/workflows/ai-queue.yml/dispatches" -f ref=main
