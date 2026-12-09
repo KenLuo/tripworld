@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
 import type { SensitiveField } from "@/db/json-types";
-import { tripMembers, trips, wishItems } from "@/db/schema";
+import { itemRecords, tripMembers, trips, wishItems } from "@/db/schema";
 
 // 權限判斷的唯一入口：誰能讀寫什麼只在這裡決定，其他程式一律呼叫這裡，不自行比對角色。
 //
@@ -30,6 +30,7 @@ export const tripActions = [
   "trip.edit",
   "trip.viewSensitive",
   "trip.useAi",
+  "trip.record",
   "trip.manageMembers",
   "trip.manageShare",
   "trip.delete",
@@ -40,7 +41,7 @@ export type TripAccessRole = "owner" | "editor" | "guest";
 
 const ROLE_ACTIONS: Record<TripAccessRole, ReadonlySet<TripAction>> = {
   owner: new Set(tripActions),
-  editor: new Set(["trip.view", "trip.edit", "trip.viewSensitive"]),
+  editor: new Set(["trip.view", "trip.edit", "trip.viewSensitive", "trip.record"]),
   guest: new Set(["trip.view"]),
 };
 
@@ -49,6 +50,7 @@ const ACTION_MESSAGES: Record<TripAction, string> = {
   "trip.edit": "沒有權限修改這趟行程",
   "trip.viewSensitive": "沒有權限檢視訂位與費用資料",
   "trip.useAi": "只有行程擁有者可以使用 AI",
+  "trip.record": "只有同行成員可以記錄旅途",
   "trip.manageMembers": "只有行程擁有者可以管理成員",
   "trip.manageShare": "只有行程擁有者可以管理分享設定",
   "trip.delete": "只有行程擁有者可以刪除行程",
@@ -98,6 +100,28 @@ export async function assertCanOnTrip(db: Db, actor: Actor, tripId: string, acti
   if (!(await canOnTrip(db, actor, tripId, action))) {
     throw new PermissionError(ACTION_MESSAGES[action]);
   }
+}
+
+/**
+ * 旅途記錄的修改與刪除：本人才能修改自己的記錄；刪除則本人或行程擁有者都可以
+ * （擁有者整理記錄用）。都必須仍是可以記錄的成員。記錄不存在時與沒有權限的訊息相同。
+ */
+export async function assertCanChangeRecord(
+  db: Db,
+  actor: Actor,
+  tripId: string,
+  recordId: string,
+  change: "edit" | "delete",
+) {
+  const access = await getTripAccess(db, actor, tripId);
+  const [row] = await db
+    .select({ recordedBy: itemRecords.recordedBy })
+    .from(itemRecords)
+    .where(and(eq(itemRecords.id, recordId), eq(itemRecords.tripId, tripId)));
+  const own = actor.kind === "user" && row?.recordedBy === actor.userId;
+  const allowed =
+    access.can("trip.record") && !!row && (own || (change === "delete" && access.role === "owner"));
+  if (!allowed) throw new PermissionError(change === "edit" ? "只能修改自己的記錄" : "只能刪除自己的記錄");
 }
 
 /** 登入的使用者（都在邀請名單內）可以建立行程，建立者成為擁有者。 */

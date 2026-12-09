@@ -19,6 +19,7 @@ import {
   bookings,
   changeLogs,
   dayVariants,
+  itemRecords,
   items,
   shareLinks,
   tipSections,
@@ -34,6 +35,7 @@ import {
 import {
   bookingInput,
   itemInput,
+  recordInput,
   tipSectionInput,
   transitLineInput,
   tripInput,
@@ -781,7 +783,7 @@ export async function updateItem(
     const merged = parseItem(tripId, base);
     const {
       title, description, kind, isKey, time, placeId, choicePlaceIds,
-      bookingId, lodgingAction, wishItemId, arrival, source, actual,
+      bookingId, lodgingAction, wishItemId, arrival, source,
     } = merged;
     await assertTripRefs(tx, tripId, merged);
     await tx
@@ -797,7 +799,6 @@ export async function updateItem(
         lodgingAction: lodgingAction ?? null,
         wishItemId: wishItemId ?? null,
         arrival: arrival ?? null,
-        actual: actual ?? null,
         updatedAt: new Date(),
         updatedBy: actorId,
       })
@@ -812,6 +813,9 @@ function stripNulls<T extends Record<string, unknown>>(row: T) {
 export async function removeItem(db: Db, tripId: string, actorId: string, itemId: string) {
   return mutate(db, tripId, actorId, { action: "remove_item", itemId }, async (tx) => {
     const item = await itemOf(tx, tripId, itemId);
+    if ((await recordedItemIds(tx, [itemId])).size) {
+      throw new TripRuleError("這個項目已有旅途記錄，不能刪除；可以在記錄中標記為跳過");
+    }
     await tx.delete(items).where(eq(items.id, itemId));
     await renumber(tx, await siblings(tx, tripId, item.variantId));
   });
@@ -853,6 +857,185 @@ export async function moveItem(
     if (fromVariantId !== toVariantId) {
       await renumber(tx, await siblings(tx, tripId, fromVariantId));
     }
+  });
+}
+
+// ---------- 旅途記錄（里程碑三 T25） ----------
+//
+// 一筆是一個人在一個項目上的一次記錄。不在還原快照內、不寫修改紀錄，
+// 還原規劃不會影響記錄；有記錄的項目不能被刪除（含還原與提案造成的刪除）。
+// 誰可以修改或刪除哪一筆由權限模組判斷（assertCanChangeRecord），這裡不判斷。
+
+export type NewRecord = z.input<typeof recordInput>;
+export type RecordChanges = {
+  status?: "as_planned" | "changed" | "skipped" | null;
+  chosenPlaceId?: string | null;
+  note?: string | null;
+};
+
+/** 記錄的時刻不能晚於現在太多（手機時間可能略有誤差）。 */
+const RECORD_CLOCK_SKEW_MS = 10 * 60 * 1000;
+
+async function recordedItemIds(tx: Tx, itemIds: string[]) {
+  if (!itemIds.length) return new Set<string>();
+  const rows = await tx
+    .selectDistinct({ itemId: itemRecords.itemId })
+    .from(itemRecords)
+    .where(inArray(itemRecords.itemId, itemIds));
+  return new Set(rows.map((r) => r.itemId));
+}
+
+function parseRecord(input: unknown) {
+  const data = parseOrThrow(recordInput.safeParse(input));
+  const note = data.note ? data.note : undefined;
+  if (data.recordedAt && data.recordedAt.getTime() > Date.now() + RECORD_CLOCK_SKEW_MS) {
+    throw new TripRuleError("記錄時間不能晚於現在");
+  }
+  return { ...data, note, chosenPlaceId: data.chosenPlaceId ?? undefined };
+}
+
+function assertRecordContent(record: { status?: string | null; chosenPlaceId?: string | null; note?: string | null }) {
+  if (!record.status && !record.chosenPlaceId && !record.note) {
+    throw new TripRuleError("請選擇狀態、實際去的地點，或寫一段短文");
+  }
+}
+
+function assertChosenPlace(item: typeof items.$inferSelect, chosenPlaceId: string | null | undefined) {
+  if (!chosenPlaceId) return;
+  const options = item.choicePlaceIds ?? [];
+  if (!options.includes(chosenPlaceId)) {
+    throw new TripRuleError("實際去的地點必須是這個項目的候選地點之一");
+  }
+}
+
+async function recordableItem(tx: Tx, tripId: string, itemId: string) {
+  const item = await itemOf(tx, tripId, itemId);
+  if (item.kind === "note") throw new TripRuleError("提醒不需要打卡");
+  return item;
+}
+
+/**
+ * 在項目上新增一筆記錄。可帶手機端產生的識別碼：同一個人重送同一筆時
+ * 直接回傳原本的識別碼，不會重複（離線記錄重送用）。
+ */
+export async function addRecord(db: Db, tripId: string, actorId: string, itemId: string, input: NewRecord) {
+  const data = parseRecord(input);
+  assertRecordContent(data);
+  return db.transaction(async (tx) => {
+    if (data.id) {
+      const existing = await existingRecord(tx, data.id, tripId, actorId);
+      if (existing) return existing;
+    }
+    const item = await recordableItem(tx, tripId, itemId);
+    assertChosenPlace(item, data.chosenPlaceId);
+    const [created] = await tx
+      .insert(itemRecords)
+      .values({ ...data, tripId, itemId, recordedBy: actorId })
+      .returning({ id: itemRecords.id });
+    return created.id;
+  });
+}
+
+/** 已存在的同一筆記錄（重送）回傳識別碼；識別碼被別人或別的行程用掉時拒絕。 */
+async function existingRecord(tx: Tx, recordId: string, tripId: string, actorId: string) {
+  const [row] = await tx
+    .select({ id: itemRecords.id, tripId: itemRecords.tripId, recordedBy: itemRecords.recordedBy })
+    .from(itemRecords)
+    .where(eq(itemRecords.id, recordId));
+  if (!row) return null;
+  if (row.tripId !== tripId || row.recordedBy !== actorId) throw new TripRuleError("記錄識別碼重複");
+  return row.id;
+}
+
+async function recordOf(tx: Tx, tripId: string, recordId: string) {
+  const [row] = await tx
+    .select()
+    .from(itemRecords)
+    .where(and(eq(itemRecords.id, recordId), eq(itemRecords.tripId, tripId)));
+  if (!row) throw new TripRuleError("找不到這筆記錄");
+  return row;
+}
+
+/** 修改記錄：未提供的不改，值為 null 的清除。補記時的「計畫外」狀態不能改。 */
+export async function updateRecord(db: Db, tripId: string, recordId: string, changes: RecordChanges) {
+  return db.transaction(async (tx) => {
+    const current = await recordOf(tx, tripId, recordId);
+    const unplanned = current.status === "unplanned";
+    if (unplanned && changes.status !== undefined) throw new TripRuleError("補記的計畫外項目不能改狀態");
+    const parsed = parseRecord({
+      status: unplanned ? undefined : ((changes.status === undefined ? current.status : changes.status) ?? undefined),
+      chosenPlaceId: (changes.chosenPlaceId === undefined ? current.chosenPlaceId : changes.chosenPlaceId) ?? undefined,
+      note: (changes.note === undefined ? current.note : changes.note) ?? undefined,
+    });
+    const next = {
+      status: unplanned ? ("unplanned" as const) : (parsed.status ?? null),
+      chosenPlaceId: parsed.chosenPlaceId ?? null,
+      note: parsed.note ?? null,
+    };
+    assertRecordContent(next);
+    assertChosenPlace(await itemOf(tx, tripId, current.itemId), next.chosenPlaceId);
+    await tx.update(itemRecords).set({ ...next, updatedAt: new Date() }).where(eq(itemRecords.id, recordId));
+  });
+}
+
+export async function removeRecord(db: Db, tripId: string, recordId: string) {
+  await db.transaction(async (tx) => {
+    await recordOf(tx, tripId, recordId);
+    await tx.delete(itemRecords).where(eq(itemRecords.id, recordId));
+  });
+}
+
+export type UnplannedItem = {
+  variantId: string;
+  kind: NewItem["kind"];
+  title: string;
+  time?: ItemTime;
+  placeId?: string;
+  /** 第一筆記錄（狀態固定為計畫外）。 */
+  record?: Omit<NewRecord, "status">;
+};
+
+/**
+ * 補記計畫外的項目：在某一天的版本最後加一個項目，並寫入第一筆記錄（計畫外）。
+ * 項目本身是一般的修改（可還原），但有了記錄之後，會刪掉它的還原會被擋下。
+ * 帶同一個記錄識別碼重送時，回傳原本的項目，不重複建立。
+ */
+export async function addUnplannedItem(db: Db, tripId: string, actorId: string, input: UnplannedItem) {
+  const record = parseRecord({ ...input.record, status: undefined });
+  if (input.kind === "note") throw new TripRuleError("提醒不需要補記");
+  if (record.id) {
+    const repeated = await db.transaction(async (tx) => {
+      const id = await existingRecord(tx, record.id!, tripId, actorId);
+      if (!id) return null;
+      const [row] = await tx.select({ itemId: itemRecords.itemId }).from(itemRecords).where(eq(itemRecords.id, id));
+      return row.itemId;
+    });
+    if (repeated) return repeated;
+  }
+  const data = parseItem(tripId, {
+    variantId: input.variantId,
+    kind: input.kind,
+    title: input.title,
+    time: input.time,
+    placeId: input.placeId,
+    source: "user",
+  });
+  return mutate(db, tripId, actorId, { action: "add_unplanned_item", title: data.title }, async (tx) => {
+    await variantOf(tx, tripId, input.variantId);
+    const existing = await siblings(tx, tripId, input.variantId);
+    const [created] = await tx
+      .insert(items)
+      .values({ ...data, variantId: input.variantId, order: existing.length, updatedBy: actorId })
+      .returning({ id: items.id });
+    await tx.insert(itemRecords).values({
+      ...record,
+      chosenPlaceId: undefined,
+      status: "unplanned",
+      tripId,
+      itemId: created.id,
+      recordedBy: actorId,
+    });
+    return created.id;
   });
 }
 
@@ -1221,6 +1404,12 @@ async function restoreSnapshot(tx: Tx, tripId: string, snapshot: Snapshot) {
     return ids(now).filter((id) => !kept.has(id));
   };
   const extraItems = extra(current.items, snapshot.items);
+  // 旅途記錄不在快照內：還原若要刪掉已有記錄的項目（例如補記的計畫外項目），整筆擋下。
+  const recorded = await recordedItemIds(tx, extraItems);
+  if (recorded.size) {
+    const titles = current.items.filter((i) => recorded.has(i.id)).map((i) => `「${i.title}」`);
+    throw new TripRuleError(`還原會刪掉已有旅途記錄的項目${titles.join("、")}，無法還原`);
+  }
   if (extraItems.length) await tx.delete(items).where(inArray(items.id, extraItems));
   const extraVariants = extra(current.variants, snapshot.variants);
   if (extraVariants.length) await tx.delete(dayVariants).where(inArray(dayVariants.id, extraVariants));

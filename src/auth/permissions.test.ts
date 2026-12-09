@@ -51,31 +51,31 @@ describe.skipIf(!testDatabaseUrl)("權限", () => {
   // 每種角色對每個行程動作的預期結果。新增動作時這張表必須跟著補齊，否則型別檢查不過。
   const expected: Record<string, Record<TripAction, boolean>> = {
     擁有者: {
-      "trip.view": true, "trip.edit": true, "trip.viewSensitive": true, "trip.useAi": true,
+      "trip.view": true, "trip.edit": true, "trip.viewSensitive": true, "trip.useAi": true, "trip.record": true,
       "trip.manageMembers": true, "trip.manageShare": true, "trip.delete": true,
     },
     同行編輯者: {
-      "trip.view": true, "trip.edit": true, "trip.viewSensitive": true, "trip.useAi": false,
+      "trip.view": true, "trip.edit": true, "trip.viewSensitive": true, "trip.useAi": false, "trip.record": true,
       "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
     },
     訪客: {
-      "trip.view": true, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false,
+      "trip.view": true, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
       "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
     },
     非成員: {
-      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false,
+      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
       "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
     },
     "非成員的管理者": {
-      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false,
+      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
       "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
     },
     "其他行程的訪客": {
-      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false,
+      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
       "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
     },
     未登入: {
-      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false,
+      "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
       "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
     },
   };

@@ -2,7 +2,6 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 import {
-  actualSchema,
   arrivalSchema,
   itemTimeSchema,
   placeCardSectionsSchema,
@@ -10,6 +9,7 @@ import {
 } from "./json-types";
 import {
   bookings,
+  itemRecords,
   items,
   places,
   tipSections,
@@ -63,10 +63,10 @@ export const itemInput = createInsertSchema(items, {
   title: nonEmpty,
   time: itemTimeSchema.optional(),
   arrival: arrivalSchema.optional(),
-  actual: actualSchema.optional(),
   choicePlaceIds: z.array(z.uuid()).min(2).optional(),
 })
-  .omit({ id: true, updatedAt: true })
+  // actual 不再使用（旅途記錄在 item_record），不接受輸入。
+  .omit({ id: true, updatedAt: true, actual: true })
   .refine((i) => i.lodgingAction == null || i.kind === "lodging", {
     message: "入住與退房只能用在住宿項目",
   });
@@ -100,3 +100,11 @@ export const bookingInput = createInsertSchema(bookings, {
   .refine((b) => b.costAmount == null || b.costCurrency != null, {
     message: "有金額就必須有幣別",
   });
+
+// 旅途記錄（里程碑三 T25）。狀態 unplanned 只由「補記計畫外項目」寫入，這裡不接受。
+export const recordInput = createInsertSchema(itemRecords, {
+  id: z.uuid().optional(),
+  status: z.enum(["as_planned", "changed", "skipped"]).optional(),
+  note: z.string().trim().max(2000, "短文最多 2000 字").optional(),
+  recordedAt: z.coerce.date().optional(),
+}).pick({ id: true, status: true, chosenPlaceId: true, note: true, recordedAt: true });

@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/permissions";
 import { getTripAccess, listViewableTripIds, roleCan } from "@/auth/permissions";
 import type { Db } from "@/db/client";
-import { items, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
+import { itemRecords, items, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { addDays } from "@/bookings/arrangement";
 import { illustrationSetup } from "@/illustrations/config";
@@ -367,3 +367,42 @@ export async function listShareLinks(db: Db, actor: Actor, tripId: string, now =
 }
 
 export type ShareLinkSummary = NonNullable<Awaited<ReturnType<typeof listShareLinks>>>[number];
+
+/**
+ * 整趟行程的旅途記錄（里程碑三 T25），依記錄時刻排列，附記錄者姓名與能不能修改、刪除。
+ * 沒有權限時回傳 null。訪客預設看不到記錄（擁有者決定，2026-12-09），回傳空陣列；
+ * 開放與否之後由分享設定決定（T29）。
+ */
+export async function getTripRecords(db: Db, actor: Actor, tripId: string) {
+  const access = await getTripAccess(db, actor, tripId);
+  if (!access.can("trip.view")) return null;
+  if (access.role === "guest") return [];
+  const rows = await db
+    .select({
+      id: itemRecords.id,
+      itemId: itemRecords.itemId,
+      status: itemRecords.status,
+      chosenPlaceId: itemRecords.chosenPlaceId,
+      note: itemRecords.note,
+      recordedBy: itemRecords.recordedBy,
+      recorderName: users.name,
+      recordedAt: itemRecords.recordedAt,
+    })
+    .from(itemRecords)
+    .leftJoin(users, eq(users.id, itemRecords.recordedBy))
+    .where(eq(itemRecords.tripId, tripId))
+    .orderBy(asc(itemRecords.recordedAt), asc(itemRecords.createdAt), asc(itemRecords.id));
+  const userId = actor.kind === "user" ? actor.userId : null;
+  const canRecord = access.can("trip.record");
+  return rows.map(({ recordedAt, ...row }) => {
+    const own = canRecord && row.recordedBy !== null && row.recordedBy === userId;
+    return {
+      ...row,
+      recordedAt: recordedAt.toISOString(),
+      canEdit: own,
+      canDelete: own || (canRecord && access.role === "owner"),
+    };
+  });
+}
+
+export type TripRecord = NonNullable<Awaited<ReturnType<typeof getTripRecords>>>[number];

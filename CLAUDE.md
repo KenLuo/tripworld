@@ -40,13 +40,14 @@
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`）、標誌（`logo-art.ts` 為圖形唯一來源，四季版本依台灣日期自動切換；`logo.tsx`） |
 | `src/auth/` | 登入（`auth.ts`、`session.ts`、`client.ts`）、邀請名單（`invites.ts`）、權限判斷的唯一模組（`permissions.ts`）、密碼分享（`share.ts`：密碼雜湊、嘗試次數與暫停、訪客憑證簽章） |
 | `src/lib/db.ts` | PostgreSQL 連線池，第一次查詢時才建立 |
-| `src/db/schema.ts` | 資料表定義（32 張；訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
+| `src/db/schema.ts` | 資料表定義（33 張；旅途記錄 `item_record`（項目上的 `actual` 欄位停用），訂位含機票、住宿、門票、交通票與核對狀態，草案含已確定的安排與提問，含登入用的 3 張、地點查詢快取 `place_lookup`、行程草案 `trip_draft` 與其版本、AI 用量 `ai_call`、住宿建議 `lodging_advice`、一鍵排行程的批次 `daily_batch` 與 `daily_batch_segment`、天氣用量 `weather_usage`），唯一的結構來源 |
 | `src/db/json-types.ts` | jsonb 欄位的格式定義（zod）與型別 |
 | `src/db/validation.ts` | 由資料表定義產生的輸入驗證規則 |
 | `src/db/rules.ts` | 跨多列的規則（晚數總和、唯一主版本、座標快取期限、日期推算） |
 | `src/db/client.ts` | `getDb()` 與 `createDb(pool)` |
 | `src/trip/core.ts` | 行程核心邏輯。行程資料的一切修改都經由這裡（含成員增減） |
-| `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁），依 Actor 過濾 |
+| `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁、旅途記錄），依 Actor 過濾 |
+| `src/trip/record-status.ts` | 項目的旅途記錄狀態（最後一筆有狀態的記錄為準），畫面共用 |
 | `src/trip/travel-view.ts` | 手機閱覽頁（`src/app/trips/[tripId]/view/`）的整趟資料，依 Actor 過濾、不含座標，離線也用這一份 |
 | `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、規劃前的提問（`interview.ts`，Sonnet，不計入每日次數）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、未排入貼地圖連結由 AI 填寫與排入最佳時間（`intake.ts`、`intake-model.ts`）、行程背景整理（`context.ts`，附使用者指定地點的位置）、共用呼叫（`claude.ts`）、每日次數上限（`quota.ts`，預設 50）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
 | `src/app/trips/drafts/` | 行程草案頁與其 Server Action；草案只屬於建立者 |

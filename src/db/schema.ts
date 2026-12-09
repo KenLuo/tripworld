@@ -78,6 +78,8 @@ export const itemKind = pgEnum("item_kind", [
 ]);
 export const lodgingAction = pgEnum("lodging_action", ["check_in", "check_out"]);
 export const contentSource = pgEnum("content_source", ["user", "ai", "parsed"]);
+// 旅途記錄的狀態（里程碑三 T25）。unplanned 只用在補記計畫外項目時的第一筆記錄。
+export const recordStatus = pgEnum("record_status", ["as_planned", "changed", "skipped", "unplanned"]);
 export const bookingKind = pgEnum("booking_kind", ["flight", "lodging", "ticket", "transport"]);
 export const bookingStatus = pgEnum("booking_status", ["candidate", "booked"]);
 export const proposalScope = pgEnum("proposal_scope", [
@@ -593,6 +595,8 @@ export const items = pgTable(
     wishItemId: uuid().references(() => wishItems.id, { onDelete: "set null" }),
     arrival: jsonb().$type<Arrival>(),
     source: contentSource().notNull(),
+    // 不再使用：旅途記錄改存在 item_record（里程碑三 T25），因為項目在還原快照內，
+    // 放在這裡會被還原蓋掉，多人記錄也會互相覆蓋。欄位保留，不寫入。
     actual: jsonb().$type<Actual>(),
     updatedAt: updatedAt(),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
@@ -604,6 +608,37 @@ export const items = pgTable(
       "item_lodging_action_only_for_lodging",
       sql`${t.lodgingAction} is null or ${t.kind} = 'lodging'`,
     ),
+  ],
+);
+
+// ---------- 旅途記錄（里程碑三 T25） ----------
+
+// 一筆是一個人在一個項目上的一次記錄：打卡狀態、擇一的實際選擇、短文。
+// 只新增；本人可修改或刪除自己的，不覆蓋別人的。不在還原快照內、不寫修改紀錄。
+// 有記錄的項目不能被刪除（含還原造成的刪除）：item_id 用預設的 no action，資料庫也會擋。
+// id 可由手機端產生，離線記錄重送時不會重複（T28）。
+export const itemRecords = pgTable(
+  "item_record",
+  {
+    id: id(),
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    itemId: uuid()
+      .notNull()
+      .references(() => items.id),
+    status: recordStatus(),
+    chosenPlaceId: uuid().references(() => places.id, { onDelete: "set null" }),
+    note: text(),
+    recordedBy: text().references(() => users.id, { onDelete: "set null" }),
+    // 使用者記錄的時刻（離線時是手機上的時間）；createdAt 是伺服器收到的時刻。
+    recordedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("item_record_trip_idx").on(t.tripId),
+    index("item_record_item_idx").on(t.itemId, t.recordedAt),
   ],
 );
 
@@ -671,6 +706,8 @@ export const photos = pgTable(
       .notNull()
       .references(() => trips.id, { onDelete: "cascade" }),
     itemId: uuid().references(() => items.id, { onDelete: "set null" }),
+    // 照片屬於哪一筆旅途記錄（T27 起使用）；記錄刪除時照片仍掛在項目上。
+    recordId: uuid().references(() => itemRecords.id, { onDelete: "set null" }),
     uploaderId: text().references(() => users.id, { onDelete: "set null" }),
     storageKey: text().notNull(),
     thumbKey: text().notNull(),

@@ -1,6 +1,6 @@
-# TripWorld 資料結構 v0.3.11
+# TripWorld 資料結構 v0.3.12
 
-- 日期：2026-12-02
+- 日期：2026-12-09
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
 - 狀態：資料表以 `src/db/schema.ts` 與遷移檔為準；本文件說明設計意圖與規則，兩者有出入時應修正其中之一並在版本紀錄註明
 - 表示法：TypeScript 型別。`?` 代表可省略
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.12 | 2026-12-09：旅途記錄改存新的 `ItemRecord`（一人一筆、不在還原快照內），`Item.actual` 停用；`Photo` 新增 `recordId`；權限新增 `trip.record`；有記錄的項目不能刪除（含還原造成的刪除）。擁有者 2026-12-09 同意；遷移檔 `0014_item_record` |
 | v0.3.11 | 2026-12-09：新增 `WeatherUsage`（每趟行程每天呼叫天氣服務的次數，上限 20）；遷移檔 `0013_weather_usage` |
 | v0.3.10 | 2026-12-09：`ShareLink` 新增 `label`（擁有者自己看的名稱）；說明密碼雜湊、暫停與訪客憑證；遷移檔 `0012_share_link_label` |
 | v0.3.9 | 2026-12-08：`DailyBatchSegment` 新增 `dayFrom`、`dayCount`，超過 7 天的城市段拆成幾列分批排；主鍵由批次加城市段改為批次加 `position`；遷移檔 `0011_daily_batch_parts` |
@@ -275,7 +276,7 @@ type Item = {
   wishItemId?: string;
   arrival?: Arrival;
   source: "user" | "ai" | "parsed";
-  actual?: Actual;
+  actual?: Actual;           // 停用（v0.3.12）：旅途記錄改存 ItemRecord
   updatedAt: Date;
   updatedBy: string;         // User.id
 };
@@ -293,13 +294,28 @@ type ArrivalLeg = {
   toStation?: string;
 };
 
+// 停用（v0.3.12）。項目在還原快照內，記錄放在項目上會被還原蓋掉、多人會互相覆蓋。
 type Actual = {
   status: "as_planned" | "changed" | "skipped" | "unplanned";
-  chosenPlaceId?: string;    // 擇一選項實際去了哪個
+  chosenPlaceId?: string;
   checkedInAt?: Date;
   note?: string;
   photoIds: string[];
+  recordedBy: string;
+};
+
+// 旅途記錄（v0.3.12，里程碑三 T25）：一筆是一個人在一個項目上的一次記錄。
+type ItemRecord = {
+  id: string;                // 可由手機端產生，離線重送時不重複
+  tripId: string;
+  itemId: string;
+  status?: "as_planned" | "changed" | "skipped" | "unplanned";
+  chosenPlaceId?: string;    // 擇一選項實際去了哪個，必須是項目的候選地點
+  note?: string;             // 短文，最多 2000 字
   recordedBy: string;        // User.id
+  recordedAt: Date;          // 使用者記錄的時刻（離線時是手機上的時間）
+  createdAt: Date;
+  updatedAt: Date;
 };
 ```
 
@@ -307,7 +323,14 @@ type Actual = {
 
 - `note` 類型用於純提醒（建議事先查潮汐表），不對應地點，也不打卡。
 - 畫面以時段分組；有鐘點的項目依鐘點歸入對應時段。
-- `unplanned` 用於旅途中臨時加入的項目。
+- `unplanned` 用於旅途中臨時加入的項目：補記時建立項目（一般的修改，可還原）並寫入狀態為 `unplanned` 的第一筆記錄，之後不能改狀態。
+- 旅途記錄（`ItemRecord`）的規則：
+  - 只新增；本人可修改自己的，本人或擁有者可刪除。權限 `trip.record`（擁有者與同行編輯者）。
+  - 至少要有狀態、實際選擇或短文其中一項（T27 起照片也算）。
+  - 項目的狀態以最後一筆有狀態的記錄為準（依 `recordedAt`）；只有短文的記錄不改變狀態。
+  - 不在還原快照內、不寫修改紀錄；還原規劃不影響記錄。
+  - 有記錄的項目不能刪除：直接刪除、提案的刪除、還原造成的刪除都會被擋下並說明原因。資料庫的外鍵也會擋（`item_id` 不串聯刪除）；刪除整趟行程時一併刪除。
+  - 訪客預設看不到記錄；之後由分享設定決定（T29）。
 
 ## 8. 景點介紹卡
 
@@ -434,6 +457,7 @@ type Photo = {
   id: string;
   tripId: string;
   itemId?: string;
+  recordId?: string;         // 屬於哪一筆旅途記錄（v0.3.12）
   uploaderId: string;
   storageKey: string;        // 壓縮後的瀏覽尺寸
   thumbKey: string;
