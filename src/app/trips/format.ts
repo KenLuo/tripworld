@@ -152,14 +152,3 @@ export function routeLink(stops: readonly RoutePlace[]) {
   }
   return `https://www.google.com/maps/dir/?${params.join("&")}`;
 }
-
-/**
- * 看實景照片的連結：開啟 Google 地圖上這個地點的頁面（照片在頁面最上方）。
- * Google 沒有公開直達「相片」分頁的網址格式，已驗證的地點以識別碼開啟，未驗證的以名稱搜尋。
- * 連結不保存，每次顯示時組成（地圖服務條款）。
- */
-export function photosLink(place: { name: string; providerPlaceId: string | null; verified: boolean }) {
-  return place.verified && place.providerPlaceId
-    ? `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(place.providerPlaceId)}`
-    : mapsLink(place);
-}
