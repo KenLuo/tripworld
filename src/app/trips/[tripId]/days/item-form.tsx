@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Arrival, ItemTime } from "@/db/json-types";
 import { transitModes } from "@/db/json-types";
 
+import { AutoGrowTextarea } from "../../../_ui/auto-grow-textarea";
 import { PlusIcon } from "../../../_ui/icons";
 import { TRANSIT_MODE_LABELS } from "../../format";
 import type { ItemFields } from "./actions";
@@ -232,7 +233,7 @@ export function ItemForm({
             </button>
           </div>
         ))}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <button
             type="button"
             onClick={() => setLegs((rows) => [...rows, { mode: "walk" }])}
@@ -241,10 +242,11 @@ export function ItemForm({
             <PlusIcon size={14} /> 加一段交通
           </button>
           {legs.length > 0 && (
-            <input
-              className="field min-w-0 flex-1"
+            // 字多時換行並把格子撐高，整段備註都看得到。
+            <AutoGrowTextarea
+              className="field min-w-0 flex-1 basis-48"
               value={arrivalNote}
-              onChange={(e) => setArrivalNote(e.target.value)}
+              onValueChange={setArrivalNote}
               placeholder="交通備註，例如「4 號出口步行 3 分鐘」"
               aria-label="交通備註"
             />
