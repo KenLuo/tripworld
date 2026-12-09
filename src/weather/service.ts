@@ -2,6 +2,7 @@ import { and, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { addDays } from "@/bookings/arrangement";
 import type { Db } from "@/db/client";
+import { QUOTA_DEFAULTS, quotaLimit } from "@/usage/quotas";
 import { places, trips, weatherUsage } from "@/db/schema";
 import { englishCityName } from "@/places/timezones";
 import { getTripView, setDayWeather } from "@/trip/core";
@@ -17,7 +18,7 @@ export { FORECAST_DAYS, forecastWindow };
 // - 每趟行程每天呼叫天氣服務的次數有上限（地名查詢與預報各算一次）。
 // - 權限不在這裡判斷：呼叫端（Server Action、排程）負責。寫入經 src/trip/core.ts。
 
-export const DAILY_CALL_LIMIT = 20;
+export const DAILY_CALL_LIMIT = QUOTA_DEFAULTS.trip_daily_weather;
 
 export type WeatherRefresh = {
   updated: number;
@@ -59,8 +60,9 @@ export async function refreshTripWeather(
   for (const cityId of cityIds) {
     const cityDays = stale.filter((d) => d.cityPlaceId === cityId);
     const name = cities.find((c) => c.id === cityId)?.name ?? "";
-    if (!(await spendCalls(db, tripId, today, 2))) {
-      reason = `這趟行程今天查詢天氣的次數已達上限（${DAILY_CALL_LIMIT} 次），明天再試`;
+    const limit = await quotaLimit(db, "trip_daily_weather");
+    if (!(await spendCalls(db, tripId, today, 2, limit))) {
+      reason = `這趟行程今天查詢天氣的次數已達上限（${limit} 次），明天再試`;
       break;
     }
     const location = await provider.locate(englishCityName(name) ?? name);
@@ -87,14 +89,15 @@ export async function refreshTripWeather(
 }
 
 /** 記一次用量；超過上限就不記並回傳 false。同時進來的請求也不會超過上限。 */
-async function spendCalls(db: Db, tripId: string, usedOn: string, calls: number) {
+async function spendCalls(db: Db, tripId: string, usedOn: string, calls: number, limit: number) {
+  if (calls > limit) return false;
   const rows = await db
     .insert(weatherUsage)
     .values({ tripId, usedOn, calls })
     .onConflictDoUpdate({
       target: [weatherUsage.tripId, weatherUsage.usedOn],
       set: { calls: sql`${weatherUsage.calls} + ${calls}` },
-      setWhere: sql`${weatherUsage.calls} + ${calls} <= ${DAILY_CALL_LIMIT}`,
+      setWhere: sql`${weatherUsage.calls} + ${calls} <= ${limit}`,
     })
     .returning({ calls: weatherUsage.calls });
   return rows.length > 0;

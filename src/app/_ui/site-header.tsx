@@ -43,8 +43,8 @@ async function UserNav() {
         <span className="hidden sm:inline">願望清單</span>
       </Link>
       {user.isAdmin && (
-        <Link href="/admin/invites" className="hidden rounded-full px-3 py-1.5 hover:bg-card sm:inline">
-          邀請名單
+        <Link href="/admin/usage" className="hidden rounded-full px-3 py-1.5 hover:bg-card sm:inline">
+          管理
         </Link>
       )}
       <span className="hidden max-w-32 truncate text-muted md:inline">{user.name}</span>

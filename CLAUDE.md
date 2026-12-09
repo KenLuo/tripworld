@@ -34,7 +34,7 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁（含旅途記錄的打卡與短文）、`[tripId]/journal` 旅途回顧（計畫與實際對照）、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁，含 `journal` 回顧）、`admin/invites`（邀請名單）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`api/trips/[tripId]/photos`（旅途照片上傳）、`api/trips/[tripId]/records`（離線佇列送出記錄）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁（含旅途記錄的打卡與短文）、`[tripId]/journal` 旅途回顧（計畫與實際對照）、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁，含 `journal` 回顧）、`admin/invites`（邀請名單）、`admin/usage`（用量與上限）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`api/trips/[tripId]/photos`（旅途照片上傳）、`api/trips/[tripId]/records`（離線佇列送出記錄）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`）、標誌（`logo-art.ts` 為圖形唯一來源，四季版本依台灣日期自動切換；`logo.tsx`） |
@@ -50,7 +50,7 @@
 | `src/trip/record-status.ts` | 項目的旅途記錄狀態（最後一筆有狀態的記錄為準），畫面共用 |
 | `src/trip/journal.ts` | 旅途回顧的整趟統計（四種狀態、未記錄、短文、照片） |
 | `src/trip/travel-view.ts` | 手機閱覽頁（`src/app/trips/[tripId]/view/`）的整趟資料，依 Actor 過濾、不含座標，離線也用這一份 |
-| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、規劃前的提問（`interview.ts`，Sonnet，不計入每日次數）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、未排入貼地圖連結由 AI 填寫與排入最佳時間（`intake.ts`、`intake-model.ts`）、行程背景整理（`context.ts`，附使用者指定地點的位置）、共用呼叫（`claude.ts`）、每日次數上限（`quota.ts`，預設 50）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
+| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、規劃前的提問（`interview.ts`，Sonnet，不計入每日次數）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、未排入貼地圖連結由 AI 填寫與排入最佳時間（`intake.ts`、`intake-model.ts`）、行程背景整理（`context.ts`，附使用者指定地點的位置）、共用呼叫（`claude.ts`）、每日次數上限與每趟搜尋上限（`quota.ts`，數值經 `src/usage/quotas.ts`）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
 | `src/app/trips/drafts/` | 行程草案頁與其 Server Action；草案只屬於建立者 |
 | `src/app/trips/[tripId]/places/` | 「景點與住宿」分頁：景點卡（T11）、AI 寫卡與住宿建議（T15） |
 | `src/bookings/` | 已確定的安排（機票、住宿、門票、交通票）：格式與衝突檢查（`arrangement.ts`）、行程訂位與對應項目（`bookings.ts`）、確認信解析（`parse.ts`，原始檔不保存）與匯入（`import.ts`，由路由處理器 `src/app/api/import/` 逐份呼叫） |
@@ -63,6 +63,7 @@
 | `src/weather/` | 天氣預報（T20）：Open-Meteo 呼叫（`provider.ts`，位置用它自己的地名查詢，不用 Google 座標）、今天起七天內的日子與每趟每天上限（`service.ts`）、日期範圍（`window.ts`，畫面共用）；每日排程 `src/app/api/cron/weather/`，每日畫面「更新天氣」 |
 | `src/photos/` | 旅途照片（里程碑三 T27）：手機端讀拍攝時間與縮小（`client.ts`）、伺服器重新壓縮並去除中繼資料、容量上限 `trip_storage`（MB）、簽章網址（`service.ts`） |
 | `src/offline/` | 離線記錄（里程碑三 T28）：手機上的待送佇列（`outbox.ts`，IndexedDB；打卡、短文、照片、補記一律先放進來再依序送出）、依回應決定重送或標示失敗（`outbox-rules.ts`）；畫面在 `src/app/trips/[tripId]/view/outbox-ui.tsx` |
+| `src/usage/` | 用量上限（里程碑三 T30）：六項上限的預設值與讀取、管理者調整（`quotas.ts`，各模組一律經 `quotaLimit()`）、管理頁的用量報表（`report.ts`） |
 | `src/storage/s3.ts` | S3 相容儲存（R2）：上傳、刪除與限時簽章網址（AWS Signature V4）；環境變數 `R2_*` 不齊時停用 |
 | `src/illustrations/` | 景點示意插畫（T23）：兩家圖像服務（`provider.ts`）、提示詞、壓縮、每個地點只畫一次、每趟上限（`service.ts`）、設定（`config.ts`）；畫面在 `src/app/trips/[tripId]/places/illustrations.tsx`，管理者的試產比較在 `src/app/admin/illustrations/` |
 | `src/places/timezones.ts` | 依城市名稱判斷時區與英文名稱（常見旅遊城市對照表 `timezone-data.ts`） |
@@ -80,7 +81,7 @@
 
 離線（T18）：`public/sw.js`（Service Worker，自己寫，不用套件；也存示意圖縮圖）、`src/app/manifest.ts`、`src/app/_ui/service-worker.tsx`；登出與登入前清除手機上存的頁面。尚未送出的旅途記錄（T28）登出時確認後清除，登入時保留（每筆記著是誰記的，只送本人的）。
 
-尚不存在、之後才會建立的模組：里程碑三的用量管理頁等。
+尚不存在、之後才會建立的模組：里程碑三的行程匯出備份（T31）等。
 
 端對端測試的伺服器以 `NODE_OPTIONS=--import e2e/fake-r2.mjs` 攔下送往假 R2 的上傳與刪除。
 

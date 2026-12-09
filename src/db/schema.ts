@@ -125,6 +125,8 @@ export const quotaScope = pgEnum("quota_scope", [
   "trip_places",
   "trip_images",
   "trip_storage",
+  // 每趟每天的天氣查詢次數（T30 起由上限表設定，原本寫死 20）
+  "trip_daily_weather",
 ]);
 
 // ---------- 帳號 ----------

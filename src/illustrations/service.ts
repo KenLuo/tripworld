@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 
 import type { Db } from "@/db/client";
-import { placeIllustrations, places, quotas, usageEvents } from "@/db/schema";
+import { QUOTA_DEFAULTS, quotaLimit } from "@/usage/quotas";
+import { placeIllustrations, places, usageEvents } from "@/db/schema";
 import { putObject, signedObjectUrl, type StorageConfig } from "@/storage/s3";
 
 import type { ImageProvider, ImageProviderId } from "./provider";
@@ -16,7 +17,7 @@ import type { ImageProvider, ImageProviderId } from "./provider";
 export const STYLE = "b1";
 export const styleVersion = (provider: ImageProviderId) => `${STYLE}-${provider}`;
 
-export const DEFAULT_TRIP_IMAGES_LIMIT = 80;
+export const DEFAULT_TRIP_IMAGES_LIMIT = QUOTA_DEFAULTS.trip_images;
 /** 簽章網址的有效時間。離線時 Service Worker 依路徑（不含簽章）取用存下的圖。 */
 export const SIGNED_URL_SECONDS = 24 * 3600;
 
@@ -66,8 +67,7 @@ export function illustrationPrompt(place: PromptPlace) {
 }
 
 async function tripImagesLimit(db: Db) {
-  const [row] = await db.select({ limit: quotas.limit }).from(quotas).where(eq(quotas.scope, "trip_images"));
-  return row?.limit ?? DEFAULT_TRIP_IMAGES_LIMIT;
+  return quotaLimit(db, "trip_images");
 }
 
 export async function tripImagesUsage(db: Db, tripId: string) {
