@@ -57,7 +57,7 @@ describe.skipIf(!testDatabaseUrl)("行程列表、行程頁與成員", () => {
       ["里斯本", 5],
       ["波多", 4],
     ]);
-    expect(page?.access).toEqual({ role: "owner", canEdit: true, canManageMembers: true, canManageShare: true, canUseAi: true });
+    expect(page?.access).toEqual({ role: "owner", canEdit: true, canManageMembers: true, canManageShare: true, canUseAi: true, canExport: true });
     expect(await getTripPage(db, stranger, tripId)).toBeNull();
 
     await setSegmentNights(db, tripId, "u-owner", page!.segments[0].id, 6);
@@ -71,7 +71,7 @@ describe.skipIf(!testDatabaseUrl)("行程列表、行程頁與成員", () => {
     await expect(addEditor(db, tripId, "family@example.com")).rejects.toThrow("已經是");
 
     const asFamily = await getTripPage(db, family, tripId);
-    expect(asFamily?.access).toEqual({ role: "editor", canEdit: true, canManageMembers: false, canManageShare: false, canUseAi: false });
+    expect(asFamily?.access).toEqual({ role: "editor", canEdit: true, canManageMembers: false, canManageShare: false, canUseAi: false, canExport: false });
     expect(asFamily?.members.map((m) => m.role)).toEqual(["owner", "editor"]);
 
     await expect(removeEditor(db, tripId, "u-owner")).rejects.toThrow("擁有者不能移除");

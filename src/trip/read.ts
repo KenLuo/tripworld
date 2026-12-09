@@ -101,6 +101,7 @@ export async function getTripPage(db: Db, actor: Actor, tripId: string) {
       canManageMembers: access.can("trip.manageMembers"),
       canManageShare: access.can("trip.manageShare"),
       canUseAi: access.can("trip.useAi"),
+      canExport: access.can("trip.export"),
     },
     trip: view.trip,
     segments: view.segments.map((segment) => ({
