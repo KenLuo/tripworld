@@ -2,6 +2,9 @@
 export const E2E_PORT = 3100;
 export const E2E_SECRET = "e2e-only-secret-not-used-anywhere-else-0123";
 export const E2E_STORAGE = "e2e/.auth/user.json";
+/** 第二位使用者（家人），測試多人記錄用（里程碑三 T26）。 */
+export const E2E_FAMILY_STORAGE = "e2e/.auth/family.json";
+export const E2E_FAMILY_EMAIL = "e2e-family@example.com";
 export const E2E_CRON_SECRET = "e2e-only-cron-secret";
 export const E2E_R2_SECRET = "e2e-only-r2-secret-not-real";
 

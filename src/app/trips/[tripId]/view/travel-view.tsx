@@ -17,6 +17,7 @@ import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
 import { TipSectionView } from "../tips/tip-sections";
+import { AddUnplanned, ItemRecords, StatusBadge } from "./item-records";
 import { OfflineNotice } from "./offline-notice";
 
 // 手機閱覽頁（T17）：帶出門看的唯讀畫面。手機直式優先；旅途中一打開就是今天。
@@ -101,6 +102,7 @@ export function TravelView({ data, initialDate }: { data: TravelData; initialDat
         </header>
 
         <Items items={day.primary.items} data={data} />
+        {data.canRecord && day.primary.id && <AddUnplanned key={day.id} tripId={data.trip.id} variantId={day.primary.id} />}
 
         {day.alternates.map((alt) => (
           <details key={alt.id} className="rounded-3xl border border-line bg-card p-4" data-testid="travel-alternate">
@@ -240,6 +242,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
                 <StarIcon size={12} filled /> 重點
               </span>
             )}
+            <StatusBadge records={item.records} />
           </p>
           {item.place && (
             <p className="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted">
@@ -282,6 +285,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
         </div>
       </div>
       {card && open && <Card tripId={data.trip.id} place={card} canEdit={false} />}
+      <ItemRecords tripId={data.trip.id} timezone={data.trip.timezone} item={item} canRecord={data.canRecord} />
     </li>
   );
 }

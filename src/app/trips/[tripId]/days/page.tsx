@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { getActor } from "@/auth/session";
 import { listTripArrangements } from "@/bookings/bookings";
 import { getDb } from "@/db/client";
-import { getTripDays } from "@/trip/read";
+import { getTripDays, getTripRecords } from "@/trip/read";
 
 import { TripHero } from "../../trip-hero";
 import { DaysView } from "./days-view";
@@ -35,6 +35,7 @@ async function DaysContent({
   const data = await getTripDays(getDb(), actor, tripId);
   if (!data) notFound();
   const arrangements = data.access.canEdit ? await listTripArrangements(getDb(), actor, tripId) : null;
+  const records = (await getTripRecords(getDb(), actor, tripId)) ?? [];
   const day = typeof query.day === "string" ? query.day : undefined;
 
   return (
@@ -44,6 +45,7 @@ async function DaysContent({
         <DaysView
           data={data}
           initialDate={day}
+          records={records}
           arrangements={arrangements && { list: arrangements.list, conflicts: arrangements.conflicts, pending: arrangements.pending }}
         />
       </div>

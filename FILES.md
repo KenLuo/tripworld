@@ -142,7 +142,10 @@
 | `src/app/s/[slug]/` | 訪客的分享頁：輸入密碼、唯讀閱覽頁 | X |
 | `src/app/trips/[tripId]/share/` | 擁有者管理分享連結的畫面與 Server Action | X |
 | `drizzle/0012_share_link_label.sql` | 分享連結的名稱欄位 | X |
-| `e2e/share.spec.ts` | 密碼分享的端對端測試，1 項 | X |
+| `e2e/share.spec.ts` | 密碼分享的端對端測試，1 項（含訪客沒有打卡按鈕） | X |
+| `e2e/records.spec.ts` | 旅途記錄的端對端測試，1 項（兩個帳號各自記錄） | 里程碑三 T26 |
+| `src/app/trips/[tripId]/view/item-records.tsx` | 閱覽頁的打卡、短文、擇一實際選擇、補記計畫外項目 | 里程碑三 T26 |
+| `src/app/trips/[tripId]/view/record-actions.ts` | 旅途記錄的 Server Action | 里程碑三 T26 |
 | `src/weather/provider.ts`、`service.ts`、`window.ts`、`service.test.ts` | 天氣預報（T20）：Open-Meteo 呼叫、七天內的日子與上限、日期範圍；測試 7 項（4 項需要資料庫） | Y |
 | `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |
 | `src/app/trips/[tripId]/days/weather-actions.ts` | 每日畫面「更新天氣」的 Server Action | Y |
