@@ -134,6 +134,9 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # 本 workflow 由 ai-queue.yml 以 GITHUB_TOKEN 啟動，Action 預設只接受人啟動的工作。
+          # 佇列只接受 repo 擁有者的動作，放行 github-actions 不會讓其他人觸發。
+          allowed_bots: github-actions
           prompt: ${{ steps.prompt.outputs.text }}
           claude_args: >-
             --model opus
@@ -294,7 +297,11 @@ jobs:
           {
             echo "@$OWNER AI 沒能完成這件工作。"
             echo
-            cat "$RUNNER_TEMP/summary.md" 2>/dev/null || true
+            if [ -s "$RUNNER_TEMP/summary.md" ]; then
+              cat "$RUNNER_TEMP/summary.md"
+            else
+              echo "AI 沒有回報結果，可能是開發步驟本身出錯或逾時，原因請看執行紀錄。"
+            fi
             echo
             if [ -n "$PR" ]; then echo "- 做到一半的結果：#$PR（Draft，不佔待驗收名額）"; fi
             echo "- [執行紀錄]($RUN_URL)"

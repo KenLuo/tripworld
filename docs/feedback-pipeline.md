@@ -124,7 +124,8 @@
 ## 10. 待查證
 
 - 訂閱的 OAuth token 能否用於 Claude Code Action、是否有使用條款限制。
-- Claude Code Action 在 `workflow_dispatch`（automation 模式）下是否以 Claude GitHub App 的身分設定 git 推送與 `gh`，使 AI 推送與開 PR 能觸發 CI。
+- Claude Code Action 在 `workflow_dispatch`（automation 模式）下以 OIDC 取得 Claude GitHub App 的權杖：2026-12-09 第一次執行已確認。是否以它設定 git 推送與 `gh`，使 AI 推送與開 PR 能觸發 CI：待確認。
+- Action 預設拒絕機器人啟動的工作；`workflow_dispatch` 由佇列以 `GITHUB_TOKEN` 啟動，需設定 `allowed_bots: github-actions`（第一次執行時發現）。
 - `--allowedTools` 清單是否足夠（例如 `gh api` 的模式比對）。
 - 佇列只接受 repo 擁有者的動作（`sender` 比對），不依賴 Action 自己的寫入權限檢查；開放給其他人前要重新設計放行閘門。
 - `ai-evidence` 分支上的圖片能否在 GitHub App 的 PR 留言中正常顯示（私有 repo）。
