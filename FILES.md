@@ -308,6 +308,7 @@
 | `docs/data-model.md` | 資料結構 v0.3.1 | 11/27 規劃對話；C 入庫，E 補充說明，H 加入 `localTitle`，I 補登入說明 |
 | `docs/milestone-1.md` | 里程碑一任務拆解與進度 | 11/27 規劃對話；C 入庫，D、E、H、I 更新 |
 | `docs/milestone-2.md` | 里程碑二任務拆解與進度（T17 至 T24） | V |
+| `docs/milestone-3.md` | 里程碑三任務拆解與進度（T25 至 T32） | 2026-12-09 擬定 |
 | `docs/seed-data.md` | 種子資料的用法、對應方式與無法表達的內容 | H |
 | `docs/vendors.md` | 供應商決策紀錄 | 11/27 規劃對話；C 入庫 |
 | `docs/setup-guide.md` | 帳號申請與設定指南 | 11/27 規劃對話；C 入庫並更正，I 更新 Google Cloud 狀態與 `ADMIN_EMAILS` |
