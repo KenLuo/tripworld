@@ -15,6 +15,15 @@ test("回饋：擁有者送出後建立 issue；家人看不到也不能送", as
   await expect(dialog).toContainText("目前頁面（/trips）");
   await expect(dialog.getByRole("button", { name: "送出" })).toBeDisabled();
 
+  // 手機上描述框字級至少 16px，iPhone Safari 點進去不會自動放大畫面（#52）。
+  const textbox = dialog.getByRole("textbox");
+  await textbox.click();
+  const fontSize = await textbox.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(fontSize).toBeGreaterThanOrEqual(16);
+  await expect(dialog.getByRole("button", { name: "送出" })).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: "關閉回饋" })).toBeInViewport();
+  await evidence(page, "回饋視窗：點進描述框，字級 16px 不會被放大，送出與關閉按鈕都在畫面內");
+
   // 沒能建立 issue（假 GitHub 只接受改善建議，其他類型回應 422）：顯示錯誤，視窗不自動關閉，內容保留。
   await dialog.getByText("錯誤", { exact: true }).click();
   await dialog.getByRole("textbox").fill("行程列表希望可以依出發日排序");
