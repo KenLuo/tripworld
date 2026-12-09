@@ -130,7 +130,7 @@
 - Action 預設拒絕機器人啟動的工作；`workflow_dispatch` 由佇列以 `GITHUB_TOKEN` 啟動，需設定 `allowed_bots: github-actions`（第一次執行時發現）。
 - `--allowedTools` 清單是否足夠（例如 `gh api` 的模式比對）。
 - 佇列只接受 repo 擁有者的動作（`sender` 比對），不依賴 Action 自己的寫入權限檢查；開放給其他人前要重新設計放行閘門。
-- `ai-evidence` 分支上的圖片能否在 GitHub App 的 PR 留言中正常顯示（私有 repo）。
+- `ai-evidence` 分支上的圖片在 GitHub App 的 PR 留言中可以正常顯示（私有 repo）：2026-12-09 擁有者確認。
 - 本帳號方案的 Actions 每月免費分鐘數，以及每則 issue 實際耗用的分鐘數。
 - Vercel Hobby 方案的部署回滾範圍。
 
