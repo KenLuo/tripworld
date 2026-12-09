@@ -51,6 +51,9 @@ import { ItemForm, type MoveTarget } from "./item-form";
 import { KIND_META } from "./kinds";
 import { PlaceCardDialog } from "./place-card-dialog";
 import { refreshWeatherAction } from "./weather-actions";
+import type { TripRecord } from "@/trip/read";
+
+import { StatusBadge } from "../view/item-records";
 import { groupByPeriod, PERIOD_LABELS, PERIOD_SLOT, type Period, periodOf, periods, timeLabel } from "./periods";
 
 type Segment = TripDays["segments"][number];
@@ -69,6 +72,7 @@ type Ctx = {
   /** 在這一頁採用了提案：記下標示、跳到第一個有變動的日子。 */
   onAccepted: (outcome: AcceptOutcome | undefined, message?: string) => void;
   openPlaceCard: (placeId: string) => void;
+  recordsOf: Map<string, TripRecord[]>;
   showError: (message: string) => void;
 };
 
@@ -77,7 +81,23 @@ const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
 
 type Arrangements = { list: ArrangementView[]; conflicts: string[]; pending: number };
 
-export function DaysView({ data, initialDate, arrangements }: { data: TripDays; initialDate?: string; arrangements?: Arrangements | null }) {
+export function DaysView({
+  data,
+  initialDate,
+  arrangements,
+  records = [],
+}: {
+  data: TripDays;
+  initialDate?: string;
+  arrangements?: Arrangements | null;
+  /** 旅途記錄（里程碑三 T26），每日畫面只顯示，打卡在閱覽頁。 */
+  records?: TripRecord[];
+}) {
+  const recordsOf = useMemo(() => {
+    const map = new Map<string, TripRecord[]>();
+    for (const record of records) map.set(record.itemId, [...(map.get(record.itemId) ?? []), record]);
+    return map;
+  }, [records]);
   const days = useMemo(
     () =>
       data.segments.flatMap((segment) =>
@@ -140,6 +160,7 @@ export function DaysView({ data, initialDate, arrangements }: { data: TripDays; 
     canUseAi: data.access.canUseAi,
     places: data.places,
     lines: data.lines,
+    recordsOf,
     moveOptions,
     act: (request) => {
       setError(null);
@@ -760,6 +781,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
   const arrival = describeArrival(item.arrival, ctx.lines);
   const time = timeLabel(item.time, true);
   const changed = ctx.highlight?.itemIds.includes(item.id) ?? false;
+  const itemRecords = ctx.recordsOf.get(item.id) ?? [];
 
   if (editing) {
     return (
@@ -815,6 +837,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
               AI 新排
             </span>
           )}
+          <StatusBadge records={itemRecords} />
         </div>
         {place && (
           <p className="mt-0.5 flex min-w-0 items-center gap-1 text-sm text-muted">
@@ -858,6 +881,18 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
             <TrainIcon size={14} className="mt-px shrink-0" />
             <LinkedText text={arrival} />
           </p>
+        )}
+        {itemRecords.some((r) => r.note) && (
+          <ul className="mt-1.5 flex flex-col gap-1 rounded-xl bg-paper px-2.5 py-1.5 text-sm" data-testid="day-records">
+            {itemRecords
+              .filter((r) => r.note)
+              .map((r) => (
+                <li key={r.id} className="whitespace-pre-line">
+                  <span className="font-medium">{r.recorderName ?? "已離開的成員"}：</span>
+                  {r.note}
+                </li>
+              ))}
+          </ul>
         )}
         {asking && (
           <AiConsult tripId={ctx.tripId} itemId={item.id} title={item.title} onClose={() => setAsking(false)} onAccepted={ctx.onAccepted} />

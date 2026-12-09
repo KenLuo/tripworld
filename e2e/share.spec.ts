@@ -36,6 +36,9 @@ test("密碼分享：擁有者建立連結，訪客輸入密碼後看得到行�
   const flight = view.getByTestId("travel-item").filter({ hasText: "CI112" }).first();
   await expect(flight.getByTestId("travel-booking")).toContainText("中華航空 CI112");
   await expect(view.getByRole("link", { name: "回到規劃" })).toHaveCount(0);
+  // 訪客不能記錄（里程碑三 T26）
+  await expect(view.getByRole("group", { name: "打卡" })).toHaveCount(0);
+  await expect(view.getByTestId("add-unplanned")).toHaveCount(0);
   await expect(guest.getByText(/訂位代號/)).toHaveCount(0);
 
   // 重新整理仍是訪客（憑證在 Cookie）

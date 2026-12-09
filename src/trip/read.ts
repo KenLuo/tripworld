@@ -164,7 +164,7 @@ export async function getTripDays(db: Db, actor: Actor, tripId: string) {
     };
 
   return {
-    access: { role: access.role, canEdit: access.can("trip.edit"), canUseAi: access.can("trip.useAi") },
+    access: { role: access.role, canEdit: access.can("trip.edit"), canUseAi: access.can("trip.useAi"), canRecord: access.can("trip.record") },
     trip: view.trip,
     segments: view.segments.map((segment, index) => ({
       id: segment.id,

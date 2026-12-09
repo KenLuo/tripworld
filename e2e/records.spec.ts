@@ -1,0 +1,91 @@
+import { expect, type Page, test } from "@playwright/test";
+import { Pool } from "pg";
+
+import { E2E_FAMILY_EMAIL, E2E_FAMILY_STORAGE, e2eDatabaseUrl } from "./env";
+
+// 里程碑三 T26：在閱覽頁打卡、寫短文、選擇一的實際地點、補記計畫外的項目；
+// 兩個帳號各自記錄都看得到、不互相覆蓋；每日畫面也看得到記錄。
+// 用廣島範例行程，結束時清掉這次的記錄，不影響其他測試。
+
+const view = (page: Page) => page.getByTestId("travel-view");
+const choiceItem = (page: Page) => view(page).getByTestId("travel-item").filter({ hasText: "廣島城與縮景園二擇一" });
+
+test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫外項目，每日畫面看得到", async ({ page, browser }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+
+  try {
+    // 擁有者把家人加為同行編輯者
+    await page.goto(`/trips/${tripId}`);
+    const memberForm = page.locator("form").filter({ has: page.getByLabel("成員信箱") });
+    await memberForm.getByLabel("成員信箱").fill(E2E_FAMILY_EMAIL);
+    await memberForm.getByRole("button", { name: "加入", exact: true }).click();
+    await expect(page.getByText(`已加入 ${E2E_FAMILY_EMAIL}`)).toBeVisible();
+
+    // 擁有者：擇一選縮景園（按一下就送出），再寫一段短文
+    await page.goto(`/trips/${tripId}/view?day=2026-06-06`);
+    const item = choiceItem(page);
+    await item.getByRole("group", { name: "實際去了哪裡" }).getByRole("button", { name: "縮景園" }).click();
+    await expect(item.getByTestId("record-line")).toHaveCount(1);
+    await expect(item.getByTestId("record-line")).toContainText("測試擁有者");
+    await expect(item.getByTestId("record-line")).toContainText("去了縮景園");
+    await expect(item.getByTestId("record-status")).toHaveText("照計畫");
+    await item.getByRole("button", { name: "寫短文" }).click();
+    await item.getByLabel("短文").fill("庭園的楓葉很美");
+    await item.getByRole("button", { name: "送出短文" }).click();
+    await expect(item.getByTestId("record-line")).toHaveCount(2);
+
+    // 家人用自己的帳號：改成「有變動」、寫短文，看得到擁有者的記錄但不能修改
+    const familyContext = await browser.newContext({ storageState: E2E_FAMILY_STORAGE });
+    const family = await familyContext.newPage();
+    await family.goto(`/trips/${tripId}/view?day=2026-06-06`);
+    const familyItem = choiceItem(family);
+    await expect(familyItem.getByTestId("record-line")).toHaveCount(2);
+    await familyItem.getByRole("group", { name: "打卡" }).getByRole("button", { name: "有變動" }).click();
+    await expect(familyItem.getByTestId("record-status")).toHaveText("有變動");
+    await familyItem.getByRole("button", { name: "寫短文" }).click();
+    await familyItem.getByLabel("短文").fill("爸爸走太快");
+    await familyItem.getByRole("button", { name: "送出短文" }).click();
+    await expect(familyItem.getByTestId("record-line")).toHaveCount(4);
+    // 只有自己的記錄可以修改
+    await expect(familyItem.getByRole("button", { name: "修改" })).toHaveCount(2);
+
+    // 家人補記計畫外的項目
+    await view(family).getByTestId("add-unplanned").click();
+    const form = view(family).getByRole("form", { name: "補記計畫外的項目" });
+    await form.getByLabel("名稱").fill("路邊的紅葉饅頭");
+    await form.getByLabel("短文").fill("現烤的最好吃");
+    await form.getByRole("button", { name: "補記" }).click();
+    const unplanned = view(family).getByTestId("travel-item").filter({ hasText: "路邊的紅葉饅頭" });
+    await expect(unplanned.getByTestId("record-status")).toHaveText("計畫外");
+    await expect(unplanned.getByTestId("record-line")).toContainText("現烤的最好吃");
+    await familyContext.close();
+
+    // 擁有者重新整理：兩個人的記錄都在，擁有者可以刪家人的記錄
+    await page.reload();
+    await expect(item.getByTestId("record-line")).toHaveCount(4);
+    await expect(item.getByTestId("record-line").filter({ hasText: "測試家人" })).toHaveCount(2);
+    await expect(item.getByRole("button", { name: "刪除" })).toHaveCount(4);
+    await expect(view(page).getByTestId("travel-item").filter({ hasText: "路邊的紅葉饅頭" })).toBeVisible();
+
+    // 每日畫面也看得到狀態與短文
+    await page.goto(`/trips/${tripId}/days?day=2026-06-06`);
+    const dayItem = page.getByTestId("item").filter({ hasText: "廣島城與縮景園二擇一" }).first();
+    await expect(dayItem.getByTestId("record-status")).toHaveText("有變動");
+    await expect(dayItem.getByTestId("day-records")).toContainText("測試家人：爸爸走太快");
+  } finally {
+    // 清掉這次的記錄、補記的項目與成員，範例行程回到原樣。
+    const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+    await pool.query("delete from item_record where trip_id = $1", [tripId]);
+    await pool.query("delete from item where trip_id = $1 and title = '路邊的紅葉饅頭'", [tripId]);
+    await pool.query(
+      "delete from trip_member where trip_id = $1 and user_id = (select id from \"user\" where email = $2)",
+      [tripId, E2E_FAMILY_EMAIL],
+    );
+    await pool.end();
+  }
+});

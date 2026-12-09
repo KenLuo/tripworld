@@ -2,7 +2,7 @@ import type { Actor } from "@/auth/permissions";
 import { listTripArrangements, type TripArrangement } from "@/bookings/bookings";
 import type { Db } from "@/db/client";
 
-import { getTripDays, getTripPlaceCards, getTripTips, type TripPlaceCard } from "./read";
+import { getTripDays, getTripPlaceCards, getTripRecords, getTripTips, type TripPlaceCard, type TripRecord } from "./read";
 
 export { initialDayDate, todayIn } from "./today";
 
@@ -16,6 +16,10 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
   const cards = await getTripPlaceCards(db, actor, tripId);
   const tips = await getTripTips(db, actor, tripId);
   const arrangements = await listTripArrangements(db, actor, tripId);
+  // 旅途記錄（里程碑三 T26）：訪客預設拿到空陣列（T25 的讀取已過濾）。
+  const records = (await getTripRecords(db, actor, tripId)) ?? [];
+  const recordsOf = new Map<string, TripRecord[]>();
+  for (const record of records) recordsOf.set(record.itemId, [...(recordsOf.get(record.itemId) ?? []), record]);
   // 待核對的安排還不算數，不帶出門。
   const confirmed = arrangements.list.filter((a) => a.reviewed);
   const bookingOf = new Map<string, TripArrangement>(confirmed.map((a) => [a.id, a]));
@@ -38,6 +42,7 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
       place: placeOf(item.placeId),
       choices: (item.choicePlaceIds ?? []).flatMap((id) => placeOf(id) ?? []),
       booking: item.bookingId ? (bookingOf.get(item.bookingId) ?? null) : null,
+      records: recordsOf.get(item.id) ?? [],
     }));
 
   let index = 0;
@@ -52,6 +57,7 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
         cityDay: day.dayIndex + 1,
         weather: day.weather,
         primary: {
+          id: primary?.id ?? null,
           title: primary?.title ?? null,
           localTitle: primary?.localTitle ?? null,
           summary: primary?.summary ?? null,
@@ -76,6 +82,7 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
   return {
     generatedAt: now.toISOString(),
     canEdit: data.access.canEdit,
+    canRecord: data.access.canRecord,
     trip: { id: data.trip.id, title: data.trip.title, subtitle: data.trip.subtitle, timezone: data.trip.timezone, startDate: data.trip.startDate },
     days,
     lines: data.lines,

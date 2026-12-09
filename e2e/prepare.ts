@@ -10,7 +10,7 @@ import { createAuth } from "@/auth/auth";
 import { parseAdminEmails } from "@/auth/invites";
 import { createDb } from "@/db/client";
 
-import { E2E_PORT, E2E_SECRET, E2E_STORAGE, e2eDatabaseUrl } from "./env";
+import { E2E_FAMILY_EMAIL, E2E_FAMILY_STORAGE, E2E_PORT, E2E_SECRET, E2E_STORAGE, e2eDatabaseUrl } from "./env";
 
 // 端對端測試前的準備：重建測試資料庫、套用遷移、建立一位已登入的使用者，
 // 並把登入狀態（工作階段 cookie）寫成 Playwright 可載入的檔案。
@@ -31,34 +31,39 @@ async function main() {
     adminEmails: parseAdminEmails("e2e-owner@example.com"),
   });
   const ctx = await auth.$context;
-  const { user } = await ctx.internalAdapter.createOAuthUser(
-    { email: "e2e-owner@example.com", name: "測試擁有者", emailVerified: true },
-    { providerId: "google", accountId: "e2e-owner" },
-  );
-  const session = await ctx.internalAdapter.createSession(user.id);
+  const signIn = async (email: string, name: string, accountId: string, file: string) => {
+    const { user } = await ctx.internalAdapter.createOAuthUser(
+      { email, name, emailVerified: true },
+      { providerId: "google", accountId },
+    );
+    const session = await ctx.internalAdapter.createSession(user.id);
+    // Better Auth 的工作階段 cookie：權杖加上以密鑰計算的簽章。
+    const signature = createHmac("sha256", E2E_SECRET).update(session.token).digest("base64");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        cookies: [
+          {
+            name: "better-auth.session_token",
+            value: encodeURIComponent(`${session.token}.${signature}`),
+            domain: "localhost",
+            path: "/",
+            expires: -1,
+            httpOnly: true,
+            secure: false,
+            sameSite: "Lax",
+          },
+        ],
+        origins: [],
+      }),
+    );
+  };
+  await signIn("e2e-owner@example.com", "測試擁有者", "e2e-owner", E2E_STORAGE);
+  // 家人：在邀請名單內、已登入過，可被加為同行編輯者。
+  await pool.query("insert into invite (email) values ($1)", [E2E_FAMILY_EMAIL]);
+  await signIn(E2E_FAMILY_EMAIL, "測試家人", "e2e-family", E2E_FAMILY_STORAGE);
   await pool.end();
-
-  // Better Auth 的工作階段 cookie：權杖加上以密鑰計算的簽章。
-  const signature = createHmac("sha256", E2E_SECRET).update(session.token).digest("base64");
-  mkdirSync(dirname(E2E_STORAGE), { recursive: true });
-  writeFileSync(
-    E2E_STORAGE,
-    JSON.stringify({
-      cookies: [
-        {
-          name: "better-auth.session_token",
-          value: encodeURIComponent(`${session.token}.${signature}`),
-          domain: "localhost",
-          path: "/",
-          expires: -1,
-          httpOnly: true,
-          secure: false,
-          sameSite: "Lax",
-        },
-      ],
-      origins: [],
-    }),
-  );
   console.log("端對端測試資料庫與登入狀態已就緒");
 }
 
