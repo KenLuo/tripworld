@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { oAuthProxy } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 
 import { type Db, getDb } from "@/db/client";
@@ -23,6 +24,13 @@ export type AuthConfig = {
   baseURL: string;
   google: { clientId: string; clientSecret: string };
   adminEmails: ReadonlySet<string>;
+  /** 額外信任的來源（預覽部署的個別網址）。 */
+  trustedOrigins?: string[];
+  /**
+   * 預覽網址的 Google 登入改經正式網站（oAuthProxy）：Google 只接受登記過的重新導向網址，
+   * 預覽網址每個分支不同。正式與預覽環境都要設定，且 secret 相同。
+   */
+  oauthProxy?: { productionURL: string; secret: string };
 };
 
 export function createAuth(config: AuthConfig) {
@@ -36,6 +44,9 @@ export function createAuth(config: AuthConfig) {
   return betterAuth({
     secret: config.secret,
     baseURL: config.baseURL,
+    trustedOrigins: config.trustedOrigins,
+    // 明確開啟來源檢查：Better Auth 在測試環境預設略過，這樣測試與正式環境的行為一致。
+    advanced: { disableOriginCheck: false },
     database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true }),
     emailAndPassword: { enabled: false },
     socialProviders: {
@@ -74,7 +85,10 @@ export function createAuth(config: AuthConfig) {
         },
       },
     },
-    plugins: [nextCookies()],
+    // nextCookies 必須放最後。
+    plugins: config.oauthProxy
+      ? [oAuthProxy({ productionURL: config.oauthProxy.productionURL, secret: config.oauthProxy.secret }), nextCookies()]
+      : [nextCookies()],
   });
 }
 
@@ -85,8 +99,8 @@ let auth: Auth | undefined;
 const REQUIRED_ENV = ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
 
 /**
- * 這個環境是否設定了登入。預覽部署目前沒有登入用的環境變數，
- * 此時頁面一律視為未登入，登入端點回應「尚未設定」，而不是整頁出錯。
+ * 這個環境是否設定了登入。沒有設定時（例如本機沒填登入變數），
+ * 頁面一律視為未登入，登入端點回應「尚未設定」，而不是整頁出錯。
  */
 export function isAuthConfigured() {
   return REQUIRED_ENV.every((name) => !!process.env[name]);
@@ -98,13 +112,41 @@ function requireEnv(name: string) {
   return value;
 }
 
+type Env = Partial<Record<string, string>>;
+
+/**
+ * 依部署環境決定登入的網址設定。`BETTER_AUTH_URL` 一律是正式網址。
+ * - 設了 `OAUTH_PROXY_SECRET` 的預覽部署：網站網址改用分支網址（`VERCEL_BRANCH_URL`），
+ *   部署的個別網址（`VERCEL_URL`）列為信任來源，Google 登入經正式網站代轉。
+ * - 正式環境設了 `OAUTH_PROXY_SECRET`：啟用代轉，負責接收 Google 回來的請求再轉回預覽網址。
+ * - 沒設 `OAUTH_PROXY_SECRET`：與原本相同，只在 `BETTER_AUTH_URL` 登入。
+ */
+export function resolveAuthUrls(env: Env) {
+  const productionURL = env.BETTER_AUTH_URL ?? "";
+  const secret = env.OAUTH_PROXY_SECRET;
+  if (!secret) return { baseURL: productionURL, trustedOrigins: [] as string[], oauthProxy: undefined };
+  const oauthProxy = { productionURL, secret };
+  if (env.VERCEL_ENV === "preview" && env.VERCEL_BRANCH_URL) {
+    return {
+      baseURL: `https://${env.VERCEL_BRANCH_URL}`,
+      trustedOrigins: env.VERCEL_URL ? [`https://${env.VERCEL_URL}`] : [],
+      oauthProxy,
+    };
+  }
+  return { baseURL: productionURL, trustedOrigins: [] as string[], oauthProxy };
+}
+
 /** 應用程式使用的登入服務。第一次使用時才讀取環境變數，建置階段不需要金鑰。 */
 export function getAuth(): Auth {
   if (auth) return auth;
+  requireEnv("BETTER_AUTH_URL");
+  const urls = resolveAuthUrls(process.env);
   auth = createAuth({
     db: getDb(),
     secret: requireEnv("BETTER_AUTH_SECRET"),
-    baseURL: requireEnv("BETTER_AUTH_URL"),
+    baseURL: urls.baseURL,
+    trustedOrigins: urls.trustedOrigins,
+    oauthProxy: urls.oauthProxy,
     google: {
       clientId: requireEnv("GOOGLE_CLIENT_ID"),
       clientSecret: requireEnv("GOOGLE_CLIENT_SECRET"),
