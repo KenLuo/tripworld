@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { getCurrentUser } from "@/auth/session";
 
 import { SignOutButton } from "../sign-out-button";
-import { LogoMark } from "./logo";
+import { SeasonLogo } from "./logo";
 
 // 全站頂端列：品牌、主要導覽、登入狀態。登入狀態在請求時才讀取，放在 Suspense 內。
 export function SiteHeader() {
@@ -12,7 +12,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-30 border-b border-line/70 bg-paper/85 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-semibold tracking-wide">
-          <LogoMark compact className="h-7 w-7 shrink-0" />
+          <SeasonLogo compact className="h-7 w-7 shrink-0" />
           TripWorld
         </Link>
         <Suspense fallback={null}>

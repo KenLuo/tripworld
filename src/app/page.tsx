@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { getCurrentUser } from "@/auth/session";
 
-import { LogoMark } from "./_ui/logo";
+import { SeasonLogo } from "./_ui/logo";
 
 export default function Home() {
   return (
@@ -14,7 +14,7 @@ export default function Home() {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(60rem_30rem_at_10%_0%,#f4dcc0_0%,transparent_60%),radial-gradient(50rem_30rem_at_100%_100%,#d3ecec_0%,transparent_60%)] opacity-70 dark:opacity-20"
       />
       <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-16 sm:px-6 lg:px-8">
-        <LogoMark className="h-16 w-16 drop-shadow-sm" />
+        <SeasonLogo className="h-16 w-16 drop-shadow-sm" />
         <p className="text-sm tracking-[0.3em] text-muted">SLOW TRAVEL PLANNER</p>
         <h1 className="max-w-2xl font-display text-4xl leading-tight sm:text-5xl">
           把旅程慢慢排好，

@@ -32,7 +32,7 @@
 | U | 12/08 | 第一次的 AI 提案直接採用與標示、景點卡官網與照片連結、原頁面景點卡與問 AI、備案 AI、住宿加入行程、等待動畫、跨時段拖曳（Claude Code 雲端工作階段） | 分支 `claude/optimistic-franklin-iyw135` | #21、#23 |
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
 | V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批；里程碑二 T17 手機閱覽頁、T21 行程資訊頁（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #31 |
-| W | 12/09 | 標誌與網站圖示（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | 待建立 |
+| W | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | 待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -71,9 +71,9 @@
 | `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J、W 修改 |
 | `src/app/globals.css` | 全域樣式與字型設定 | A |
 | `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
-| `src/app/favicon.ico` | 網站圖示（16／32／48，標誌簡化版） | A 建立，W 更換 |
-| `src/app/icon.svg` | 網站圖示的向量版（標誌簡化版） | W |
-| `src/app/apple-icon.png` | 加入主畫面用的圖示（180，標誌完整版、滿版） | W |
+| `public/favicon.ico` | 只給直接索取 `/favicon.ico` 的程式的備用圖示（不隨季節變） | A 建立，W 更換並移出 `src/app/` |
+| `src/app/brand/icon-response.tsx` | 網站圖示的回應：依當天季節產生 SVG 或 PNG，快取一小時 | W |
+| `src/app/brand/icon.svg/route.ts`、`icon.png/route.ts`、`apple-icon.png/route.ts` | 分頁圖示（向量、32px）與加入主畫面圖示（180px），網址固定、內容隨季節 | W |
 | `public/file.svg`、`globe.svg`、`next.svg`、`vercel.svg`、`window.svg` | 範本預設圖檔，未使用 | A |
 
 ## 4. 資料庫
@@ -244,7 +244,8 @@
 | `src/app/globals.css` | 語意色、季節配色、共用表單樣式、深色模式 | A 建立，K 改寫 |
 | `src/app/layout.tsx` | 根版面與頂端列 | A 建立，K 修改 |
 | `src/app/_ui/site-header.tsx` | 全站頂端列 | K 建立，W 修改 |
-| `src/app/_ui/logo.tsx` | 標誌：從家出發、經過每天的停留點、抵達目的地；完整版與小尺寸簡化版 | W |
+| `src/app/_ui/logo-art.ts`、`logo-art.test.ts` | 標誌圖形的唯一來源：從家出發、經過每天的停留點、抵達目的地；四季配色與小圖案（春櫻、夏日、秋葉、冬雪）、依台灣日期判斷季節；測試 4 項 | W |
+| `src/app/_ui/logo.tsx` | 標誌元件：指定季節的 `LogoMark`、請求時取當季的 `SeasonLogo` | W |
 | `src/app/_ui/icons.tsx` | 線條圖示 | K |
 | `src/app/_ui/season.ts` | 依日期與時區判斷季節 | K |
 | `src/app/_ui/number-field.tsx` | 數字欄位：清空時維持空白，不會變成 0 | K |
