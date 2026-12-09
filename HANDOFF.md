@@ -50,7 +50,7 @@
 | #33 | 里程碑二 T19：密碼分享，含第十三個遷移 `0012_share_link_label` | 已合併（2026-12-09） |
 | #34 | 里程碑二 T20：天氣預報，含第十四個遷移 `0013_weather_usage` | 已合併（2026-12-09） |
 | #35 | 里程碑二 T22：長行程的瀏覽（城市快捷列、景點依城市篩選） | 已合併（2026-12-09） |
-| #36 | 里程碑二 T23：示意插畫（OpenAI 與 Gemini 試產、R2 儲存） | 審查中 |
+| #37 | 里程碑二 T23：示意插畫（OpenAI 與 Gemini 試產、R2 儲存） | 審查中 |
 
 正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案的第六個遷移 `0005_trip_draft` 隨 #13 合併。第七個遷移 `0006_ai_usage_travel`（`ai_call` 表、行程的往返欄位、地點的英文名稱）隨 #14 合併。T14 每日提案沒有新的遷移。T15 新增第八個遷移 `0007_lodging_search`（`lodging_advice` 表、`ai_call.web_searches`），隨 #16 合併部署時套用。一鍵排整趟每日行程新增第九個遷移 `0008_daily_batch`（`daily_batch`、`daily_batch_segment` 兩張表），合併部署時套用。長城市段拆批新增第十二個遷移 `0011_daily_batch_parts`（`daily_batch_segment` 新增 `day_from`、`day_count`，主鍵改為批次加順序；既有資料的順序本來就不重複，可直接套用），合併部署時套用。
 

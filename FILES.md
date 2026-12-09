@@ -36,7 +36,7 @@
 | X | 12/09 | 里程碑二 T19 密碼分享（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #33 |
 | Y | 12/09 | 里程碑二 T20 天氣預報（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #34 |
 | Z | 12/09 | 里程碑二 T22 長行程的瀏覽檢查（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #35 |
-| AA | 12/09 | 里程碑二 T23 示意插畫（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #36 |
+| AA | 12/09 | 里程碑二 T23 示意插畫（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #37 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
