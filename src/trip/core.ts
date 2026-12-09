@@ -1004,7 +1004,12 @@ async function photoRowsOf(tx: Tx, recordIds: string[]) {
 }
 
 export type NewPhoto = {
-  /** 加到自己既有的哪一筆記錄；未提供時新增一筆只有照片的記錄。 */
+  /** 手機端產生的照片識別碼：重送同一張時不重複（離線記錄 T28）。 */
+  id?: string;
+  /**
+   * 加到自己的哪一筆記錄；未提供時新增一筆只有照片的記錄。
+   * 識別碼還不存在時以它新增（離線時同一批照片先約定好記錄識別碼）。
+   */
   recordId?: string;
   storageKey: string;
   thumbKey: string;
@@ -1030,9 +1035,21 @@ export async function tripPhotoBytes(db: Db | Tx, tripId: string) {
   return Number(row.used);
 }
 
+/** 已存在的同一張照片（重送）；識別碼被別人或別的行程用掉時拒絕。 */
+export async function existingPhoto(db: Db | Tx, photoId: string, tripId: string, actorId: string) {
+  const [row] = await db
+    .select({ id: photos.id, tripId: photos.tripId, uploaderId: photos.uploaderId, recordId: photos.recordId })
+    .from(photos)
+    .where(eq(photos.id, photoId));
+  if (!row) return null;
+  if (row.tripId !== tripId || row.uploaderId !== actorId) throw new TripRuleError("照片識別碼重複");
+  return { photoId: row.id, recordId: row.recordId ?? "" };
+}
+
 /**
  * 在項目上加一張照片。容量檢查與寫入在同一筆交易、鎖住行程，同時上傳也不會超過上限。
  * 回傳照片與記錄的識別碼（第一張建立的記錄，之後同一批可帶 recordId 加進去）。
+ * 帶同一個照片識別碼重送時回傳原本的照片，duplicate 為 true（呼叫端刪掉這次存的檔案）。
  */
 export async function addPhoto(
   db: Db,
@@ -1041,25 +1058,32 @@ export async function addPhoto(
   itemId: string,
   photo: NewPhoto,
   limitMb: number,
-): Promise<{ photoId: string; recordId: string }> {
+): Promise<{ photoId: string; recordId: string; duplicate?: boolean }> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select 1 from ${trips} where ${trips.id} = ${tripId} for update`);
+    if (photo.id) {
+      const existing = await existingPhoto(tx, photo.id, tripId, actorId);
+      if (existing) return { ...existing, duplicate: true };
+    }
     await recordableItem(tx, tripId, itemId);
     if ((await tripPhotoBytes(tx, tripId)) + photo.bytes > limitMb * 1024 * 1024) throw new StorageQuotaError(limitMb);
 
     let recordId = photo.recordId;
-    if (recordId) {
-      const record = await recordOf(tx, tripId, recordId);
-      if (record.itemId !== itemId || record.recordedBy !== actorId) throw new TripRuleError("只能把照片加到自己在這個項目的記錄");
+    const [record] = recordId ? await tx.select().from(itemRecords).where(eq(itemRecords.id, recordId)) : [];
+    if (record) {
+      if (record.tripId !== tripId || record.itemId !== itemId || record.recordedBy !== actorId) {
+        throw new TripRuleError("只能把照片加到自己在這個項目的記錄");
+      }
     } else {
       [{ id: recordId }] = await tx
         .insert(itemRecords)
-        .values({ tripId, itemId, recordedBy: actorId })
+        .values({ id: recordId, tripId, itemId, recordedBy: actorId })
         .returning({ id: itemRecords.id });
     }
     const [created] = await tx
       .insert(photos)
       .values({
+        id: photo.id,
         tripId,
         itemId,
         recordId,
@@ -1072,7 +1096,7 @@ export async function addPhoto(
         takenAt: photo.takenAt,
       })
       .returning({ id: photos.id });
-    return { photoId: created.id, recordId };
+    return { photoId: created.id, recordId: recordId! };
   });
 }
 

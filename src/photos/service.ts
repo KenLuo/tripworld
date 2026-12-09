@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { quotas } from "@/db/schema";
 import { deleteObject, putObject, signedObjectUrl, type StorageConfig } from "@/storage/s3";
-import { addPhoto, StorageQuotaError, tripPhotoBytes, TripRuleError } from "@/trip/core";
+import { addPhoto, existingPhoto, StorageQuotaError, tripPhotoBytes, TripRuleError } from "@/trip/core";
 
 // 旅途照片（里程碑三 T27）。
 // - 手機端先縮小再上傳（src/photos/client.ts）；伺服器一律重新壓縮成 WebP 大圖（長邊 1600）與縮圖（長邊 480），
@@ -78,6 +78,8 @@ export type UploadInput = {
   timezone: string;
   actorId: string;
   itemId: string;
+  /** 手機端產生的照片識別碼；重送同一張時不再壓縮與存檔（離線記錄 T28）。 */
+  photoId?: string;
   recordId?: string;
   data: Uint8Array;
   /** 手機端從 EXIF 讀出的拍攝時間（當地時間，無時區）。 */
@@ -87,6 +89,10 @@ export type UploadInput = {
 /** 壓縮、存檔、寫入資料列。資料列寫入失敗（例如超過容量）時刪掉剛存的檔案。 */
 export async function uploadTripPhoto(db: Db, storage: StorageConfig, input: UploadInput, fetchImpl: typeof fetch = fetch) {
   if (input.data.byteLength > MAX_UPLOAD_BYTES) throw new TripRuleError("照片太大（上限 4 MB）");
+  if (input.photoId) {
+    const existing = await existingPhoto(db, input.photoId, input.tripId, input.actorId);
+    if (existing) return existing;
+  }
   const limitMb = await tripStorageLimitMb(db);
   // 先粗估一次，避免明顯超過時還要壓縮與上傳；正式的檢查在寫入時（鎖住行程）。
   if ((await tripPhotoBytes(db, input.tripId)) >= limitMb * 1024 * 1024) throw new StorageQuotaError(limitMb);
@@ -97,12 +103,13 @@ export async function uploadTripPhoto(db: Db, storage: StorageConfig, input: Upl
   try {
     await putObject(storage, keys[0], main, "image/webp", fetchImpl);
     await putObject(storage, keys[1], thumb, "image/webp", fetchImpl);
-    return await addPhoto(
+    const result = await addPhoto(
       db,
       input.tripId,
       input.actorId,
       input.itemId,
       {
+        id: input.photoId,
         recordId: input.recordId,
         storageKey: keys[0],
         thumbKey: keys[1],
@@ -113,6 +120,9 @@ export async function uploadTripPhoto(db: Db, storage: StorageConfig, input: Upl
       },
       limitMb,
     );
+    // 同一張同時重送兩次：後到的那次不留檔案。
+    if (result.duplicate) await removePhotoFiles(storage, keys, fetchImpl);
+    return { photoId: result.photoId, recordId: result.recordId };
   } catch (error) {
     await removePhotoFiles(storage, keys, fetchImpl);
     throw error;
