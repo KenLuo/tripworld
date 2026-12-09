@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dailyCapMarker,
   forbiddenChanges,
   issueBranch,
   issueFromBranch,
   LABELS,
+  LIMITS,
   mentionsClaude,
   pendingPrCount,
   pickNext,
@@ -64,8 +66,22 @@ describe("佇列調度", () => {
     });
   });
 
-  it("今天達到安全上限時不啟動", () => {
-    expect(pickNext({ items: [item(2, [LABELS.queued])], runsToday: 10 }).action).toBe("wait");
+  it("今天達到安全上限時不啟動，並標明是被每日上限擋住", () => {
+    expect(pickNext({ items: [item(2, [LABELS.queued])], runsToday: LIMITS.dailyRuns })).toEqual({
+      action: "wait",
+      reason: `今天已達每日安全上限 ${LIMITS.dailyRuns} 次`,
+      dailyCap: true,
+    });
+    expect(pickNext({ items: [item(2, [LABELS.queued])], runsToday: LIMITS.dailyRuns - 1 }).action).toBe("dispatch");
+  });
+
+  it("佇列是空的時候，即使達到每日上限也不算被擋住", () => {
+    expect(pickNext({ items: [], runsToday: LIMITS.dailyRuns })).toEqual({ action: "wait", reason: "佇列是空的" });
+  });
+
+  it("每日上限的標記依台灣日期換日", () => {
+    expect(dailyCapMarker(new Date("2026-12-09T15:59:00Z"))).toBe("<!-- ai-daily-cap:2026-12-09 -->");
+    expect(dailyCapMarker(new Date("2026-12-09T16:00:00Z"))).toBe("<!-- ai-daily-cap:2026-12-10 -->");
   });
 
   it("先進先出；修改既有 PR 優先於新 issue", () => {
