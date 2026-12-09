@@ -3,7 +3,7 @@ name: AI 開發
 # 回饋自動開發流程（docs/feedback-pipeline.md）：由 ai-queue.yml 以 workflow_dispatch 啟動，一次一個。
 # - new：依 issue 開發，AI 以 Claude GitHub App 的身分推送並開 PR（這樣 CI 才會觸發，擁有者也能核准）。
 # - revise：擁有者退回後，依意見修改既有 PR。
-# 完成後附上驗收截圖與錄影，請擁有者審查並啟用自動合併；做不完或需要擁有者決定時標示並通知。
+# 完成後附上驗收截圖（擁有者在 issue 或留言要求時才錄影），請擁有者審查並啟用自動合併；做不完或需要擁有者決定時標示並通知。
 
 on:
   workflow_dispatch:
@@ -145,7 +145,7 @@ jobs:
             --permission-mode acceptEdits
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm run lint),Bash(npm run typecheck),Bash(npm run test),Bash(npm run check),Bash(npm run build),Bash(npx vitest run:*),Bash(npx tsx e2e/prepare.ts),Bash(npx playwright test:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh issue view:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr diff:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(gh api repos/${{ github.repository }}/pulls/*),Bash(ls:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*)"
             --disallowedTools "Bash(git push --force:*),Bash(git push -f:*),Bash(npm install:*),Bash(npm i:*)"
-            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","needs_owner","failed"]},"summary":{"type":"string"},"question":{"type":"string"},"evidence_specs":{"type":"array","items":{"type":"string"}}},"required":["status","summary","question","evidence_specs"]}'
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["done","needs_owner","failed"]},"summary":{"type":"string"},"question":{"type":"string"},"evidence_specs":{"type":"array","items":{"type":"string"}},"record_video":{"type":"boolean"}},"required":["status","summary","question","evidence_specs","record_video"]}'
 
       - name: 讀取結果
         id: result
@@ -161,8 +161,11 @@ jobs:
           jq -r '.question // ""' <<<"$OUT" > "$RUNNER_TEMP/question.md"
           # 只接受 e2e 資料夾裡的 spec 檔名，避免任意參數。
           SPECS=$(jq -r '.evidence_specs[]? // empty' <<<"$OUT" | grep -E '^e2e/[A-Za-z0-9._-]+\.spec\.ts$' | tr '\n' ' ' || true)
+          # 錄影預設不做，擁有者要求時 AI 才回報 true。
+          VIDEO=$(jq -r 'if .record_video == true then "true" else "false" end' <<<"$OUT")
           echo "status=$STATUS" >> "$GITHUB_OUTPUT"
           echo "specs=$SPECS" >> "$GITHUB_OUTPUT"
+          echo "video=$VIDEO" >> "$GITHUB_OUTPUT"
           echo "AI 回報：$STATUS"
 
       - name: 需要擁有者決定
@@ -197,10 +200,11 @@ jobs:
           fi
           echo "number=$PR" >> "$GITHUB_OUTPUT"
 
-      - name: 驗收截圖與錄影
+      - name: 驗收截圖（要求時加錄影）
         if: steps.result.outputs.status == 'done' && steps.result.outputs.specs != ''
         env:
           AI_EVIDENCE: "1"
+          AI_EVIDENCE_VIDEO: ${{ steps.result.outputs.video == 'true' && '1' || '' }}
           SPECS: ${{ steps.result.outputs.specs }}
         run: |
           npm run build
@@ -210,7 +214,7 @@ jobs:
 
       - name: 保存錄影
         id: video
-        if: steps.result.outputs.status == 'done' && steps.result.outputs.specs != ''
+        if: steps.result.outputs.status == 'done' && steps.result.outputs.specs != '' && steps.result.outputs.video == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ai-video-pr-${{ steps.pr.outputs.number }}-run-${{ github.run_id }}
