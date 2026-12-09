@@ -53,3 +53,73 @@ test("回饋：擁有者送出後建立 issue；家人看不到也不能送", as
   expect(response.status()).toBe(403);
   await familyContext.close();
 });
+
+// iPhone 的鍵盤彈出時不縮小版面，只縮小看得到的範圍（visualViewport），回饋視窗要跟著往上推（#70）。
+// 測試用的瀏覽器沒有螢幕鍵盤，以假的 visualViewport 模擬，並在畫面下方畫出鍵盤的位置。
+test("回饋：iPhone 鍵盤彈出時視窗往上推，送出按鈕不被擋住", async ({ page }) => {
+  await page.goto("/trips");
+  const innerHeight = await page.evaluate(() => window.innerHeight);
+  const keyboardHeight = 340;
+  await page.evaluate(() => {
+    const fake = Object.assign(new EventTarget(), {
+      offsetTop: 0,
+      offsetLeft: 0,
+      pageTop: 0,
+      pageLeft: 0,
+      scale: 1,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    Object.defineProperty(window, "visualViewport", { configurable: true, get: () => fake });
+    (window as unknown as { __fakeViewport: typeof fake }).__fakeViewport = fake;
+  });
+
+  await page.locator("header").getByRole("button", { name: "回饋" }).click();
+  const dialog = page.getByTestId("feedback-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("textbox").click();
+
+  // 鍵盤彈出：看得到的範圍只剩上半部，畫面下方是鍵盤。
+  await page.evaluate((height) => {
+    const fake = (window as unknown as { __fakeViewport: EventTarget & { height: number } }).__fakeViewport;
+    fake.height = window.innerHeight - height;
+    fake.dispatchEvent(new Event("resize"));
+    const keyboard = document.createElement("div");
+    keyboard.id = "fake-keyboard";
+    keyboard.textContent ="（模擬 iPhone 鍵盤）";
+    keyboard.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${height}px;z-index:9999;pointer-events:none;background:#9ca3af;color:#111;display:flex;align-items:center;justify-content:center;font-size:18px;`;
+    document.body.appendChild(keyboard);
+  }, keyboardHeight);
+
+  const visibleBottom = innerHeight - keyboardHeight;
+  const submit = dialog.getByRole("button", { name: "送出" });
+  await expect
+    .poll(async () => {
+      const rect = await dialog.boundingBox();
+      return rect ? Math.round(rect.y + rect.height) : Infinity;
+    })
+    .toBeLessThanOrEqual(visibleBottom);
+  const submitBox = await submit.boundingBox();
+  expect(submitBox).not.toBeNull();
+  expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(visibleBottom);
+  const closeBox = await dialog.getByRole("button", { name: "關閉回饋" }).boundingBox();
+  expect(closeBox!.y).toBeGreaterThanOrEqual(0);
+  await dialog.getByRole("textbox").fill("鍵盤彈出時也看得到送出按鈕");
+  await expect(submit).toBeEnabled();
+  await evidence(page, "回饋視窗：iPhone 鍵盤彈出時視窗推到鍵盤上方，送出與關閉按鈕都看得到");
+
+  // 鍵盤收起：視窗回到畫面底部。
+  await page.evaluate(() => {
+    const fake = (window as unknown as { __fakeViewport: EventTarget & { height: number } }).__fakeViewport;
+    fake.height = window.innerHeight;
+    fake.dispatchEvent(new Event("resize"));
+    document.getElementById("fake-keyboard")?.remove();
+  });
+  await expect
+    .poll(async () => {
+      const rect = await dialog.boundingBox();
+      return rect ? Math.round(rect.y + rect.height) : 0;
+    })
+    .toBe(innerHeight);
+  await evidence(page, "回饋視窗：鍵盤收起後回到畫面底部");
+});
