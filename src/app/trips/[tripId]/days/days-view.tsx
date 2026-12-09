@@ -822,12 +822,47 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
       data-testid="item"
       data-changed={changed ? "true" : undefined}
     >
-      <span
-        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${changed ? "bg-brand text-brand-ink" : "bg-season-soft text-season-deep"}`}
-        title={changed ? `${meta.label}（AI 剛排進來或調整過）` : meta.label}
-      >
-        {changed ? <SparkleIcon size={18} /> : <meta.Icon size={18} />}
-      </span>
+      {/* 左欄：類型圖示，下方直排「問 AI／編輯／刪除」，手機窄螢幕時不佔內文寬度。 */}
+      <div className="flex w-10 shrink-0 flex-col items-center gap-2">
+        <span
+          className={`relative flex h-10 w-10 items-center justify-center rounded-full ${changed ? "bg-brand text-brand-ink" : "bg-season-soft text-season-deep"}`}
+          title={changed ? `${meta.label}（AI 剛排進來或調整過）` : meta.label}
+        >
+          {changed ? <SparkleIcon size={18} /> : <meta.Icon size={18} />}
+        </span>
+        {ctx.canEdit && (
+          <span className="flex flex-col items-center gap-1.5 text-xs whitespace-nowrap" data-testid="item-actions">
+            {ctx.canUseAi && !asking && (
+              <button
+                type="button"
+                onClick={() => setAsking(true)}
+                className="py-0.5 text-season-deep underline underline-offset-2 hover:text-ink"
+                aria-label={`問 AI 怎麼調整「${item.title}」`}
+              >
+                問 AI
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="py-0.5 text-muted underline underline-offset-2 hover:text-ink"
+              aria-label={`編輯「${item.title}」`}
+            >
+              編輯
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm(`刪除「${item.title}」？`)) ctx.act(() => removeItemAction(ctx.tripId, item.id));
+              }}
+              className="py-0.5 text-muted underline underline-offset-2 hover:text-danger"
+              aria-label={`刪除「${item.title}」`}
+            >
+              刪除
+            </button>
+          </span>
+        )}
+      </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           {time && <span className="text-sm font-semibold text-season-deep tabular-nums">{time}</span>}
@@ -906,7 +941,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
         )}
       </div>
       {ctx.canEdit && (
-        <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+        <div className="shrink-0">
           <button
             type="button"
             ref={setActivatorNodeRef}
@@ -917,31 +952,6 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
           >
             <GripIcon size={16} />
           </button>
-          <span className="flex gap-2 text-xs">
-            {ctx.canUseAi && !asking && (
-              <button
-                type="button"
-                onClick={() => setAsking(true)}
-                className="text-season-deep underline underline-offset-2 hover:text-ink"
-                aria-label={`問 AI 怎麼調整「${item.title}」`}
-              >
-                問 AI
-              </button>
-            )}
-            <button type="button" onClick={() => setEditing(true)} className="text-muted underline underline-offset-2 hover:text-ink" aria-label={`編輯「${item.title}」`}>
-              編輯
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm(`刪除「${item.title}」？`)) ctx.act(() => removeItemAction(ctx.tripId, item.id));
-              }}
-              className="text-muted underline underline-offset-2 hover:text-danger"
-              aria-label={`刪除「${item.title}」`}
-            >
-              刪除
-            </button>
-          </span>
         </div>
       )}
     </li>

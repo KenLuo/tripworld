@@ -93,7 +93,12 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
 
   // 把「尾道拉麵」拖到最前面
   const handle = page.getByRole("button", { name: "拖曳調整「尾道拉麵」的順序或時段" });
-  await handle.scrollIntoViewIfNeeded();
+  // 卡片左欄直排按鈕後較高；先讓第一張卡片在畫面中間，起點與終點都在畫面內、不被固定的日期列蓋住。
+  await dayPanel(page)
+    .getByTestId("item")
+    .first()
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(handle).toBeInViewport();
   const from = (await handle.boundingBox())!;
   const to = (await dayPanel(page).getByTestId("item").first().boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -111,15 +116,23 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   const evening = dayPanel(page).getByTestId("period-evening");
   await expect(evening).toContainText("還沒有安排");
   await expect(dayPanel(page).getByTestId("period-all_day")).toContainText("尚無全日行程");
-  await evening.scrollIntoViewIfNeeded();
+  // 卡片左欄直排按鈕後較高，起點與「傍晚」在手機畫面放不下又不碰底邊（拖到邊緣會自動捲動），
+  // 這一步暫時把畫面拉高（寬度不變），把手捲到固定的日期列正下方。
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: phone.width, height: 1000 });
+  const handleTop = (await ramen.boundingBox())!.y;
+  await page.evaluate((dy) => window.scrollBy(0, dy), handleTop - 200);
+  await expect(ramen).toBeInViewport();
   const start = (await ramen.boundingBox())!;
   const zone = (await evening.boundingBox())!;
+  expect(zone.y + zone.height).toBeLessThan(1000 * 0.8);
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
   await page.mouse.down();
   await page.mouse.move(start.x + start.width / 2, start.y + 10, { steps: 5 });
   await page.mouse.move(zone.x + zone.width / 2, zone.y + zone.height / 2, { steps: 20 });
   await page.mouse.up();
   await expect(dayPanel(page).getByTestId("period-evening").getByTestId("item-title")).toHaveText(["尾道拉麵"]);
+  await page.setViewportSize(phone);
   await saved(page);
   await page.reload();
   await expect(dayPanel(page).getByTestId("period-evening").getByTestId("item-title")).toHaveText(["尾道拉麵"]);
@@ -223,4 +236,30 @@ test("手機寬度：往下捲動時日期列固定在頂端列下方", async ({
   // 捲在下方時直接換一天。
   await nav.getByTestId("day-tab").nth(3).click();
   await expect(page.getByTestId("day-date")).toHaveText("6/7（日）");
+});
+
+test("手機寬度：項目卡片的編輯與刪除直排在左側圖示下方，不佔內文寬度", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  await expect(page.getByTestId("day-tab")).toHaveCount(6);
+
+  const item = dayPanel(page).getByTestId("item").first();
+  const title = item.getByTestId("item-title");
+  const edit = item.getByRole("button", { name: /^編輯「/ });
+  const remove = item.getByRole("button", { name: /^刪除「/ });
+  await expect(edit).toBeVisible();
+
+  const [titleBox, editBox, removeBox] = await Promise.all([title.boundingBox(), edit.boundingBox(), remove.boundingBox()]);
+  // 按鈕在標題左邊（左欄），上下排列且置中對齊。
+  expect(editBox!.x + editBox!.width).toBeLessThanOrEqual(titleBox!.x);
+  expect(removeBox!.y).toBeGreaterThanOrEqual(editBox!.y + editBox!.height);
+  expect(Math.abs(editBox!.x + editBox!.width / 2 - (removeBox!.x + removeBox!.width / 2))).toBeLessThan(2);
+  await evidence(page, "每日畫面：編輯與刪除直排在左側圖示下方");
+
+  // 按鈕照常可用。
+  await edit.click();
+  await expect(dayPanel(page).getByRole("button", { name: "儲存" })).toBeVisible();
 });
