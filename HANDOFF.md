@@ -59,8 +59,9 @@
 | #43 | 里程碑三 T29：計畫與實際對照 | 已合併（2026-12-09） |
 | #45 | 里程碑三 T30：用量上限與管理頁，含第十六個遷移 `0015_quota_weather` | 已合併（2026-12-09） |
 | #47 | 里程碑三 T31：出發前檢查與行程備份 | 已合併（2026-12-09） |
+| #91 | 邀請名單新增一次性邀請連結（家人點連結以 Google 登入即加入名單與行程），含第十七個遷移 `0016_invite_link` | 已合併（2026-12-09）；真實 Google 登入待擁有者在正式網址實測 |
 
-正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案的第六個遷移 `0005_trip_draft` 隨 #13 合併。第七個遷移 `0006_ai_usage_travel`（`ai_call` 表、行程的往返欄位、地點的英文名稱）隨 #14 合併。T14 每日提案沒有新的遷移。T15 新增第八個遷移 `0007_lodging_search`（`lodging_advice` 表、`ai_call.web_searches`），隨 #16 合併部署時套用。一鍵排整趟每日行程新增第九個遷移 `0008_daily_batch`（`daily_batch`、`daily_batch_segment` 兩張表），合併部署時套用。長城市段拆批新增第十二個遷移 `0011_daily_batch_parts`（`daily_batch_segment` 新增 `day_from`、`day_count`，主鍵改為批次加順序；既有資料的順序本來就不重複，可直接套用），合併部署時套用。T30 新增第十六個遷移 `0015_quota_weather`（`quota_scope` 加一個值，只新增、不改既有資料），合併部署時套用。
+正式資料庫已套用第一個遷移（合併 #2 後的正式部署成功）。第二、三個遷移（`0001_local_title`、`0002_auth_tables`）隨 #6、#7 合併；正式環境登入成功，可推知已套用。第四、五個遷移（`0003_place_lookup`、`0004_proposal_decision`）隨 #11 合併；正式環境地點查詢成功，可推知已套用。T13 沒有新的遷移。AI 草案的第六個遷移 `0005_trip_draft` 隨 #13 合併。第七個遷移 `0006_ai_usage_travel`（`ai_call` 表、行程的往返欄位、地點的英文名稱）隨 #14 合併。T14 每日提案沒有新的遷移。T15 新增第八個遷移 `0007_lodging_search`（`lodging_advice` 表、`ai_call.web_searches`），隨 #16 合併部署時套用。一鍵排整趟每日行程新增第九個遷移 `0008_daily_batch`（`daily_batch`、`daily_batch_segment` 兩張表），合併部署時套用。長城市段拆批新增第十二個遷移 `0011_daily_batch_parts`（`daily_batch_segment` 新增 `day_from`、`day_count`，主鍵改為批次加順序；既有資料的順序本來就不重複，可直接套用），合併部署時套用。T30 新增第十六個遷移 `0015_quota_weather`（`quota_scope` 加一個值，只新增、不改既有資料），合併部署時套用。一次性邀請連結新增第十七個遷移 `0016_invite_link`（新增 `invite_link` 表，不改既有資料），隨 #91 合併部署時套用。
 
 合併 #4 後 `main` 上的自動檢查失敗過一次：測試本身全數通過，但刪除臨時資料庫時連線被強制中斷，產生未處理的錯誤。這是時序造成的偶發問題，已由 #5 修正。
 
