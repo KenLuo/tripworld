@@ -53,7 +53,7 @@
 
 可以直接開發到開 PR：介面文字、版面、樣式、一般錯誤、不涉及下列區域的小型功能。
 
-只提方案、不改程式（留言後加 `ai:needs-owner`）：
+只提方案、不改程式（留言後加 `ai:needs-owner`；留言最後附一段提示詞，擁有者可直接貼到 Claude Code 自己處理）：
 
 - 資料庫結構：`src/db/schema.ts`、`drizzle/`
 - 權限與登入：`src/auth/`
