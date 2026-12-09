@@ -35,7 +35,8 @@
 | W | 12/08 | 里程碑二 T18 離線：Service Worker、加入主畫面、離線提示（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #32 |
 | X | 12/09 | 里程碑二 T19 密碼分享（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #33 |
 | Y | 12/09 | 里程碑二 T20 天氣預報（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #34 |
-| Z | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | 待建立 |
+| Z | 12/09 | 里程碑二 T22 長行程的瀏覽檢查（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #35 |
+| AA | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | #36 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -71,11 +72,11 @@
 | 路徑 | 用途 | 產出 |
 |---|---|---|
 | `src/app/layout.tsx` | 根版面，語系 `zh-Hant`，系統字型 | A |
-| `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J、Z 修改 |
+| `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J、AA 修改 |
 | `src/app/globals.css` | 全域樣式與字型設定 | A |
 | `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
-| `public/favicon.ico` | 只給直接索取 `/favicon.ico` 的程式的備用圖示（不隨季節變） | A 建立，Z 更換並移出 `src/app/` |
-| `src/app/brand/[file]/route.tsx` | 網站與主畫面圖示（`icon.svg`、32／180／192／512px、maskable），網址固定、內容依當天季節產生，快取一小時 | Z |
+| `public/favicon.ico` | 只給直接索取 `/favicon.ico` 的程式的備用圖示（不隨季節變） | A 建立，AA 更換並移出 `src/app/` |
+| `src/app/brand/[file]/route.tsx` | 網站與主畫面圖示（`icon.svg`、32／180／192／512px、maskable），網址固定、內容依當天季節產生，快取一小時 | AA |
 | `public/file.svg`、`globe.svg`、`next.svg`、`vercel.svg`、`window.svg` | 範本預設圖檔，未使用 | A |
 
 ## 4. 資料庫
@@ -134,7 +135,7 @@
 | `public/sw.js` | Service Worker（T18）：閱覽頁與行程列表先連網、連不上用存的那一份；網站程式存過直接用；沒存過的頁面顯示離線清單 | W |
 | `src/app/_ui/service-worker.tsx` | 註冊 Service Worker（正式建置）、登出與登入前清除存的頁面 | W |
 | `src/app/trips/[tripId]/view/offline-notice.tsx` | 離線提示與恢復連線後自動更新 | W |
-| `src/app/manifest.ts` | 加入主畫面的設定；圖示指向 `src/app/brand/` 的季節標誌 | W 建立，Z 修改（原 `public/icons/` 圖示移除） |
+| `src/app/manifest.ts` | 加入主畫面的設定；圖示指向 `src/app/brand/` 的季節標誌 | W 建立，AA 修改（原 `public/icons/` 圖示移除） |
 | `e2e/offline.spec.ts` | 離線的端對端測試，1 項 | W |
 | `src/auth/share.ts`、`share.test.ts` | 密碼分享（T19）：密碼雜湊、解鎖與嘗試次數、訪客憑證的簽章；測試 8 項（5 項需要資料庫） | X |
 | `src/app/s/[slug]/` | 訪客的分享頁：輸入密碼、唯讀閱覽頁 | X |
@@ -145,6 +146,9 @@
 | `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |
 | `src/app/trips/[tripId]/days/weather-actions.ts` | 每日畫面「更新天氣」的 Server Action | Y |
 | `drizzle/0013_weather_usage.sql` | 天氣用量資料表 | Y |
+| `src/app/_ui/city-jump.tsx` | 長行程的城市快捷列（T22）：閱覽頁與每日畫面共用 | Z |
+| `src/seed/long-trip.ts`、`e2e/long-trip.ts` | 26 天長行程的測試資料（程式產生）與端對端測試的載入 | Z |
+| `e2e/long-trip.spec.ts` | 長行程瀏覽的端對端測試，2 項 | Z |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |
@@ -259,9 +263,9 @@
 |---|---|---|
 | `src/app/globals.css` | 語意色、季節配色、共用表單樣式、深色模式 | A 建立，K 改寫 |
 | `src/app/layout.tsx` | 根版面與頂端列 | A 建立，K 修改 |
-| `src/app/_ui/site-header.tsx` | 全站頂端列 | K 建立，Z 修改 |
-| `src/app/_ui/logo-art.ts`、`logo-art.test.ts` | 標誌圖形的唯一來源：從家出發、經過每天的停留點、抵達目的地；四季配色與小圖案（春櫻、夏日、秋葉、冬雪）、依台灣日期判斷季節；測試 5 項 | Z |
-| `src/app/_ui/logo.tsx` | 標誌元件：指定季節的 `LogoMark`、請求時取當季的 `SeasonLogo` | Z |
+| `src/app/_ui/site-header.tsx` | 全站頂端列 | K 建立，AA 修改 |
+| `src/app/_ui/logo-art.ts`、`logo-art.test.ts` | 標誌圖形的唯一來源：從家出發、經過每天的停留點、抵達目的地；四季配色與小圖案（春櫻、夏日、秋葉、冬雪）、依台灣日期判斷季節；測試 5 項 | AA |
+| `src/app/_ui/logo.tsx` | 標誌元件：指定季節的 `LogoMark`、請求時取當季的 `SeasonLogo` | AA |
 | `src/app/_ui/icons.tsx` | 線條圖示 | K |
 | `src/app/_ui/season.ts` | 依日期與時區判斷季節 | K |
 | `src/app/_ui/number-field.tsx` | 數字欄位：清空時維持空白，不會變成 0 | K |

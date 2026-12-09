@@ -25,6 +25,7 @@ import { inForecastWindow } from "@/weather/window";
 
 import type { ArrangementView } from "../../../_ui/arrangements-panel";
 import { BusyOverlay } from "../../../_ui/busy-overlay";
+import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui/city-jump";
 import { CloudIcon, GripIcon, PinIcon, PlusIcon, SparkleIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
@@ -266,14 +267,27 @@ function DayNav({
     selectedRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [selectedId]);
 
+  const stops = days.length >= CITY_JUMP_MIN_DAYS ? cityStops(days, (d) => d.segment.city.name, (d) => d.id) : [];
+  const currentStop = stopKeyAt(
+    stops,
+    days.findIndex((d) => d.id === selectedId),
+  );
   return (
     <nav aria-label="選擇日期" className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-      <ol className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:gap-1 lg:overflow-y-auto lg:px-0">
+      {/* 寬螢幕的日期列已依城市分段，城市快捷列只在手機顯示。 */}
+      <CityJump stops={stops} currentKey={currentStop} onJump={onSelect} className="mb-2 lg:hidden" />
+      {/* 手機上的長行程只列目前城市的日子並換行；寬螢幕維持完整的直向列表。 */}
+      <ol
+        className={`-mx-4 flex gap-2 px-4 pb-1 lg:mx-0 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:flex-nowrap lg:gap-1 lg:overflow-y-auto lg:px-0 ${
+          stops.length ? "flex-wrap" : "overflow-x-auto"
+        }`}
+      >
         {days.map((day, index) => {
           const selected = day.id === selectedId;
           const firstOfSegment = day.dayIndex === 0;
+          const otherCity = stops.length > 0 && stopKeyAt(stops, index) !== currentStop;
           return (
-            <li key={day.id} className={`${seasonClass(day.season)} shrink-0`}>
+            <li key={day.id} className={`${seasonClass(day.season)} shrink-0 ${otherCity ? "max-lg:hidden" : ""}`}>
               {firstOfSegment && (
                 <p className="mt-3 mb-1 hidden px-3 text-xs tracking-wide text-season-deep lg:block">
                   {day.segment.city.name}・{seasonName(day.season)}
@@ -296,7 +310,7 @@ function DayNav({
                     <span className="h-1.5 w-1.5 rounded-full bg-brand" title="AI 有變動" aria-label="AI 有變動" data-testid="day-changed" />
                   )}
                 </span>
-                <span className="text-xs text-muted lg:hidden">{day.segment.city.name}</span>
+                {!stops.length && <span className="text-xs text-muted lg:hidden">{day.segment.city.name}</span>}
               </button>
             </li>
           );
