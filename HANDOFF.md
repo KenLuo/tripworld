@@ -226,7 +226,7 @@ Google Cloud 已設定完成（2026-11-30）；Claude API 已申請並設定 `AN
 - 每日畫面還沒有「請 AI 安排這一天」的入口，待 T14。
 - 天氣預報（T20）的實際呼叫只能在正式環境驗證（開發環境連不到 Open-Meteo）；測試以替身代替。驗證方式：出發前七天內的行程，在每日畫面按「取得天氣預報」，或等每日排程（UTC 04:23）執行後看閱覽頁。目前沒有出發前七天內的行程時，可建立一趟明天出發的測試行程。
 - 還原會帶回每天的天氣欄位（天氣在 `trip_day` 上、包含在快照內），下次取得就更新，影響小。里程碑三的記錄因同一原因不放在項目的 `actual` 欄位，見 `docs/milestone-3.md`。
-- React hydration 錯誤 #418（文字不一致）已修正（12/09）：原因是 `toLocaleString("zh-TW")` 在 Node（ICU 78）於日期與「上午」之間輸出細空格 U+2009、Chromium 輸出一般空格，加上伺服器時區（UTC）與手機不同。閱覽頁、分享頁（#44）與每日畫面天氣取得時間、AI 提案時間、分享連結暫停時間一律改用 `src/app/trips/format.ts` 的 `zoned*` 函式，以行程時區顯示並標「當地時間」。client component 不要再用 `toLocale*String` 顯示時間點。`e2e/hydration.ts` 的 `expectCleanLoad` 以台北時區手機打開頁面並檢查沒有 pageerror。景點卡與住宿建議的日期（`toLocaleDateString(..., { timeZone: "Asia/Taipei" })`）兩邊輸出都只有數字與斜線，保留。`e2e/photos.spec.ts` 選檔前仍先等 `networkidle`。
+- React hydration 錯誤 #418（文字不一致）已修正（12/09）：原因是 `toLocaleString("zh-TW")` 在 Node（ICU 78）於日期與「上午」之間輸出細空格 U+2009、Chromium 輸出一般空格，加上伺服器時區（UTC）與手機不同。閱覽頁、分享頁（#44）與每日畫面天氣取得時間、AI 提案時間一律改用 `src/app/trips/format.ts` 的 `zoned*` 函式，以行程時區顯示並標「當地時間」；分享連結的暫停時間（擁有者的行程頁與訪客端訊息）用 `zonedTime` 以台灣時間顯示並標「台灣時間」（擁有者 12/09 決定，出發前多半在台灣）。client component 不要再用 `toLocale*String` 顯示時間點。`e2e/hydration.ts` 的 `expectCleanLoad` 以台北時區手機打開頁面並檢查沒有 pageerror。景點卡與住宿建議的日期（`toLocaleDateString(..., { timeZone: "Asia/Taipei" })`）兩邊輸出都只有數字與斜線，保留。`e2e/photos.spec.ts` 選檔前仍先等 `networkidle`。
 - 刪除整趟行程時，R2 上的旅途照片檔案不會一併刪除（資料列會刪），只佔空間。
 - 提案的操作不含新增訂位；景點卡、行程資訊的操作採用後不能還原。
 - 每日畫面可拖到同一天的其他時段；拖到別天仍用「編輯 → 排在哪一天」。拖到別的時段時原本的鐘點會清除。
