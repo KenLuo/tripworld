@@ -120,15 +120,17 @@
 
 - 自動合併由 `GITHUB_TOKEN` 執行，合併後的事件不會觸發其他 workflow：`main` 的 CI（push）與清除預覽部署（`cleanup-preview.yml`）不會為 AI 的 PR 執行。CI 已在 PR 上跑過；預覽部署需另行清除。
 - AI 推送與開 PR 用 Claude GitHub App 的身分（由 Action 提供）；佇列、留言、截圖分支與失敗處理用 `GITHUB_TOKEN`。
+- 同樣因為自動合併由 `GITHUB_TOKEN` 執行，GitHub 不會依 PR 的 `Closes #N` 關閉 issue（2026-12-09 #56 發現）。佇列每次執行時會把 AI PR 已合併、但還開著的 issue 關閉並留言。
 
 ## 10. 待查證
 
-- 訂閱的 OAuth token 能否用於 Claude Code Action、是否有使用條款限制。
+- 2026-12-09 以 #53 實際驗證（#56）：訂閱 OAuth token 可在 Action 使用；AI 以 `claude[bot]` 推送與開 PR，會觸發 CI；CI 的 AI 修改範圍檢查有執行；截圖、錄影、驗收留言、指定審查者、自動合併、核准後佇列啟動下一件、失敗後留言 `@claude` 重試，都正常。
+- 訂閱的 OAuth token 是否有使用條款上的限制：未查證。
 - Claude Code Action 在 `workflow_dispatch`（automation 模式）下以 OIDC 取得 Claude GitHub App 的權杖：2026-12-09 第一次執行已確認。是否以它設定 git 推送與 `gh`，使 AI 推送與開 PR 能觸發 CI：待確認。
 - Action 預設拒絕機器人啟動的工作；`workflow_dispatch` 由佇列以 `GITHUB_TOKEN` 啟動，需設定 `allowed_bots: github-actions`（第一次執行時發現）。
 - `--allowedTools` 清單是否足夠（例如 `gh api` 的模式比對）。
 - 佇列只接受 repo 擁有者的動作（`sender` 比對），不依賴 Action 自己的寫入權限檢查；開放給其他人前要重新設計放行閘門。
-- `ai-evidence` 分支上的圖片能否在 GitHub App 的 PR 留言中正常顯示（私有 repo）。
+- `ai-evidence` 分支上的圖片在 GitHub App 的 PR 留言中可以正常顯示（私有 repo）：2026-12-09 擁有者確認。
 - 本帳號方案的 Actions 每月免費分鐘數，以及每則 issue 實際耗用的分鐘數。
 - Vercel Hobby 方案的部署回滾範圍。
 
