@@ -171,6 +171,12 @@
 | `src/app/admin/usage/` | 用量管理頁與調整上限的 Server Action | 里程碑三 T30 |
 | `drizzle/0015_quota_weather.sql` | 上限項目新增每趟每天天氣查詢 | 里程碑三 T30 |
 | `e2e/usage.spec.ts` | 用量管理頁的端對端測試，1 項 | 里程碑三 T30 |
+| `src/trip/backup.ts`、`backup.test.ts` | 整趟行程匯出成 JSON 備份、行程用到的地點；測試 3 項（需要資料庫） | 里程碑三 T31 |
+| `src/trip/preflight.ts`、`preflight.test.ts` | 出發前檢查的資料：座標狀態、各服務設定與使用紀錄；測試 5 項（3 項需要資料庫） | 里程碑三 T31 |
+| `src/app/trips/[tripId]/preflight/` | 出發前檢查頁、更新座標的 Server Action、人工確認清單 | 里程碑三 T31 |
+| `src/app/api/trips/[tripId]/export/route.ts` | 下載行程備份（只有擁有者） | 里程碑三 T31 |
+| `scripts/import-trip.ts` | 匯回行程備份的指令（`npm run db:import-trip`，寫入 `IMPORT_DATABASE_URL`） | 里程碑三 T31 |
+| `e2e/preflight.spec.ts` | 出發前檢查與備份下載的端對端測試，1 項 | 里程碑三 T31 |
 | `e2e/journal.spec.ts` | 旅途回顧、景點卡照片、訪客依分享設定的端對端測試，1 項 | 里程碑三 T29 |
 | `src/weather/provider.ts`、`service.ts`、`window.ts`、`service.test.ts` | 天氣預報（T20）：Open-Meteo 呼叫、七天內的日子與上限、日期範圍；測試 7 項（4 項需要資料庫） | Y |
 | `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |

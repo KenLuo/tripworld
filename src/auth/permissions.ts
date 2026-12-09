@@ -34,6 +34,8 @@ export const tripActions = [
   "trip.manageMembers",
   "trip.manageShare",
   "trip.delete",
+  // 出發前檢查（T31）：匯出整趟備份（含訂位代號等全部欄位）、重新取得座標。
+  "trip.export",
 ] as const;
 export type TripAction = (typeof tripActions)[number];
 
@@ -54,6 +56,7 @@ const ACTION_MESSAGES: Record<TripAction, string> = {
   "trip.manageMembers": "只有行程擁有者可以管理成員",
   "trip.manageShare": "只有行程擁有者可以管理分享設定",
   "trip.delete": "只有行程擁有者可以刪除行程",
+  "trip.export": "只有行程擁有者可以匯出備份與做出發前檢查",
 };
 
 export type TripAccess = {

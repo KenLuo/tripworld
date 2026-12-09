@@ -52,31 +52,31 @@ describe.skipIf(!testDatabaseUrl)("權限", () => {
   const expected: Record<string, Record<TripAction, boolean>> = {
     擁有者: {
       "trip.view": true, "trip.edit": true, "trip.viewSensitive": true, "trip.useAi": true, "trip.record": true,
-      "trip.manageMembers": true, "trip.manageShare": true, "trip.delete": true,
+      "trip.manageMembers": true, "trip.manageShare": true, "trip.delete": true, "trip.export": true,
     },
     同行編輯者: {
       "trip.view": true, "trip.edit": true, "trip.viewSensitive": true, "trip.useAi": false, "trip.record": true,
-      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
+      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false, "trip.export": false,
     },
     訪客: {
       "trip.view": true, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
-      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
+      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false, "trip.export": false,
     },
     非成員: {
       "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
-      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
+      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false, "trip.export": false,
     },
     "非成員的管理者": {
       "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
-      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
+      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false, "trip.export": false,
     },
     "其他行程的訪客": {
       "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
-      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
+      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false, "trip.export": false,
     },
     未登入: {
       "trip.view": false, "trip.edit": false, "trip.viewSensitive": false, "trip.useAi": false, "trip.record": false,
-      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false,
+      "trip.manageMembers": false, "trip.manageShare": false, "trip.delete": false, "trip.export": false,
     },
   };
   const actors: Record<string, () => Actor> = {

@@ -22,7 +22,7 @@ type HeroProps = {
     homeOffsetDays: number;
   };
   segments: { nights: number; city: { name: string } }[];
-  active: "segments" | "days" | "places" | "tips" | "proposals" | "usage";
+  active: "segments" | "days" | "places" | "tips" | "proposals" | "usage" | "preflight";
 };
 
 export function TripHero({ trip, segments, active }: HeroProps) {
