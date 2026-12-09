@@ -4,10 +4,16 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { FEEDBACK_TYPES, type FeedbackType, MAX_DESCRIPTION } from "@/feedback/feedback";
+import {
+  FEEDBACK_AUTO_CLOSE_MS,
+  FEEDBACK_TYPES,
+  type FeedbackType,
+  MAX_DESCRIPTION,
+  shouldAutoCloseFeedback,
+} from "@/feedback/feedback";
 
 // 頂端列的「回饋」（docs/feedback-pipeline.md）：只對系統擁有者顯示。送出後在 GitHub 建立 issue，
-// 自動帶上目前頁面與畫面尺寸；不帶行程內容。
+// 自動帶上目前頁面與畫面尺寸；不帶行程內容。成功建立 issue 後顯示結果，1 秒後自動關閉；失敗時不關。
 
 type Result = { kind: "done"; number: number; url: string } | { kind: "error"; message: string } | null;
 
@@ -43,6 +49,12 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  useEffect(() => {
+    if (!shouldAutoCloseFeedback(result)) return;
+    const timer = window.setTimeout(onClose, FEEDBACK_AUTO_CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [result, onClose]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
