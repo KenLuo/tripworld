@@ -1,4 +1,4 @@
-# TripWorld 資料結構 v0.3.10
+# TripWorld 資料結構 v0.3.11
 
 - 日期：2026-12-02
 - 依據：`product-spec.md`、`vendors.md`，以及曼谷、廣島兩趟舊行程的實際欄位
@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.11 | 2026-12-09：新增 `WeatherUsage`（每趟行程每天呼叫天氣服務的次數，上限 20）；遷移檔 `0013_weather_usage` |
 | v0.3.10 | 2026-12-09：`ShareLink` 新增 `label`（擁有者自己看的名稱）；說明密碼雜湊、暫停與訪客憑證；遷移檔 `0012_share_link_label` |
 | v0.3.9 | 2026-12-08：`DailyBatchSegment` 新增 `dayFrom`、`dayCount`，超過 7 天的城市段拆成幾列分批排；主鍵由批次加城市段改為批次加 `position`；遷移檔 `0011_daily_batch_parts` |
 | v0.3.8 | 2026-12-08：`AiCall.feature` 新增 `intake`（未排入貼地圖連結由 AI 填寫）；`PlaceLookup.query` 在連結帶座標時加上位置；文件的 feature 清單補上先前新增的 `interview`、`import`。不需遷移（文字欄位） |
@@ -566,6 +567,18 @@ type AiCall = {
 
 - 呼叫失敗但已計費（拒答、截斷、格式錯誤）也照記。草案建立成行程時，草案的呼叫補上 `tripId`。
 - `usage_event` 仍用於每日次數上限；`ai_call` 只記用量與費用。
+
+### 天氣用量
+
+```ts
+type WeatherUsage = {
+  tripId: string;
+  usedOn: string;            // YYYY-MM-DD（行程時區的今天）
+  calls: number;             // 地名查詢與預報各算一次；每趟每天上限 20
+};                           // 主鍵：tripId + usedOn
+```
+
+- 天氣本身存在 `TripDay.weather`（`WeatherSnapshot`：高低溫、降雨機率、來源、取得時間），只取今天起七天內的日子。
 
 ## 13. 修改紀錄與用量
 

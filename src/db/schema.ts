@@ -831,3 +831,18 @@ export const quotas = pgTable("quota", {
   scope: quotaScope().primaryKey(),
   limit: integer().notNull(),
 });
+
+// ---------- 天氣（T20） ----------
+
+// 每趟行程每天呼叫天氣服務的次數，用來限制用量（每趟每天上限見 src/weather/service.ts）。
+export const weatherUsage = pgTable(
+  "weather_usage",
+  {
+    tripId: uuid()
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    usedOn: date({ mode: "string" }).notNull(),
+    calls: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.usedOn] })],
+);

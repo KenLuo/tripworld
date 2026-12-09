@@ -92,6 +92,12 @@ test("清除逾期座標的排程端點需要密鑰", async ({ request }) => {
   expect(await ok.json()).toMatchObject({ ok: true, cleared: 0 });
 });
 
+test("更新天氣的排程端點需要密鑰", async ({ request }) => {
+  // 只檢查拒絕的情況：帶正確密鑰會真的呼叫天氣服務（取得與上限以替身在 src/weather/service.test.ts 測試）。
+  expect((await request.get("/api/cron/weather")).status()).toBe(401);
+  expect((await request.get("/api/cron/weather", { headers: { authorization: "Bearer wrong" } })).status()).toBe(401);
+});
+
 test("在行程列表刪除行程：先確認，可取消，刪除後從列表消失", async ({ page }) => {
   await page.goto("/trips/new");
   await page.getByRole("tab", { name: "我自己安排" }).click();

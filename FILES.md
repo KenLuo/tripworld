@@ -34,6 +34,7 @@
 | V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批；里程碑二 T17 手機閱覽頁、T21 行程資訊頁（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #31 |
 | W | 12/08 | 里程碑二 T18 離線：Service Worker、加入主畫面、離線提示（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #32 |
 | X | 12/09 | 里程碑二 T19 密碼分享（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #33 |
+| Y | 12/09 | 里程碑二 T20 天氣預報（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #34 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -138,6 +139,10 @@
 | `src/app/trips/[tripId]/share/` | 擁有者管理分享連結的畫面與 Server Action | X |
 | `drizzle/0012_share_link_label.sql` | 分享連結的名稱欄位 | X |
 | `e2e/share.spec.ts` | 密碼分享的端對端測試，1 項 | X |
+| `src/weather/provider.ts`、`service.ts`、`window.ts`、`service.test.ts` | 天氣預報（T20）：Open-Meteo 呼叫、七天內的日子與上限、日期範圍；測試 7 項（4 項需要資料庫） | Y |
+| `src/app/api/cron/weather/route.ts`、`src/app/api/cron/authorize.ts` | 每日更新天氣的排程與排程共用的密鑰驗證 | Y |
+| `src/app/trips/[tripId]/days/weather-actions.ts` | 每日畫面「更新天氣」的 Server Action | Y |
+| `drizzle/0013_weather_usage.sql` | 天氣用量資料表 | Y |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |

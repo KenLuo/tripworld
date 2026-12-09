@@ -9,6 +9,10 @@
     {
       "path": "/api/cron/purge-geo",
       "schedule": "17 19 * * *"
+    },
+    {
+      "path": "/api/cron/weather",
+      "schedule": "23 4 * * *"
     }
   ]
 }
