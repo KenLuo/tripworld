@@ -13,12 +13,11 @@ on:
     types: [submitted]
   pull_request:
     types: [closed]
-  workflow_run:
-    workflows: [AI 開發]
-    types: [completed]
   # 保險：萬一漏掉事件，每 6 小時檢查一次佇列。
   schedule:
     - cron: "23 */6 * * *"
+  # AI 開發結束時由 ai-dev.yml 以 workflow_dispatch 啟動（GITHUB_TOKEN 啟動的 workflow
+  # 結束時不會發出 workflow_run 事件），也可手動執行。
   workflow_dispatch:
 
 permissions:

@@ -88,7 +88,7 @@
 
 | 檔案 | 用途 |
 |---|---|
-| `.github/workflows/ai-queue.yml` | 佇列：接收事件、放進佇列、挑下一件，以 `workflow_dispatch` 啟動開發（以 `GITHUB_TOKEN` 改標籤不會觸發其他 workflow，`workflow_dispatch` 是例外） |
+| `.github/workflows/ai-queue.yml` | 佇列：接收事件、放進佇列、挑下一件，以 `workflow_dispatch` 啟動開發（以 `GITHUB_TOKEN` 改標籤不會觸發其他 workflow，`workflow_dispatch` 是例外）。AI 開發結束時由 `ai-dev.yml` 最後一步以 `workflow_dispatch` 叫佇列（`GITHUB_TOKEN` 啟動的 workflow 結束時不會發出 `workflow_run` 事件，2026-12-09 實測） |
 | `.github/workflows/ai-dev.yml` | 開發：切分支、執行 Claude Code Action、讀結構化結果、截圖與錄影、留言、請審查、啟用自動合併、失敗處理 |
 | `.github/ai/prompt.md` | 給 AI 的工作指示 |
 | `scripts/ai-queue.ts`、`scripts/ai-guard.ts`、`src/ai-pipeline/rules.ts` | 佇列邏輯、路徑檢查、共用規則（以 Node 直接執行 TypeScript，不需 `npm ci`） |
