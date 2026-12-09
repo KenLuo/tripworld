@@ -3,6 +3,7 @@ export const E2E_PORT = 3100;
 export const E2E_SECRET = "e2e-only-secret-not-used-anywhere-else-0123";
 export const E2E_STORAGE = "e2e/.auth/user.json";
 export const E2E_CRON_SECRET = "e2e-only-cron-secret";
+export const E2E_R2_SECRET = "e2e-only-r2-secret-not-real";
 
 /** 由 TEST_DATABASE_URL（可建立資料庫的帳號）推出端對端測試專用的資料庫。 */
 export function e2eDatabaseUrl() {
@@ -22,5 +23,10 @@ export function serverEnv() {
     GOOGLE_CLIENT_SECRET: "e2e-fake-secret",
     ADMIN_EMAILS: "e2e-owner@example.com",
     CRON_SECRET: E2E_CRON_SECRET,
+    // 示意圖（T23）：假的 R2 設定，只為產生簽章網址；圖片請求由測試攔截回應，不會連到真的儲存服務。
+    R2_ACCOUNT_ID: "e2e-account",
+    R2_ACCESS_KEY_ID: "e2e-key-id",
+    R2_SECRET_ACCESS_KEY: E2E_R2_SECRET,
+    R2_BUCKET: "e2e-bucket",
   };
 }

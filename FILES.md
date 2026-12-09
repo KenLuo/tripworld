@@ -37,6 +37,7 @@
 | Y | 12/09 | 里程碑二 T20 天氣預報（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #34 |
 | Z | 12/09 | 里程碑二 T22 長行程的瀏覽檢查（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #35 |
 | AA | 12/09 | 標誌與網站圖示，依季節自動切換（Claude Code 雲端工作階段） | 分支 `claude/eloquent-cerf-i2761j` | #36 |
+| AB | 12/09 | 里程碑二 T23 示意插畫（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #37 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -149,6 +150,11 @@
 | `src/app/_ui/city-jump.tsx` | 長行程的城市快捷列（T22）：閱覽頁與每日畫面共用 | Z |
 | `src/seed/long-trip.ts`、`e2e/long-trip.ts` | 26 天長行程的測試資料（程式產生）與端對端測試的載入 | Z |
 | `e2e/long-trip.spec.ts` | 長行程瀏覽的端對端測試，2 項 | Z |
+| `src/storage/s3.ts`、`s3.test.ts` | S3 相容儲存（R2）：上傳、限時簽章網址 | AB |
+| `src/illustrations/provider.ts`、`service.ts`、`config.ts` 與測試 | 示意插畫：兩家圖像服務、提示詞、壓縮、只畫一次、每趟上限 | AB |
+| `src/app/trips/[tripId]/places/illustrations.tsx`、`illustration-actions.ts` | 景點卡的示意圖與產生按鈕 | AB |
+| `src/app/admin/illustrations/page.tsx` | 管理者的示意圖試產比較 | AB |
+| `e2e/illustrations.spec.ts` | 示意圖顯示與離線的端對端測試 | AB |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |

@@ -13,6 +13,9 @@ import { PlaceCards } from "./place-cards";
 
 // 景點頁（T11）：這趟行程的景點卡，依區域瀏覽；可以手動編輯。
 
+// 產生示意圖（T23）的 Server Action 單張約需半分鐘到一分鐘。
+export const maxDuration = 120;
+
 export default function PlacesPage({ params }: PageProps<"/trips/[tripId]/places">) {
   return (
     <main className="flex flex-1 flex-col">
@@ -45,6 +48,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/places">
           tripId={tripId}
           places={cards.places}
           canEdit={cards.access.canEdit}
+          canIllustrate={cards.access.canIllustrate}
           aiButton={cards.access.canUseAi ? <AiCardsButton tripId={tripId} missing={missing} /> : null}
         />
         <LodgingSection

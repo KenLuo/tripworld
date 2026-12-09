@@ -4,13 +4,18 @@
 // - 閱覽頁與行程列表（網頁）：先連網，連不上或太慢才用手機上存的那一份。
 //   存的是整頁，整趟行程的資料就在頁面裡（getTravelView 的那一份），切換日期不需要網路。
 // - 網站程式與樣式（/_next/static/）：檔名含雜湊、內容不會變，存過就直接用。
+// - 景點示意圖（T23，存在 R2，網址含限時簽章）：依路徑（不含簽章）存，存過就直接用；
+//   存閱覽頁時一併把頁面上的示意圖縮圖存下來，離線打開景點卡也看得到。
 // - 其他請求一律照常連網，不經過快取（登入、Server Action、API、地圖等）。
 // - 登出時由頁面清除這裡存的所有資料（見 sign-out-button.tsx）。
 
 const PAGES = "tripworld-pages-v1";
 const STATIC = "tripworld-static-v1";
-const KNOWN = [PAGES, STATIC];
+const IMAGES = "tripworld-images-v1";
+const KNOWN = [PAGES, STATIC, IMAGES];
 const STATIC_LIMIT = 300;
+const IMAGES_LIMIT = 400;
+const ILLUSTRATION_URL = /https:\/\/[a-z0-9.-]+\.r2\.cloudflarestorage\.com\/[^"'\s\\<>]+-thumb\.webp\?[^"'\s\\<>]+/gi;
 const NETWORK_TIMEOUT_MS = 6000;
 
 // 成員的閱覽頁與訪客的分享頁（T19）。
@@ -36,6 +41,10 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (isIllustration(url)) {
+    event.respondWith(imageCacheFirst(request, url));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
@@ -63,8 +72,52 @@ function cacheablePage(response) {
 }
 
 async function savePage(url, response) {
+  const html = VIEW_PATH.test(url.pathname) ? await response.clone().text() : "";
   const cache = await caches.open(PAGES);
   await cache.put(pageKey(url), response);
+  if (html) await saveIllustrations(html);
+}
+
+function isIllustration(url) {
+  return url.protocol === "https:" && url.hostname.endsWith(".r2.cloudflarestorage.com") && url.pathname.includes("/illustrations/");
+}
+
+// 簽章每次不同，存放的鍵只看路徑。圖的內容不會變（檔名含亂數），存過就直接用。
+function imageKey(url) {
+  return url.origin + url.pathname;
+}
+
+async function imageCacheFirst(request, url) {
+  const cache = await caches.open(IMAGES);
+  const cached = await cache.match(imageKey(url));
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.ok || response.type === "opaque") await putImage(cache, url, response.clone());
+  return response;
+}
+
+async function putImage(cache, url, response) {
+  await cache.put(imageKey(url), response);
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - IMAGES_LIMIT))) await cache.delete(old);
+}
+
+// 頁面資料裡的網址可能經過 HTML 或 JSON 跳脫。
+async function saveIllustrations(html) {
+  const text = html.replace(/\\u0026/g, "&").replace(/&amp;/g, "&");
+  const urls = [...new Set(text.match(ILLUSTRATION_URL) || [])].slice(0, 150);
+  if (urls.length === 0) return;
+  const cache = await caches.open(IMAGES);
+  for (const href of urls) {
+    const url = new URL(href);
+    if (await cache.match(imageKey(url))) continue;
+    try {
+      const response = await fetch(href, { mode: "no-cors", credentials: "omit" });
+      if (response.ok || response.type === "opaque") await putImage(cache, url, response);
+    } catch {
+      // 沒網路或逾時：下次再存。
+    }
+  }
 }
 
 async function pageNetworkFirst(event, request, url) {

@@ -13,7 +13,8 @@
 | 3 | Neon | 資料庫 | 完成，已與 Vercel 連結 |
 | 4 | Google Cloud | Google 登入、地點驗證 | 完成（2026-11-30）；變數套用在正式與開發環境 |
 | 5 | Claude API | AI 模型與搜尋 | 完成（2026-12-01）；`ANTHROPIC_API_KEY` 已加入正式環境 |
-| 6 | Cloudflare | 照片與插畫儲存 | 待辦，里程碑三之前 |
+| 6 | Cloudflare | 照片與插畫儲存 | 已申請，R2 變數已設定到 Vercel（2026-12-09） |
+| 6b | OpenAI、Google Gemini | 示意插畫（T23） | 金鑰已設定到 Vercel（2026-12-09）；試產後選定一家 |
 | 7 | Open-Meteo | 天氣 | 免註冊 |
 
 ## 金鑰處理原則
@@ -131,7 +132,19 @@
 | `R2_SECRET_ACCESS_KEY` | 權杖的密鑰 |
 | `R2_BUCKET` | 儲存桶名稱，正式與開發環境分開 |
 
-- 儲存桶不公開，照片一律透過程式產生的限時網址存取。
+- 儲存桶不公開，照片與示意插畫一律透過程式產生的限時網址存取。程式以路徑式網址存取（`https://<帳戶編號>.r2.cloudflarestorage.com/<儲存桶>/…`），不需要設定 CORS。
+
+## 6b. 圖像生成服務（示意插畫）
+
+| 環境變數 | 內容 |
+|---|---|
+| `OPENAI_API_KEY` | OpenAI 的 API 金鑰 |
+| `GEMINI_API_KEY` | Google AI Studio（Gemini API）的 API 金鑰 |
+| `ILLUSTRATION_PROVIDER` | 採用哪一家：`openai` 或 `gemini`。未設定時用第一個有金鑰的（OpenAI 優先） |
+| `OPENAI_IMAGE_MODEL`、`GEMINI_IMAGE_MODEL` | 選用；服務改版時覆寫模型名稱（預設 `gpt-image-2`、`gemini-3.1-flash-image`） |
+
+- 試產：以管理者帳號開 `/admin/illustrations`，選一趟行程，兩家各畫幾個景點並排比較，再設定 `ILLUSTRATION_PROVIDER` 並重新部署。
+- 兩家都建議在主控台設每月用量上限。
 
 ## 7. Open-Meteo
 
@@ -143,7 +156,6 @@
 
 | 服務 | 時點 | 說明 |
 |---|---|---|
-| 圖像生成服務 | 里程碑二 | 以 B 風格試產後決定供應商，再申請 |
 | 自訂網域 | 展示階段 | 自用階段使用 Vercel 提供的網址即可 |
 | Vercel Pro、Open-Meteo 商業方案 | 展示階段 | 轉為公司對外展示時升級 |
 
@@ -157,6 +169,9 @@
 - [x] OAuth 同意畫面維持測試中，測試使用者已加入
 - [x] `ADMIN_EMAILS` 已加入 Vercel（正式與開發環境）
 - [ ] `CRON_SECRET` 已加入 Vercel（正式環境）
+- [x] R2 四個變數已加入 Vercel
+- [x] `OPENAI_API_KEY`、`GEMINI_API_KEY` 已加入 Vercel
+- [ ] 示意插畫試產後設定 `ILLUSTRATION_PROVIDER`
 - [ ] `VERCEL_TOKEN`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` 已加入 GitHub Actions Secrets（合併後清除預覽部署）
 - [ ] Claude API 已設每月支出上限，開發與正式金鑰分開
 - [ ] R2 儲存桶皆為不公開，權杖權限限定兩個桶

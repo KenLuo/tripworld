@@ -6,6 +6,8 @@ import type { Db } from "@/db/client";
 import { items, places, shareLinks, tipSections, transitLines, tripMembers, tripPlaces, trips, tripSegments, users } from "@/db/schema";
 
 import { addDays } from "@/bookings/arrangement";
+import { illustrationSetup } from "@/illustrations/config";
+import { illustrationsFor } from "@/illustrations/service";
 
 import { getTripView } from "./core";
 import { todayIn } from "./today";
@@ -281,6 +283,8 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
         .where(inArray(places.id, ids))
     : [];
   const placeOf = (id: string) => placeRows.find((p) => p.id === id);
+  const illustration = illustrationSetup();
+  const drawings = await illustrationsFor(db, [...uses.keys()], illustration.storage, illustration.active);
   const list = [...uses.entries()].map(([placeId, use]) => {
     const place = placeOf(placeId);
     const card = cards.find((c) => c.placeId === placeId) ?? null;
@@ -292,6 +296,8 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
       providerPlaceId: place?.provider === "google" ? (place.providerPlaceId ?? null) : null,
       city: use.cityPlaceId ? (placeOf(use.cityPlaceId)?.name ?? null) : null,
       dates: use.dates.sort(),
+      // 示意圖（T23）：限時簽章網址；畫面固定標示「示意圖」。
+      illustration: drawings.has(placeId) ? { url: drawings.get(placeId)!.url, thumbUrl: drawings.get(placeId)!.thumbUrl } : null,
       card: card && {
         area: card.area,
         isMustSee: card.isMustSee,
@@ -310,7 +316,11 @@ export async function getTripPlaceCards(db: Db, actor: Actor, tripId: string) {
   // 依第一次出現的日期排序，沒排進日子的放最後。
   list.sort((a, b) => (a.dates[0] ?? "9999").localeCompare(b.dates[0] ?? "9999") || a.name.localeCompare(b.name));
   return {
-    access: { canEdit: access.can("trip.edit"), canUseAi: access.can("trip.useAi") },
+    access: {
+      canEdit: access.can("trip.edit"),
+      canUseAi: access.can("trip.useAi"),
+      canIllustrate: access.can("trip.edit") && illustration.canGenerate,
+    },
     places: list,
   };
 }

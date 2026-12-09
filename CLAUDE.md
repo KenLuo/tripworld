@@ -28,13 +28,13 @@
 | 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
-已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）、Claude API（`@anthropic-ai/sdk` 1.15.0，模型 `claude-opus-5-5`，`src/ai/`）。Open-Meteo 天氣預報（`src/weather/`，不需金鑰）。已選定但尚未接入：Cloudflare R2。圖像生成服務待確認。理由與價格見 `docs/vendors.md`。
+已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）、Claude API（`@anthropic-ai/sdk` 1.15.0，模型 `claude-opus-5-5`，`src/ai/`）。Open-Meteo 天氣預報（`src/weather/`，不需金鑰）。Cloudflare R2（`src/storage/s3.ts`，自己簽章，不用 SDK）。圖像生成：OpenAI 與 Google Gemini 都接上（`src/illustrations/`，只用 fetch），試產後以 `ILLUSTRATION_PROVIDER` 選定。理由與價格見 `docs/vendors.md`。
 
 ## 目錄結構與各模組職責
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁）、`admin/invites`（邀請名單）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁）、`admin/invites`（邀請名單）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`）、標誌（`logo-art.ts` 為圖形唯一來源，四季版本依台灣日期自動切換；`logo.tsx`） |
@@ -59,6 +59,8 @@
 | `src/places/cities.ts` | 建立行程的城市：有金鑰時經地點服務，沒有時建為未驗證 |
 | `src/app/api/cron/purge-geo/` | 每日清除逾期座標（Vercel Cron，`CRON_SECRET`；驗證共用 `src/app/api/cron/authorize.ts`） |
 | `src/weather/` | 天氣預報（T20）：Open-Meteo 呼叫（`provider.ts`，位置用它自己的地名查詢，不用 Google 座標）、今天起七天內的日子與每趟每天上限（`service.ts`）、日期範圍（`window.ts`，畫面共用）；每日排程 `src/app/api/cron/weather/`，每日畫面「更新天氣」 |
+| `src/storage/s3.ts` | S3 相容儲存（R2）：上傳與限時簽章網址（AWS Signature V4）；環境變數 `R2_*` 不齊時停用 |
+| `src/illustrations/` | 景點示意插畫（T23）：兩家圖像服務（`provider.ts`）、提示詞、壓縮、每個地點只畫一次、每趟上限（`service.ts`）、設定（`config.ts`）；畫面在 `src/app/trips/[tripId]/places/illustrations.tsx`，管理者的試產比較在 `src/app/admin/illustrations/` |
 | `src/places/timezones.ts` | 依城市名稱判斷時區與英文名稱（常見旅遊城市對照表 `timezone-data.ts`） |
 | `src/places/airports.ts` | 出發地機場對照表；依連線位置推定預設機場（台灣為桃園） |
 | `src/trip/travel.ts` | 往返日期推算：離家日、抵達、搭回程、回到家 |
@@ -72,9 +74,9 @@
 | `neon.ts` | Neon CLI 的專案設定 |
 | `vercel.json` | 框架、區域、建置指令 |
 
-離線（T18）：`public/sw.js`（Service Worker，自己寫，不用套件）、`src/app/manifest.ts`、`src/app/_ui/service-worker.tsx`；登出與登入前清除手機上存的頁面。
+離線（T18）：`public/sw.js`（Service Worker，自己寫，不用套件；也存示意圖縮圖）、`src/app/manifest.ts`、`src/app/_ui/service-worker.tsx`；登出與登入前清除手機上存的頁面。
 
-尚不存在、之後才會建立的模組：里程碑二的示意插畫等（見 `docs/milestone-2.md`）。
+尚不存在、之後才會建立的模組：里程碑三的照片上傳等。
 
 ## 指令
 
