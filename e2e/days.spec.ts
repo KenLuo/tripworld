@@ -263,3 +263,35 @@ test("手機寬度：項目卡片的編輯與刪除直排在左側圖示下方�
   await edit.click();
   await expect(dayPanel(page).getByRole("button", { name: "儲存" })).toBeVisible();
 });
+
+test("手機寬度：交通備註字多時格子自動長高，整段都看得到", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+
+  await dayPanel(page).getByTestId("item").first().getByRole("button", { name: /^編輯「/ }).click();
+  const form = dayPanel(page).locator("form").filter({ has: page.getByRole("button", { name: "儲存" }) });
+  if ((await form.getByLabel("交通備註").count()) === 0) {
+    await form.getByRole("button", { name: "加一段交通" }).click();
+  }
+  const note = form.getByLabel("交通備註");
+  await note.fill("短");
+  const oneLine = (await note.boundingBox())!.height;
+
+  const long = "從廣島站南口出來後往左走到 4 號公車站，搭往宮島口方向的巴士約 25 分鐘，下車後步行 3 分鐘到渡輪碼頭";
+  await note.fill(long);
+  await expect.poll(async () => (await note.boundingBox())!.height).toBeGreaterThan(oneLine * 1.8);
+  // 內容不需捲動就完整顯示。
+  expect(await note.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await note.scrollIntoViewIfNeeded();
+  await evidence(page, "每日畫面：交通備註字多時格子自動展開");
+
+  // 按 Enter 不會換行，存的仍是一行。
+  await note.press("End");
+  await note.press("Enter");
+  await expect(note).toHaveValue(long);
+  await form.getByRole("button", { name: "儲存" }).click();
+  await expect(dayPanel(page).getByText(/宮島口方向的巴士/).first()).toBeVisible();
+});
