@@ -33,6 +33,7 @@
 | T | 12/02 | 合併後清除 Vercel 預覽部署（Claude Code 雲端工作階段） | 分支 `claude/ecstatic-wright-avmq6c` | #18 |
 | V | 12/08 | 交接更新；一鍵排整趟時超過 7 天的城市段拆批；里程碑二 T17 手機閱覽頁、T21 行程資訊頁（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #24 至 #31 |
 | W | 12/08 | 里程碑二 T18 離線：Service Worker、加入主畫面、離線提示（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #32 |
+| X | 12/09 | 里程碑二 T19 密碼分享（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #33 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -132,6 +133,11 @@
 | `src/app/trips/[tripId]/view/offline-notice.tsx` | 離線提示與恢復連線後自動更新 | W |
 | `src/app/manifest.ts`、`public/icons/` | 加入主畫面的設定與圖示 | W |
 | `e2e/offline.spec.ts` | 離線的端對端測試，1 項 | W |
+| `src/auth/share.ts`、`share.test.ts` | 密碼分享（T19）：密碼雜湊、解鎖與嘗試次數、訪客憑證的簽章；測試 8 項（5 項需要資料庫） | X |
+| `src/app/s/[slug]/` | 訪客的分享頁：輸入密碼、唯讀閱覽頁 | X |
+| `src/app/trips/[tripId]/share/` | 擁有者管理分享連結的畫面與 Server Action | X |
+| `drizzle/0012_share_link_label.sql` | 分享連結的名稱欄位 | X |
+| `e2e/share.spec.ts` | 密碼分享的端對端測試，1 項 | X |
 | `src/app/trips/[tripId]/tips/page.tsx`、`actions.ts`、`tip-sections.tsx` | 行程資訊頁（T21）：區塊的檢視、新增、修改、排序、刪除；`TipSectionView` 閱覽頁共用 | V |
 | `src/trip/tips.test.ts` | 行程資訊的核心邏輯與讀取，2 項（需要資料庫） | V |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |

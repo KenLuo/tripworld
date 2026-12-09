@@ -5,13 +5,14 @@ import { Suspense } from "react";
 import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { listTripArrangements } from "@/bookings/bookings";
-import { getTripPage } from "@/trip/read";
+import { getTripPage, listShareLinks } from "@/trip/read";
 import { tripTravelDates } from "@/trip/travel";
 
 import { ArrangementsPanel } from "../../_ui/arrangements-panel";
 import { TripHero } from "../trip-hero";
 import { AiSkeletonForm } from "./ai-skeleton-form";
 import { Members } from "./members";
+import { ShareLinks } from "./share/share-links";
 import { SegmentEditor } from "./segment-editor";
 import { TravelEditor } from "./travel-editor";
 
@@ -35,6 +36,7 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
   const page = await getTripPage(getDb(), actor, tripId);
   if (!page) notFound();
   const arrangements = await listTripArrangements(getDb(), actor, tripId);
+  const shares = page.access.canManageShare ? await listShareLinks(getDb(), actor, tripId) : null;
 
   return (
     <>
@@ -96,6 +98,7 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
                 />
               )}
               {page.access.canManageMembers && <Members tripId={page.trip.id} members={page.members} />}
+              {shares && <ShareLinks tripId={page.trip.id} links={shares} />}
             </>
           }
         />

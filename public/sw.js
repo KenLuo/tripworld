@@ -1,5 +1,5 @@
 // TripWorld 的 Service Worker（里程碑二 T18：離線）。
-// 只讓「帶出門看」的手機閱覽頁與行程列表在沒有網路時仍能打開，唯讀。
+// 只讓「帶出門看」的手機閱覽頁（含訪客的分享頁）與行程列表在沒有網路時仍能打開，唯讀。
 //
 // - 閱覽頁與行程列表（網頁）：先連網，連不上或太慢才用手機上存的那一份。
 //   存的是整頁，整趟行程的資料就在頁面裡（getTravelView 的那一份），切換日期不需要網路。
@@ -13,7 +13,8 @@ const KNOWN = [PAGES, STATIC];
 const STATIC_LIMIT = 300;
 const NETWORK_TIMEOUT_MS = 6000;
 
-const VIEW_PATH = /^\/trips\/[0-9a-f-]{36}\/view\/?$/i;
+// 成員的閱覽頁與訪客的分享頁（T19）。
+const VIEW_PATH = /^\/(trips\/[0-9a-f-]{36}\/view|s\/[A-Za-z0-9_-]{16,64})\/?$/i;
 const LIST_PATH = /^\/trips\/?$/;
 
 self.addEventListener("install", () => {
