@@ -24,7 +24,7 @@ export function RefreshGeoButton({ tripId, disabled }: { tripId: string; disable
 
 export type ChecklistItem = { id: string; label: string; detail?: string };
 
-/** 要靠人確認的項目。打勾只存在這支手機或電腦上；完成後記入 HANDOFF.md。 */
+/** 要靠人確認的項目。打勾只存在這支手機或電腦上。 */
 export function ManualChecklist({ tripId, items }: { tripId: string; items: ChecklistItem[] }) {
   const storageKey = `tripworld:preflight:${tripId}`;
   const [done, setDone] = useState<string[]>([]);
