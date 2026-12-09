@@ -41,9 +41,13 @@ test("密碼分享：擁有者建立連結，訪客輸入密碼後看得到行�
   await expect(view.getByTestId("add-unplanned")).toHaveCount(0);
   await expect(guest.getByText(/訂位代號/)).toHaveCount(0);
 
-  // 重新整理仍是訪客（憑證在 Cookie）
+  // 重新整理仍是訪客（憑證在 Cookie）；伺服器繪製與瀏覽器接手一致，沒有 hydration 錯誤
+  const errors: string[] = [];
+  guest.on("pageerror", (error) => errors.push(error.message));
   await guest.reload();
   await expect(view.getByTestId("travel-day-tab")).toHaveCount(6);
+  await guest.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
 
   // 擁有者停用後，訪客立即看不到
   await panel.getByTestId("share-link").filter({ hasText: "給爸媽" }).getByRole("button", { name: "停用" }).click();

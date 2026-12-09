@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ARRANGEMENT_KIND_LABEL } from "@/bookings/arrangement";
 import type { TripArrangement } from "@/bookings/bookings";
@@ -12,7 +12,7 @@ import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui
 import { CloudIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
-import { describeArrival, mapsLink, shortDate } from "../../format";
+import { describeArrival, mapsLink, shortDate, zonedDate, zonedDateTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
@@ -25,6 +25,17 @@ import { OutboxBanner, OutboxProvider, PendingUnplanned } from "./outbox-ui";
 // 只用伺服器給的一份資料畫面；離線時（T18）Service Worker 給的是手機上存的那一頁，資料一樣在頁面裡。
 
 const CARD_KINDS = new Set(["sight", "activity", "meal", "shopping"]);
+
+const noSubscribe = () => () => {};
+
+/** 伺服器繪製與瀏覽器接手（hydration）時為 false，之後為 true；依現在時間的內容只在之後顯示，避免兩邊對不上。 */
+function useHydrated() {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 export function TravelView({ data, initialDate, journalHref }: { data: TravelData; initialDate?: string; journalHref?: string }) {
   const dates = data.days.map((d) => d.date);
@@ -41,6 +52,7 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const hydrated = useHydrated();
   const day = data.days.find((d) => d.date === selected) ?? data.days[0];
   useEffect(() => {
     if (!day) return;
@@ -52,13 +64,14 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
   if (!day) {
     return <p className="mx-auto max-w-2xl px-4 py-10 text-muted">這趟行程還沒有排日子。</p>;
   }
-  const today = todayIn(data.trip.timezone);
+  // 「今天」依現在時間，伺服器與手機可能跨過午夜而不同，只在瀏覽器接手後標示。
+  const today = hydrated ? todayIn(data.trip.timezone) : null;
   const season = seasonOf(day.date, data.trip.timezone);
 
   return (
     <OutboxProvider data={data}>
       <div className={`${seasonClass(season)} mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-4 pb-16`} data-testid="travel-view">
-        <OfflineNotice generatedAt={data.generatedAt} />
+        <OfflineNotice generatedAt={data.generatedAt} timezone={data.trip.timezone} />
         <OutboxBanner />
 
         <header className="flex items-start justify-between gap-3">
@@ -105,7 +118,7 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
                 <CloudIcon size={16} />
                 {Math.round(day.weather.highC)}° / {Math.round(day.weather.lowC)}°・降雨 {day.weather.rainProbability}%
                 <span className="w-full text-xs text-muted">
-                  資料來源：{day.weather.provider}，取得於 {new Date(day.weather.fetchedAt).toLocaleDateString("zh-TW")}
+                  資料來源：{day.weather.provider}，取得於 {zonedDate(day.weather.fetchedAt, data.trip.timezone)}
                 </span>
               </p>
             )}
@@ -150,7 +163,7 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
         )}
 
         <p className="text-center text-xs text-muted" data-testid="travel-updated">
-          資料更新於 {new Date(data.generatedAt).toLocaleString("zh-TW")}
+          資料更新於 {zonedDateTime(data.generatedAt, data.trip.timezone)}（當地時間）
         </p>
       </div>
     </OutboxProvider>
@@ -166,7 +179,7 @@ function DayStrip({
 }: {
   days: TravelDay[];
   selected: string;
-  today: string;
+  today: string | null;
   timezone: string;
   onSelect: (date: string) => void;
 }) {
