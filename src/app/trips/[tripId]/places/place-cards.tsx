@@ -4,9 +4,9 @@ import { useMemo, useState, useTransition } from "react";
 
 import type { TripPlaceCard } from "@/trip/read";
 
-import { CameraIcon, ExternalIcon, PinIcon, PlusIcon, StarIcon } from "../../../_ui/icons";
+import { ExternalIcon, PinIcon, PlusIcon, StarIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
-import { mapsLink, photosLink, shortDate } from "../../format";
+import { mapsLink, shortDate } from "../../format";
 import { type CardInput, saveCardAction } from "./actions";
 import { CoverPhotoFigure, CoverPicker } from "./cover-photo";
 import { IllustrateAllButton, IllustrateButton, IllustrationFigure } from "./illustrations";
@@ -154,15 +154,6 @@ export function Card({
             {place.localName && place.localName !== place.name && <span>{place.localName}</span>}
             <a href={mapsLink(place)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-ink">
               <PinIcon size={12} /> 地圖
-            </a>
-            <a
-              href={photosLink(place)}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 underline underline-offset-2 hover:text-ink"
-              title="在 Google 地圖看這個地方的實景照片"
-            >
-              <CameraIcon size={12} /> 實景照片
             </a>
             {card?.website && (
               <a

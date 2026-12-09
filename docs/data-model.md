@@ -133,7 +133,7 @@ type PlaceLookup = {         // 查詢快取：同一段查詢文字只呼叫地
 
 - 地圖服務只用來確認地點存在並取得識別碼；其回傳的名稱、營業時間、評價、照片一律不寫入資料庫。
 - `geo` 是快取：排程每日清除 `fetchedAt` 超過 30 天者。手機離線資料中的座標同樣在 30 天後失效。
-- 地點頁連結與實景照片連結不保存，顯示時由 `providerPlaceId` 組成，一律導向該地圖服務。
+- 地點頁連結不保存，顯示時由 `providerPlaceId` 組成，一律導向該地圖服務。
 - 座標只能顯示在該地圖服務的地圖上，不可畫在其他圖資上。
 - 未驗證的地點沒有 `providerPlaceId` 與 `geo`，連結改以名稱搜尋。
 - 查詢方式：先以文字搜尋只取識別碼，再以識別碼查基本資料，避免使用計費較高的完整欄位搜尋。
@@ -681,7 +681,7 @@ type Quota = {
 | 時間「晚餐」「上午」 | `ItemTime` 時段型 |
 | 重點停靠點 | `Item.isKey` |
 | E4 Asok 轉 MRT Thailand Cultural Centre | `Arrival.legs` 兩段 |
-| 看實景照片 | 由 `Place.providerPlaceId` 組成的連結 |
+| 看實景照片 | 不另設連結；從地圖連結（由 `Place.providerPlaceId` 組成）前往地圖服務 |
 | 每日高低溫與降雨機率 | `WeatherSnapshot` |
 | 出發前提醒 | `TipSection` |
 

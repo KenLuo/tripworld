@@ -5,6 +5,7 @@ import { createDb } from "../src/db/client";
 import { lodgingAdvice, places } from "../src/db/schema";
 import { getTripView } from "../src/trip/core";
 import { e2eDatabaseUrl } from "./env";
+import { evidence } from "./evidence";
 
 // T11 景點卡與 T15 住宿建議（畫面部分）：在每日畫面原頁面打開並寫景點卡（含官網）、資料取得日期；
 // 住宿建議選一家加入行程；沒有設定 AI 時說明原因。
@@ -39,7 +40,10 @@ test("每日畫面：在原頁面打開景點卡並撰寫，官網與內文網�
   const card = dialog.getByRole("article", { name: "貝倫塔" });
   await expect(card).toContainText("還沒有景點卡");
   expect(page.url()).toBe(url);
-  await expect(card.getByRole("link", { name: "實景照片" })).toHaveAttribute("href", /google\.com\/maps/);
+  // 只留「地圖」連結，不再有「實景照片」按鈕（#86）
+  await expect(card.getByRole("link", { name: "地圖" })).toHaveAttribute("href", /google\.com\/maps/);
+  await expect(card.getByRole("link", { name: "實景照片" })).toHaveCount(0);
+  await evidence(page, "景點卡：只留「地圖」連結，「實景照片」按鈕已拿掉");
 
   await card.getByRole("button", { name: "編輯「貝倫塔」的景點卡" }).click();
   await card.getByLabel("一句話簡介").fill("大航海時代的河口堡壘");
