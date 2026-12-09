@@ -129,7 +129,9 @@
 | `src/app/trips/drafts/` | 行程草案頁（卡片編輯、請 AI 修改、版本、建立行程）與其 Server Action | P |
 | `src/app/trips/[tripId]/` | 行程頁：城市段編輯（`segment-editor.tsx`）、成員（`members.tsx`） | J |
 | `src/app/trips/actions.ts` | 行程畫面的 Server Action | J |
-| `src/app/trips/format.ts` | 日期與交通的顯示格式 | J |
+| `src/app/trips/format.ts` | 日期與交通的顯示格式；時間點以指定時區自己組字串（`zonedDateTime`、`zonedDate`、`zonedMonthDayTime`、`zonedTime`），伺服器與瀏覽器一致 | J、#418 修正 |
+| `src/app/trips/format.test.ts` | 顯示格式的單元測試，4 項 | #418 修正 |
+| `e2e/hydration.ts` | 端對端測試共用：以台北時區手機直接打開頁面，不得有 pageerror | #418 修正 |
 | `src/trip/read.ts` | 畫面用的讀取查詢 | J |
 | `src/trip/travel-view.ts`、`src/trip/travel-view.test.ts`、`src/trip/today.ts` | 手機閱覽頁的整趟資料（依權限過濾、不含座標）與今天的判斷；測試 5 項（4 項需要資料庫） | V |
 | `src/app/trips/[tripId]/view/page.tsx`、`travel-view.tsx` | 手機閱覽頁（T17） | V |
@@ -283,7 +285,7 @@
 | `src/wishes/wishes.test.ts` | 願望清單測試，4 項（3 項需要資料庫） | M |
 | `src/app/wishes/` | 願望清單頁、Server Action | M |
 | `e2e/wishes.spec.ts` | 願望清單端對端測試，1 項 | M |
-| `e2e/view.spec.ts` | 手機閱覽頁端對端測試，1 項 | V |
+| `e2e/view.spec.ts` | 手機閱覽頁端對端測試，2 項（含直接打開沒有 hydration 錯誤） | V、#418 修正 |
 | `e2e/tips.spec.ts` | 行程資訊頁端對端測試，1 項 | V |
 
 ## 4.8 地點服務
@@ -321,7 +323,7 @@
 | `src/app/trips/[tripId]/days/actions.ts` | 每日畫面的 Server Action | K |
 | `src/app/trips/[tripId]/days/periods.ts`、`kinds.tsx` | 時段分組、項目類型 | K |
 | `src/app/trips/[tripId]/days/periods.test.ts` | 時段分組測試，3 項 | K |
-| `e2e/days.spec.ts` | 每日畫面端對端測試，2 項（U 加入拖到別的時段） | K、U |
+| `e2e/days.spec.ts` | 每日畫面端對端測試（U 加入拖到別的時段；#418 修正加入天氣取得時間沒有 hydration 錯誤） | K、U、#418 修正 |
 
 ## 5. 行程核心邏輯
 

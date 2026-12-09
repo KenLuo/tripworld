@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Change } from "@/proposals/describe";
 
 import { LinkedText } from "../../../_ui/linked-text";
-import { usageText } from "../../format";
+import { usageText, zonedMonthDayTime } from "../../format";
 import type { ProposalView } from "./view";
 
 // 一份待決定的提案：逐項勾選後採用或全部拒絕。「AI 提案」分頁與卡片上的 AI 諮詢共用。
@@ -24,11 +24,12 @@ export const STATUS_LABEL = {
   rejected: "已拒絕",
 } as const;
 
-export const when = (iso: string) =>
-  new Date(iso).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+/** 提案的時間，以行程時區顯示（伺服器繪製與瀏覽器一致）。 */
+export const when = (iso: string, timezone: string) => zonedMonthDayTime(iso, timezone);
 
 export function ProposalReview({
   proposal,
+  timezone,
   canDecide,
   busy,
   onAccept,
@@ -36,6 +37,8 @@ export function ProposalReview({
   compact = false,
 }: {
   proposal: ProposalView;
+  /** 行程的時區，時間依它顯示。 */
+  timezone: string;
   canDecide: boolean;
   busy: boolean;
   onAccept: (indexes: number[]) => void;
@@ -57,7 +60,7 @@ export function ProposalReview({
       <div>
         {!compact && (
           <p className="text-xs text-muted">
-            {STATUS_LABEL[proposal.status]}・{when(proposal.createdAt)}
+            {STATUS_LABEL[proposal.status]}・{when(proposal.createdAt, timezone)}
             {proposal.prompt && `・你問：「${proposal.prompt}」`}
           </p>
         )}

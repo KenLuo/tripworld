@@ -98,7 +98,7 @@ async function TripContent({ params }: { params: PageProps<"/trips/[tripId]">["p
                 />
               )}
               {page.access.canManageMembers && <Members tripId={page.trip.id} members={page.members} />}
-              {shares && <ShareLinks tripId={page.trip.id} links={shares} />}
+              {shares && <ShareLinks tripId={page.trip.id} timezone={page.trip.timezone} links={shares} />}
               {page.access.canExport && (
                 <section className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-5">
                   <h2 className="text-lg font-medium">出發前檢查與備份</h2>

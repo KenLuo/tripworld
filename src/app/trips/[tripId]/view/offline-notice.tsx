@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { zonedDateTime } from "../../format";
+
 // 離線提示（T18）：沒有網路時說明畫面是哪個時間存下的資料；網路恢復時自動更新，
 // 並請 Service Worker 重新存一份最新的頁面。
 
@@ -17,7 +19,7 @@ function subscribe(onChange: () => void) {
   };
 }
 
-export function OfflineNotice({ generatedAt }: { generatedAt: string }) {
+export function OfflineNotice({ generatedAt, timezone }: { generatedAt: string; timezone: string }) {
   const router = useRouter();
   const online = useSyncExternalStore(
     subscribe,
@@ -36,7 +38,7 @@ export function OfflineNotice({ generatedAt }: { generatedAt: string }) {
   if (online) return null;
   return (
     <p role="status" className="rounded-2xl border border-line bg-card px-4 py-3 text-sm" data-testid="travel-offline">
-      目前沒有網路，顯示的是 {new Date(generatedAt).toLocaleString("zh-TW")} 存下的資料。恢復連線後會自動更新。
+      目前沒有網路，顯示的是 當地時間 {zonedDateTime(generatedAt, timezone)} 存下的資料。恢復連線後會自動更新。
     </p>
   );
 }

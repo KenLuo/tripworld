@@ -1,4 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { Pool } from "pg";
+
+import { e2eDatabaseUrl } from "./env";
+import { expectCleanLoad } from "./hydration";
 
 // 里程碑二 T19：密碼分享。擁有者建立連結，沒有帳號的訪客輸入密碼後唯讀；輸錯有次數限制；停用後失效。
 
@@ -41,9 +45,13 @@ test("密碼分享：擁有者建立連結，訪客輸入密碼後看得到行�
   await expect(view.getByTestId("add-unplanned")).toHaveCount(0);
   await expect(guest.getByText(/訂位代號/)).toHaveCount(0);
 
-  // 重新整理仍是訪客（憑證在 Cookie）
+  // 重新整理仍是訪客（憑證在 Cookie）；伺服器繪製與瀏覽器接手一致，沒有 hydration 錯誤
+  const errors: string[] = [];
+  guest.on("pageerror", (error) => errors.push(error.message));
   await guest.reload();
   await expect(view.getByTestId("travel-day-tab")).toHaveCount(6);
+  await guest.waitForLoadState("networkidle");
+  expect(errors).toEqual([]);
 
   // 擁有者停用後，訪客立即看不到
   await panel.getByTestId("share-link").filter({ hasText: "給爸媽" }).getByRole("button", { name: "停用" }).click();
@@ -51,4 +59,15 @@ test("密碼分享：擁有者建立連結，訪客輸入密碼後看得到行�
   await guest.reload();
   await expect(guest.getByTestId("share-unavailable")).toContainText("不存在或已停用");
   await guestContext.close();
+
+  // 輸錯太多次的暫停時間以行程時區顯示：伺服器（UTC）與手機（台北）繪製一致，沒有 hydration 錯誤
+  const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+  try {
+    await pool.query("update share_link set locked_until = now() + interval '15 minutes' where trip_id = $1", [tripId]);
+  } finally {
+    await pool.end();
+  }
+  await expectCleanLoad(browser, `/trips/${tripId}`, async (trip) => {
+    await expect(trip.getByTestId("share-link").filter({ hasText: "給爸媽" })).toContainText(/暫停到 \d{2}:\d{2}（當地時間）/);
+  });
 });

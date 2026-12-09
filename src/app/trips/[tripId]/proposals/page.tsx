@@ -57,6 +57,7 @@ async function Content({ params }: { params: PageProps<"/trips/[tripId]/proposal
         )}
         <ProposalList
           tripId={tripId}
+          timezone={page.trip.timezone}
           proposals={proposals}
           canDecide={access.can("trip.edit")}
           canAskAlternative={access.can("trip.useAi") && proposals.some((r) => r.scope === "trip")}

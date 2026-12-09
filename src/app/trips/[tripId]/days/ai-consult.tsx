@@ -14,12 +14,14 @@ import type { ProposalView } from "../proposals/view";
 // 這是修改既有內容，所以 AI 的建議直接顯示在卡片下方，勾選確認後才寫入。
 export function AiConsult({
   tripId,
+  timezone,
   itemId,
   title,
   onClose,
   onAccepted,
 }: {
   tripId: string;
+  timezone: string;
   itemId: string;
   title: string;
   onClose: () => void;
@@ -37,6 +39,7 @@ export function AiConsult({
         <ProposalReview
           compact
           proposal={proposal}
+          timezone={timezone}
           canDecide
           busy={deciding}
           onAccept={(indexes) =>
