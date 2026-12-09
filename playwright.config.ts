@@ -22,8 +22,12 @@ export default defineConfig({
     command: `npx next start -p ${E2E_PORT}`,
     port: E2E_PORT,
     reuseExistingServer: false,
-    // 假 R2 的上傳與刪除（照片，里程碑三 T27）由 e2e/fake-r2.mjs 在伺服器端回應成功。
-    env: { ...serverEnv(), NODE_OPTIONS: `--import ${resolve("e2e/fake-r2.mjs")}` },
+    // 假 R2 的上傳與刪除（照片，里程碑三 T27）由 e2e/fake-r2.mjs 在伺服器端回應成功；
+    // 回饋建立 GitHub issue 由 e2e/fake-github.mjs 回應。
+    env: {
+      ...serverEnv(),
+      NODE_OPTIONS: `--import ${resolve("e2e/fake-r2.mjs")} --import ${resolve("e2e/fake-github.mjs")}`,
+    },
     timeout: 60_000,
   },
 });

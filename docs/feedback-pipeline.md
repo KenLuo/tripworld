@@ -1,6 +1,6 @@
 # 回饋自動開發流程規格
 
-狀態：規格定案（2026-12-09），尚未實作。
+狀態：規格定案（2026-12-09）。步驟 1（畫面回饋建立 issue）已實作；步驟 2（AI 開發 workflow）、步驟 3（端對端驗證）尚未開始。
 
 ## 1. 目的
 
@@ -20,7 +20,7 @@
 
 ## 3. 回饋輸入（App 端）
 
-- 回饋按鈕只對擁有者顯示。權限經 `src/auth/permissions.ts` 新增 `feedback.create`，伺服器端同樣檢查。
+- 回饋按鈕只對系統擁有者顯示。「擁有者」指管理者（`ADMIN_EMAILS`），不是行程的擁有者角色：家人自己建立行程也會成為那趟的擁有者。權限為 `src/auth/permissions.ts` 的 `assertCanSendFeedback`，伺服器端同樣檢查。
 - 第一版不開放同行編輯者與訪客。開放前必須加上「擁有者手動加標籤才放行」的閘門；訪客端還要加防濫用機制。
 - 欄位：
 
@@ -35,7 +35,8 @@
 | 環境 | 自動 | production 或 preview，對應標籤 `env:*` |
 
 - 不附截圖（第二版再評估），不帶訂位代號、行程內容等資料進 GitHub。
-- 憑證：`GITHUB_FEEDBACK_TOKEN`，fine-grained personal access token，只開本 repo 的 Issues 讀寫。只從環境變數讀取。
+- 憑證：`GITHUB_FEEDBACK_TOKEN`，fine-grained personal access token，只開本 repo 的 Issues 讀寫。只從環境變數讀取。設定方式見 `docs/setup-guide.md` 1.1。
+- 只有正式環境（`VERCEL_ENV=production`）送出的回饋自動加 `ai:ready`；本機開發送出的只建立 issue，不自動開工。
 
 ## 4. 標籤
 
