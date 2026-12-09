@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { authClient } from "@/auth/client";
 
+import { clearOfflineData } from "../_ui/service-worker";
+
 export function SignInButton() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +17,8 @@ export function SignInButton() {
         onClick={async () => {
           setPending(true);
           setError(null);
+          // 換人登入前清掉手機上存的行程頁面（前一位沒有登出、登入已過期的情況）。
+          await clearOfflineData().catch(() => undefined);
           try {
             const result = await authClient.signIn.social({
               provider: "google",
