@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { shortDate } from "@/app/trips/format";
 
+import { evidence } from "./evidence";
 import { loadLongTrip } from "./long-trip";
 
 // 里程碑二 T22：長行程的瀏覽。以驗收旅行的規模（26 天、6 個城市段、130 個項目、60 張景點卡）在手機尺寸檢查：
@@ -27,13 +28,22 @@ test.beforeAll(async () => {
   tripId = await loadLongTrip();
 });
 
-async function reach(page: Page, scope: ReturnType<Page["getByTestId"]>, tabId: string, dateId: string, day: (typeof DAYS)[number]) {
+async function reach(
+  page: Page,
+  scope: ReturnType<Page["getByTestId"]>,
+  tabId: string,
+  dateId: string,
+  day: (typeof DAYS)[number],
+  { swipe = false } = {},
+) {
   // 城市全部顯示在畫面內，不需捲動
   const city = scope.getByTestId("city-jump").filter({ hasText: day.city });
   await expect(city).toBeInViewport();
   await city.click();
   await expect(city).toHaveAttribute("aria-current", "true");
   const tab = scope.getByTestId(tabId).filter({ hasText: day.label });
+  // 每日畫面的日期列左右滑動（#100），城市的後幾天可能要滑一下才看得到
+  if (swipe) await tab.scrollIntoViewIfNeeded();
   await expect(tab).toBeInViewport();
   await tab.click();
   await expect(scope.getByTestId(dateId)).toHaveText(day.label);
@@ -58,8 +68,21 @@ test("長行程的每日畫面：後段的日子兩下就到；景點總覽可�
   const main = page.getByRole("main");
   await expect(main.getByTestId("day-date")).toBeVisible();
   for (const index of [25, 17, 9, 14]) {
-    await reach(page, main, "day-tab", "day-date", DAYS[index]);
+    await reach(page, main, "day-tab", "day-date", DAYS[index], { swipe: true });
   }
+
+  // #100：日期列不換行，一個城市 6 天排成一列左右滑動
+  await main.getByTestId("city-jump").filter({ hasText: "里斯本" }).click();
+  const tabs = main.getByTestId("day-tab").filter({ visible: true });
+  await expect(tabs).toHaveCount(6);
+  const tops = await tabs.evaluateAll((list) => list.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  const list = main.getByTestId("day-tabs");
+  expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await evidence(page, "每日畫面：長行程的日期排成一列，左右滑動");
+  await list.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
+  await expect(tabs.last()).toBeInViewport();
+  await evidence(page, "每日畫面：日期列滑到最右邊");
 
   await page.goto(`/trips/${tripId}/places`);
   const cards = page.getByRole("main").getByTestId("place-card");
