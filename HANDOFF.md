@@ -108,7 +108,7 @@
 ### 已決定（2026-11-30）
 
 - 邀請名單由擁有者自己在網站上加入（`/admin/invites`）。第一位管理者以 `ADMIN_EMAILS` 指定。
-- Google 登入的變數只套用到正式與開發環境；預覽環境一律為未登入。要在預覽環境測登入，需要另外處理重新導向網址：待確認（Better Auth 有 OAuth 代理外掛可用，尚未實測）。
+- 預覽網址的 Google 登入經正式網站代轉（Better Auth `oAuthProxy`，`OAUTH_PROXY_SECRET`），2026-12-10 實測可用。登入失敗會回到登入頁並顯示錯誤代碼；排查時正式與預覽網址各開 `/api/health/auth`，比對密碼指紋，步驟見 `docs/setup-guide.md`「預覽網址登入」。
 
 - 保留舊行程的日文副標：`day_variant`、`tip_section` 新增 `local_title` 欄位（遷移檔 `0001_local_title`，合併後部署時自動套用）。
 
