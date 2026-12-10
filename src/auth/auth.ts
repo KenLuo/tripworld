@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { addOAuthServerContext, APIError, createAuthMiddleware, getOAuthState } from "better-auth/api";
@@ -183,6 +185,40 @@ export function resolveAuthUrls(env: Env) {
     };
   }
   return { baseURL: productionURL, trustedOrigins: [] as string[], oauthProxy };
+}
+
+/**
+ * 預覽部署的登入設定缺了什麼。缺了代轉設定時，預覽網址的登入會以正式網址為準：
+ * Google 回到正式網站後找不到登入狀態（`state_mismatch`），看不出是預覽環境沒設定。
+ * 回傳可直接顯示的說明；設定完整或不是預覽部署時為 null。
+ */
+export function previewAuthProblem(env: Env): string | null {
+  if (env.VERCEL_ENV !== "preview") return null;
+  if (!env.OAUTH_PROXY_SECRET?.trim()) {
+    return "預覽環境讀不到 OAUTH_PROXY_SECRET：請在 Vercel 的 Preview 環境變數加入（與 Production 相同），並重新部署這個預覽網址";
+  }
+  if (!env.VERCEL_BRANCH_URL) {
+    return "預覽環境讀不到 VERCEL_BRANCH_URL：請在 Vercel 開啟「Automatically expose System Environment Variables」並重新部署";
+  }
+  return null;
+}
+
+/**
+ * 登入設定的檢查結果，供 `/api/health/auth` 比對正式與預覽環境。
+ * 代轉密碼只給指紋（SHA-256 的前 8 碼），兩邊相同才代表密碼一致；不輸出密碼本身。
+ */
+export function authDiagnostics(env: Env) {
+  const urls = resolveAuthUrls(env);
+  const secret = env.OAUTH_PROXY_SECRET?.trim();
+  return {
+    environment: env.VERCEL_ENV ?? "local",
+    configured: REQUIRED_ENV.every((name) => !!env[name]),
+    siteURL: urls.baseURL,
+    productionURL: env.BETTER_AUTH_URL ?? null,
+    oauthProxy: !!urls.oauthProxy,
+    proxySecretFingerprint: secret ? createHash("sha256").update(secret).digest("hex").slice(0, 8) : null,
+    problem: previewAuthProblem(env),
+  };
 }
 
 /** 應用程式使用的登入服務。第一次使用時才讀取環境變數，建置階段不需要金鑰。 */

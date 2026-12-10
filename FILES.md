@@ -80,6 +80,7 @@
 | `src/app/page.tsx` | 首頁：登入狀態、我的行程與邀請名單連結 | A 建立，I、J、AA 修改 |
 | `src/app/globals.css` | 全域樣式與字型設定 | A |
 | `src/app/api/health/db/route.ts` | 資料庫連線檢查端點 | A |
+| `src/app/api/health/auth/route.ts` | 登入設定檢查端點：代轉是否啟用、密碼指紋、預覽缺的設定 | A |
 | `public/favicon.ico` | 只給直接索取 `/favicon.ico` 的程式的備用圖示（不隨季節變） | A 建立，AA 更換並移出 `src/app/` |
 | `src/app/brand/[file]/route.tsx` | 網站與主畫面圖示（`icon.svg`、32／180／192／512px、maskable），網址固定、內容依當天季節產生，快取一小時 | AA |
 | `public/file.svg`、`globe.svg`、`next.svg`、`vercel.svg`、`window.svg` | 範本預設圖檔，未使用 | A |
