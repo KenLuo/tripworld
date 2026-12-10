@@ -7,25 +7,31 @@ name: 清除預覽部署
 on:
   pull_request:
     types: [closed]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 要清除預覽部署的分支名稱
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: cleanup-preview-${{ github.head_ref }}
+  group: cleanup-preview-${{ github.head_ref || inputs.branch }}
   cancel-in-progress: false
 
 jobs:
   cleanup:
     # 只處理已合併、且來自本程式庫的分支（外部分叉拿不到 Secrets）。
-    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+    # 手動執行時直接處理指定的分支。
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      BRANCH: ${{ github.head_ref }}
+      BRANCH: ${{ github.head_ref || inputs.branch }}
     steps:
       - name: 檢查 Secrets
         run: |
@@ -35,6 +41,38 @@ jobs:
               exit 1
             fi
           done
+
+      # 本程式庫公開，紀錄任何人都看得到：只印 HTTP 狀態與錯誤代碼，不印任何 ID 或權杖。
+      - name: 檢查 Vercel 權杖與專案設定
+        run: |
+          set -uo pipefail
+          api() { curl -sS -o /tmp/resp.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com$1"; }
+          code=$(api /v2/user)
+          echo "權杖本身（/v2/user）：HTTP $code"
+          if [ "$code" != 200 ]; then
+            echo "::error::VERCEL_TOKEN 無效或已過期（HTTP $code，$(jq -r '.error.code // "-"' /tmp/resp.json)）"
+            exit 1
+          fi
+          case "$VERCEL_ORG_ID" in
+            team_*) echo "VERCEL_ORG_ID 格式：team_ 開頭" ;;
+            *) echo "VERCEL_ORG_ID 格式：不是 team_ 開頭（個人帳號 ID）" ;;
+          esac
+          case "$VERCEL_PROJECT_ID" in
+            prj_*) echo "VERCEL_PROJECT_ID 格式：prj_ 開頭" ;;
+            *) echo "::warning::VERCEL_PROJECT_ID 不是 prj_ 開頭，可能填成專案名稱" ;;
+          esac
+          code=$(api "/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
+          echo "以 VERCEL_ORG_ID 查專案：HTTP $code（$(jq -r '.error.code // "ok"' /tmp/resp.json)）"
+          if [ "$code" != 200 ]; then
+            code2=$(api "/v9/projects/$VERCEL_PROJECT_ID")
+            echo "不指定 teamId 查專案：HTTP $code2（$(jq -r '.error.code // "ok"' /tmp/resp.json)）"
+            if [ "$code2" = 200 ]; then
+              echo "::error::專案在權杖的預設範圍找得到，但 VERCEL_ORG_ID 不對：請改成 .vercel/project.json 的 orgId"
+            else
+              echo "::error::找不到專案：VERCEL_PROJECT_ID 錯誤，或權杖的 Scope 不含專案所在的團隊"
+            fi
+            exit 1
+          fi
 
       - name: 安裝 Vercel CLI
         run: npm install --global vercel@66.2.0
