@@ -197,6 +197,34 @@ test("每日畫面匯入確認信：自己填一筆最後一天的送機，核�
   await expect(titles(page).filter({ hasText: "送機 尾道飯店 → 廣島機場" })).toBeVisible();
 });
 
+test("手機寬度：匯入確認信與請 AI 排行程放在同一排", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+
+  const tools = dayPanel(page).getByTestId("day-tools");
+  const importButton = tools.getByRole("button", { name: /匯入確認信/ });
+  const aiButton = tools.getByRole("button", { name: "請 AI 排行程" });
+  await expect(importButton).toBeVisible();
+  await expect(aiButton).toBeVisible();
+  const [importBox, aiBox] = await Promise.all([importButton.boundingBox(), aiButton.boundingBox()]);
+  // 兩個按鈕垂直置中對齊在同一排，AI 按鈕在右邊。
+  expect(Math.abs(importBox!.y + importBox!.height / 2 - (aiBox!.y + aiBox!.height / 2))).toBeLessThan(4);
+  expect(aiBox!.x).toBeGreaterThanOrEqual(importBox!.x + importBox!.width);
+  await tools.scrollIntoViewIfNeeded();
+  await evidence(page, "每日畫面：匯入確認信與請 AI 排行程在同一排");
+
+  // 展開 AI 面板時佔滿整行，匯入確認信仍在上方。
+  await aiButton.click();
+  const panel = dayPanel(page).getByRole("region", { name: "請 AI 排行程" });
+  await expect(panel).toBeVisible();
+  const [toolsBox, panelBox, importAfter] = await Promise.all([tools.boundingBox(), panel.boundingBox(), importButton.boundingBox()]);
+  expect(Math.abs(panelBox!.width - toolsBox!.width)).toBeLessThan(2);
+  expect(panelBox!.y).toBeGreaterThanOrEqual(importAfter!.y + importAfter!.height);
+});
+
 test("未排入：貼上地圖連結由 AI 填寫；沒有設定 AI 服務時說明原因", async ({ page }) => {
   await page.goto("/trips/new");
   await page.getByRole("tab", { name: "我自己安排" }).click();
