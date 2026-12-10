@@ -61,7 +61,8 @@
   - `VERCEL_TOKEN`：Vercel 後台 Account Settings → Tokens 建立，範圍選本專案所在的帳號或團隊，建議設到期日。
   - `VERCEL_ORG_ID`、`VERCEL_PROJECT_ID`：本機執行 `vercel link` 後，在 `.vercel/project.json` 的 `orgId`、`projectId`；或在 Vercel 專案的 Settings → General 查到 Project ID，帳號的 Settings 查到 Team／User ID。
   - 未設定時這個工作會失敗並標示缺少哪一個，不影響 CI 與部署。
-  - 2026-12-09 查到這個工作每次都回報 `Project not found`：三個值至少有一個不對，或權杖範圍不含本專案所在的帳號或團隊。
+  - 2026-12-09 查到這個工作每次都回報 `Project not found`：三個值至少有一個不對，或權杖範圍不含本專案所在的帳號或團隊。2026-12-10 仍失敗，訊息改為 `Could not retrieve Project Settings`，自 12-02 起沒有成功過。
+- **刪除已合併的分支**：`.github/workflows/delete-merged-branches.yml`，不需要 Secrets。Neon 整合在 Git 分支刪除後才清除對應的預覽資料庫分支（依 Neon 後台「自動刪除過時分支」設定），AI 自動合併的 `ai/*` 分支不會被 GitHub 自動刪除，所以由這個工作每小時清除；也可在 GitHub Actions 手動執行。
 - **正式環境定時部署**（2026-12-10 起）：`.github/workflows/deploy-production.yml` 每天台灣時間 12:00、18:00、23:00 呼叫 Deploy Hook；`main` 自上次部署後沒有新 commit 就略過。設定方式：
   1. Vercel 專案 Settings → Git → Deploy Hooks，名稱填 `scheduled-production`，分支填 `main`，建立後複製網址。
   2. GitHub 程式庫 Settings → Secrets and variables → Actions 新增 `VERCEL_DEPLOY_HOOK_URL`，值為上述網址。網址等同部署權限，不要貼到對話、issue 或文件。
