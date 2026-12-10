@@ -135,9 +135,29 @@ export function routeStops<P extends RoutePlace>(places: readonly (P | null)[]) 
 /**
  * Google 地圖的路線連結（多個地點依序串起來）：第一個是起點、最後一個是終點，中間是中途點。
  * 已驗證的地點附上識別碼，其餘以名稱搜尋；連結每次顯示時組成，不保存（地圖服務條款）。
+ * 只有兩個地點時直接指定大眾運輸；Google 地圖的多站路線不支援大眾運輸，中途點多時不指定交通方式，
+ * 改由 `transitLegs` 提供逐段的大眾運輸連結。
  */
 export function routeLink(stops: readonly RoutePlace[]) {
   if (stops.length < 2) return null;
+  if (stops.length === 2) return transitLink(stops[0], stops[1]);
+  return directionsLink(stops);
+}
+
+/** 兩個地點之間、指定大眾運輸的 Google 地圖路線連結。 */
+export function transitLink(from: RoutePlace, to: RoutePlace) {
+  return directionsLink([from, to], "transit");
+}
+
+/** 路線逐段拆開（A→B、B→C…），每段附大眾運輸的 Google 地圖連結。 */
+export function transitLegs<P extends RoutePlace>(stops: readonly P[]) {
+  return stops.slice(1).map((to, index) => {
+    const from = stops[index];
+    return { from, to, href: transitLink(from, to) };
+  });
+}
+
+function directionsLink(stops: readonly RoutePlace[], travelMode?: "transit") {
   const idOf = (p: RoutePlace) => (p.verified && p.providerPlaceId ? p.providerPlaceId : "");
   const origin = stops[0];
   const destination = stops[stops.length - 1];
@@ -150,5 +170,6 @@ export function routeLink(stops: readonly RoutePlace[]) {
     // 中途點的識別碼要與名稱一一對應，有任何一個沒有識別碼就全部只用名稱。
     if (waypoints.every(idOf)) params.push(`waypoint_place_ids=${waypoints.map((p) => encodeURIComponent(idOf(p))).join("%7C")}`);
   }
+  if (travelMode) params.push(`travelmode=${travelMode}`);
   return `https://www.google.com/maps/dir/?${params.join("&")}`;
 }

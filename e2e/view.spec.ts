@@ -104,16 +104,39 @@ test("手機閱覽頁：當天的地點依序串成 Google 地圖路線", async 
   await expect(view(page).getByTestId("travel-date")).toHaveText("6/5（五）");
   const route = view(page).getByTestId("travel-day").getByTestId("travel-route").first();
   await expect(route).toBeVisible();
-  await expect(route).toHaveText(/在 Google 地圖看路線（\d+ 個地點）/);
+  await expect(route).toHaveText(/地圖看路線（\d+ 站）/);
   await expect(route).toHaveAttribute("target", "_blank");
 
   // 起點、中途點、終點的數量與按鈕上的地點數一致
   const href = new URL((await route.getAttribute("href"))!);
   expect(href.origin + href.pathname).toBe("https://www.google.com/maps/dir/");
-  const count = Number((await route.textContent())!.match(/（(\d+) 個地點）/)![1]);
+  const count = Number((await route.textContent())!.match(/（(\d+) 站）/)![1]);
   const waypoints = href.searchParams.get("waypoints")?.split("|") ?? [];
   expect(href.searchParams.get("origin")).toBeTruthy();
   expect(href.searchParams.get("destination")).toBeTruthy();
   expect(waypoints.length + 2).toBe(count);
-  await evidence(page, "手機閱覽頁：當天行程上方的「在 Google 地圖看路線」按鈕");
+
+  // 看路線與大眾運輸在同一行
+  const legs = view(page).getByTestId("travel-day").getByTestId("travel-transit-legs").first();
+  const summary = legs.locator("summary");
+  await expect(summary).toHaveText(/大眾運輸/);
+  const routeBox = (await route.boundingBox())!;
+  const summaryBox = (await summary.boundingBox())!;
+  expect(Math.abs(routeBox.y - summaryBox.y)).toBeLessThan(4);
+  expect(summaryBox.x).toBeGreaterThan(routeBox.x + routeBox.width);
+  await evidence(page, "手機閱覽頁：「地圖看路線」與「大眾運輸」放在同一行");
+
+  // 大眾運輸是下拉選單，逐段列出（Google 地圖的多站路線不支援大眾運輸）
+  await summary.click();
+  await expect(legs).toContainText(`分段搭大眾運輸（${count - 1} 段）`);
+  const legLinks = legs.getByTestId("travel-transit-leg");
+  await expect(legLinks).toHaveCount(count - 1);
+  await expect(legLinks.first()).toHaveAttribute("target", "_blank");
+  const first = new URL((await legLinks.first().getAttribute("href"))!);
+  expect(first.searchParams.get("travelmode")).toBe("transit");
+  expect(first.searchParams.get("origin")).toBe(href.searchParams.get("origin"));
+  expect(first.searchParams.has("waypoints")).toBe(false);
+  const last = new URL((await legLinks.last().getAttribute("href"))!);
+  expect(last.searchParams.get("destination")).toBe(href.searchParams.get("destination"));
+  await evidence(page, "手機閱覽頁：展開「大眾運輸」下拉選單，每段直接以大眾運輸開啟 Google 地圖");
 });

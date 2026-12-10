@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ROUTE_MAX_STOPS, routeLink, routeStops, shortDate, zonedDate, zonedDateTime, zonedMonthDayTime, zonedTime } from "./format";
+import { ROUTE_MAX_STOPS, routeLink, routeStops, shortDate, transitLegs, zonedDate, zonedDateTime, zonedMonthDayTime, zonedTime } from "./format";
 
 describe("畫面的日期格式", () => {
   it("短日期附星期", () => {
@@ -58,5 +58,28 @@ describe("Google 地圖路線連結", () => {
     const url = new URL(routeLink([place("a"), place("b", "g-b"), place("c"), place("d")])!);
     expect(url.searchParams.get("waypoints")).toBe("地點 b|地點 c");
     expect(url.searchParams.has("waypoint_place_ids")).toBe(false);
+  });
+
+  it("只有兩個地點時直接指定大眾運輸", () => {
+    const url = new URL(routeLink([place("a", "g-a"), place("b")])!);
+    expect(url.searchParams.get("travelmode")).toBe("transit");
+    expect(url.searchParams.get("origin_place_id")).toBe("g-a");
+    expect(url.searchParams.has("waypoints")).toBe(false);
+  });
+
+  it("有中途點的整天路線不指定交通方式（Google 地圖多站不支援大眾運輸）", () => {
+    const url = new URL(routeLink([place("a"), place("b"), place("c")])!);
+    expect(url.searchParams.has("travelmode")).toBe(false);
+  });
+
+  it("逐段拆開，每段都是指定大眾運輸的兩點路線", () => {
+    const legs = transitLegs([place("a", "g-a"), place("b"), place("c", "g-c")]);
+    expect(legs.map((leg) => `${leg.from.id}-${leg.to.id}`)).toEqual(["a-b", "b-c"]);
+    const second = new URL(legs[1].href);
+    expect(second.searchParams.get("origin")).toBe("地點 b");
+    expect(second.searchParams.get("destination")).toBe("地點 c");
+    expect(second.searchParams.get("destination_place_id")).toBe("g-c");
+    expect(second.searchParams.get("travelmode")).toBe("transit");
+    expect(second.searchParams.has("waypoints")).toBe(false);
   });
 });
