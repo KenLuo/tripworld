@@ -34,7 +34,7 @@
 
 | 路徑 | 職責 |
 |---|---|
-| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁（含旅途記錄的打卡與短文）、`[tripId]/journal` 旅途回顧（計畫與實際對照）、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁，含 `journal` 回顧）、`admin/invites`（邀請名單與一次性邀請連結）、`join/[token]`（邀請連結落地頁）、`admin/usage`（用量與上限）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`api/trips/[tripId]/photos`（旅途照片上傳）、`api/trips/[tripId]/records`（離線佇列送出記錄）、`api/trips/[tripId]/export`（行程備份下載）、`trips/[tripId]/preflight`（出發前檢查）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
+| `src/app/` | Next.js 頁面與路由：首頁、`login`、`wishes`（願望清單）、`trips`（行程列表、建立行程、行程頁的城市段與成員、`[tripId]/view` 手機閱覽頁（含旅途記錄的打卡與短文）、`[tripId]/journal` 旅途回顧（計畫與實際對照）、`[tripId]/tips` 行程資訊、`[tripId]/share` 分享連結管理）、`s/[slug]`（訪客憑密碼看的分享頁，含 `journal` 回顧）、`admin/invites`（邀請名單與一次性邀請連結）、`join/[token]`（邀請連結落地頁）、`admin/usage`（用量與上限）、`admin/illustrations`（示意圖試產比較）、`api/auth/[...all]`（登入端點）、`api/health/db`、`api/health/auth`（登入設定檢查，比對代轉密碼指紋）、`api/trips/[tripId]/daily-batch`（一鍵排行程逐段執行）、`api/trips/[tripId]/photos`（旅途照片上傳）、`api/trips/[tripId]/records`（離線佇列送出記錄）、`api/trips/[tripId]/export`（行程備份下載）、`trips/[tripId]/preflight`（出發前檢查）、`brand/[file]`（網站與主畫面圖示，依當天季節產生） |
 | `src/app/trips/actions.ts`、`[tripId]/days/actions.ts` | 行程畫面與每日畫面的 Server Action：一律經 `action-utils.ts` 的 `authorize()`（權限模組）再經核心邏輯寫入 |
 | `src/app/trips/[tripId]/days/` | 每日畫面（T9）：時段分組（`periods.ts`）、項目表單、備案、未排入、匯入確認信（`arrangements-dialog.tsx`） |
 | `src/app/_ui/` | 共用介面：頂端列、圖示、季節配色（`season.ts`）、長行程的城市快捷列（`city-jump.tsx`）、等待 AI 的整頁遮罩（`busy-overlay.tsx`）、網址轉連結（`linked-text.tsx`）、標誌（`logo-art.ts` 為圖形唯一來源，四季版本依台灣日期自動切換；`logo.tsx`） |

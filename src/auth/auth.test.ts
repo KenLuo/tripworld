@@ -6,7 +6,7 @@ import { accounts, invites, places, sessions, tripMembers, users } from "@/db/sc
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
 import { createTrip } from "@/trip/core";
 
-import { type Auth, createAuth, NOT_INVITED_MESSAGE, resolveAuthUrls } from "./auth";
+import { type Auth, authDiagnostics, createAuth, NOT_INVITED_MESSAGE, previewAuthProblem, resolveAuthUrls } from "./auth";
 import { createInviteLink } from "./invite-links";
 import { parseAdminEmails } from "./invites";
 import type { Actor } from "./permissions";
@@ -117,6 +117,32 @@ describe("預覽網址的登入設定", () => {
       secret: "proxy",
     });
     expect(resolveAuthUrls({ ...base, OAUTH_PROXY_SECRET: " \n", VERCEL_ENV: "production" }).oauthProxy).toBeUndefined();
+  });
+
+  it("預覽部署缺代轉設定時說明原因，正式環境與設定完整的預覽不擋", () => {
+    const preview = { ...base, VERCEL_ENV: "preview", VERCEL_BRANCH_URL: "p-git-x.vercel.app" };
+    expect(previewAuthProblem(preview)).toContain("OAUTH_PROXY_SECRET");
+    expect(previewAuthProblem({ ...preview, OAUTH_PROXY_SECRET: "proxy", VERCEL_BRANCH_URL: undefined })).toContain(
+      "VERCEL_BRANCH_URL",
+    );
+    expect(previewAuthProblem({ ...preview, OAUTH_PROXY_SECRET: "proxy" })).toBeNull();
+    expect(previewAuthProblem({ ...base, VERCEL_ENV: "production" })).toBeNull();
+  });
+
+  it("檢查結果只給密碼指紋：兩邊密碼相同時指紋相同，且不含密碼本身", () => {
+    const secret = "proxy-secret-proxy-secret-proxy-secret-01";
+    const prod = authDiagnostics({ ...base, OAUTH_PROXY_SECRET: secret, VERCEL_ENV: "production" });
+    const prev = authDiagnostics({
+      ...base,
+      OAUTH_PROXY_SECRET: `${secret}\n`,
+      VERCEL_ENV: "preview",
+      VERCEL_BRANCH_URL: "p-git-x.vercel.app",
+    });
+    expect(prod.proxySecretFingerprint).toMatch(/^[0-9a-f]{8}$/);
+    expect(prev.proxySecretFingerprint).toBe(prod.proxySecretFingerprint);
+    expect(prev).toMatchObject({ environment: "preview", siteURL: "https://p-git-x.vercel.app", oauthProxy: true, problem: null });
+    expect(JSON.stringify(prod)).not.toContain(secret);
+    expect(authDiagnostics({ ...base, VERCEL_ENV: "preview" })).toMatchObject({ oauthProxy: false, proxySecretFingerprint: null });
   });
 
   it("正式環境維持正式網址，啟用代轉以接收 Google 回來的請求", () => {
