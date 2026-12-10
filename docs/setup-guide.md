@@ -57,7 +57,7 @@
 - **區域**：註冊與匯入流程都不會詢問區域，新專案的運算預設在美國東岸。本專案已在 `vercel.json` 指定新加坡，不需在後台設定。
 - **框架**：若在程式庫還空著時匯入，框架設定會落在 Other，部署後整站 404。本專案已在 `vercel.json` 指定 Next.js，不依賴後台選項。
 - 注意：Hobby 方案限個人非商業用途。轉為公司展示作品時要升級 Pro。
-- **合併後清除預覽部署**：`.github/workflows/cleanup-preview.yml` 在合併請求合併後，以 Vercel CLI 刪除該分支的預覽部署（正式部署不動）。需在 GitHub 程式庫的 Settings → Secrets and variables → Actions 新增三個 Secrets：
+- **合併後清除預覽部署**：`.github/workflows/cleanup-preview.yml` 在合併請求合併後，以 Vercel API 刪除該分支的預覽部署（正式部署不動；也可在 GitHub Actions 手動執行並指定分支）。2026-12-10 起不用 Vercel CLI：權杖範圍只限團隊時，CLI 查不到個人帳號而失敗，API 則正常。需在 GitHub 程式庫的 Settings → Secrets and variables → Actions 新增三個 Secrets：
   - `VERCEL_TOKEN`：Vercel 後台 Account Settings → Tokens 建立，範圍選本專案所在的帳號或團隊，建議設到期日。
   - `VERCEL_ORG_ID`、`VERCEL_PROJECT_ID`：本機執行 `vercel link` 後，在 `.vercel/project.json` 的 `orgId`、`projectId`；或在 Vercel 專案的 Settings → General 查到 Project ID，帳號的 Settings 查到 Team／User ID。
   - 未設定時這個工作會失敗並標示缺少哪一個，不影響 CI 與部署。
