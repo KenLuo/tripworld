@@ -1,0 +1,92 @@
+name: 定時部署正式環境
+
+# main 不再於每次合併時自動部署（vercel.json 的 git.deploymentEnabled），改由這個工作定時呼叫 Vercel Deploy Hook。
+# 原因：Hobby 方案每天 100 次部署與 10 GB 函式儲存空間，逐次合併部署會用光（2026-12-09）。
+# 需要 GitHub Actions Secret：VERCEL_DEPLOY_HOOK_URL（設定方式見 docs/setup-guide.md）。
+#
+# 「上次部署」以 GitHub 的部署紀錄判斷（環境 production-deploy-hook，每次呼叫 Hook 後由本工作建立）。
+# 這筆紀錄代表「已要求 Vercel 部署這個 commit」，不代表建置成功：Vercel 建置失敗時，修正前不會自動重試，
+# 請手動執行並勾選「強制部署」。
+
+on:
+  schedule:
+    # GitHub 排程用 UTC，台灣時間 = UTC + 8。整點的排程可能延遲數分鐘到數十分鐘。
+    - cron: "0 4 * * *" # 台灣 12:00
+    - cron: "0 10 * * *" # 台灣 18:00
+    - cron: "0 15 * * *" # 台灣 23:00
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "即使 main 沒有新的 commit 也部署（例如上次建置失敗、改了 Vercel 環境變數）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  RECORD_ENV: production-deploy-hook
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 比對 main 與上次部署
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          HEAD=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          LAST=$(gh api "repos/$REPO/deployments?environment=$RECORD_ENV&per_page=1" --jq '.[0].sha // ""')
+          echo "main 最新：$HEAD"
+          echo "上次部署：${LAST:-（沒有紀錄）}"
+          echo "head=$HEAD" >> "$GITHUB_OUTPUT"
+          if [ "$FORCE" = "true" ]; then
+            echo "手動強制部署。"
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          elif [ "$HEAD" = "$LAST" ]; then
+            echo "main 自上次部署後沒有新的 commit，略過。"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "main 沒有新的 commit（\`${HEAD:0:7}\`），略過部署。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 呼叫 Vercel Deploy Hook
+        if: steps.check.outputs.deploy == 'true'
+        env:
+          HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HOOK_URL" ]; then
+            echo "::error::缺少 Secret：VERCEL_DEPLOY_HOOK_URL"
+            exit 1
+          fi
+          # Hook 網址等同部署權限，不輸出到紀錄。
+          curl --fail-with-body --silent --show-error --max-time 30 -X POST "$HOOK_URL"
+          echo
+
+      - name: 記錄這次部署的 commit
+        if: steps.check.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ steps.check.outputs.head }}
+        run: |
+          set -euo pipefail
+          # Hook 部署的是呼叫當下 main 的最新 commit；若比對後又有新合併，下一次排程會再部署一次，不會漏掉。
+          ID=$(jq -n --arg ref "$HEAD" --arg env "$RECORD_ENV" \
+            '{ref: $ref, environment: $env, auto_merge: false, required_contexts: [], description: "已呼叫 Vercel Deploy Hook"}' \
+            | gh api -X POST "repos/$REPO/deployments" --input - --jq .id)
+          gh api -X POST "repos/$REPO/deployments/$ID/statuses" -f state=success \
+            -f description="已呼叫 Vercel Deploy Hook，建置結果請看 Vercel" >/dev/null
+          echo "已要求 Vercel 部署 \`${HEAD:0:7}\`，建置結果請看 Vercel 的 Deployments。" >> "$GITHUB_STEP_SUMMARY"

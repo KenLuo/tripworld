@@ -53,7 +53,7 @@
 ## 2. Vercel
 
 - 網址：https://vercel.com
-- 以 GitHub 帳號註冊，選 Hobby 方案，匯入 `tripworld` 程式庫。此後每次推送都會自動部署，非主分支會得到預覽網址。
+- 以 GitHub 帳號註冊，選 Hobby 方案，匯入 `tripworld` 程式庫。推送到分支會自動建立預覽部署，但 `main` 與 `claude/**` 已在 `vercel.json` 關閉自動部署，正式環境改為定時部署（見下方）。
 - **區域**：註冊與匯入流程都不會詢問區域，新專案的運算預設在美國東岸。本專案已在 `vercel.json` 指定新加坡，不需在後台設定。
 - **框架**：若在程式庫還空著時匯入，框架設定會落在 Other，部署後整站 404。本專案已在 `vercel.json` 指定 Next.js，不依賴後台選項。
 - 注意：Hobby 方案限個人非商業用途。轉為公司展示作品時要升級 Pro。
@@ -61,6 +61,15 @@
   - `VERCEL_TOKEN`：Vercel 後台 Account Settings → Tokens 建立，範圍選本專案所在的帳號或團隊，建議設到期日。
   - `VERCEL_ORG_ID`、`VERCEL_PROJECT_ID`：本機執行 `vercel link` 後，在 `.vercel/project.json` 的 `orgId`、`projectId`；或在 Vercel 專案的 Settings → General 查到 Project ID，帳號的 Settings 查到 Team／User ID。
   - 未設定時這個工作會失敗並標示缺少哪一個，不影響 CI 與部署。
+  - 2026-12-09 查到這個工作每次都回報 `Project not found`：三個值至少有一個不對，或權杖範圍不含本專案所在的帳號或團隊。
+- **正式環境定時部署**（2026-12-10 起）：`.github/workflows/deploy-production.yml` 每天台灣時間 12:00、18:00、23:00 呼叫 Deploy Hook；`main` 自上次部署後沒有新 commit 就略過。設定方式：
+  1. Vercel 專案 Settings → Git → Deploy Hooks，名稱填 `scheduled-production`，分支填 `main`，建立後複製網址。
+  2. GitHub 程式庫 Settings → Secrets and variables → Actions 新增 `VERCEL_DEPLOY_HOOK_URL`，值為上述網址。網址等同部署權限，不要貼到對話、issue 或文件。
+  3. 到 GitHub Actions 手動執行「定時部署正式環境」一次，確認 Vercel 出現一筆 Production 部署（見下方「待驗證」）。
+  - 「上次部署」以 GitHub 的部署紀錄（環境 `production-deploy-hook`）判斷，記的是「已呼叫 Hook」，不是建置成功。Vercel 建置失敗、或只改了 Vercel 環境變數時，手動執行並勾選「強制部署」。
+  - **待驗證**：`git.deploymentEnabled` 關閉 `main` 後，Deploy Hook 是否仍會觸發部署。Vercel 文件只寫明舊設定 `github.enabled: false` 會讓 Deploy Hook 失效，沒有說明新設定的行為。若手動執行後 Vercel 沒有出現部署，改法是把 `vercel.json` 的 `"main": false` 拿掉，改在 Vercel 後台以 Ignored Build Step 判斷（但社群回報該設定也會套用到 Hook 部署，需另行驗證），或改用 Vercel CLI 部署。
+  - GitHub 會在程式庫 60 天沒有活動時停用排程工作，屆時到 Actions 頁面重新啟用。
+  - 建議在 Vercel 專案設定部署保留期限，讓舊的預覽部署自動到期刪除；函式儲存空間依保留的部署累計。
 
 ## 3. Neon
 
@@ -221,6 +230,7 @@
 - [x] `OPENAI_API_KEY`、`GEMINI_API_KEY` 已加入 Vercel
 - [ ] 示意插畫試產後設定 `ILLUSTRATION_PROVIDER`
 - [ ] `VERCEL_TOKEN`、`VERCEL_ORG_ID`、`VERCEL_PROJECT_ID` 已加入 GitHub Actions Secrets（合併後清除預覽部署）
+- [ ] Vercel Deploy Hook（`main`）已建立，`VERCEL_DEPLOY_HOOK_URL` 已加入 GitHub Actions Secrets，手動執行一次確認有部署
 - [ ] Claude API 已設每月支出上限，開發與正式金鑰分開
 - [ ] R2 儲存桶皆為不公開，權杖權限限定兩個桶
 - [ ] 所有金鑰只存在 `.env.local` 與 Vercel 環境變數，未出現在程式庫或對話中

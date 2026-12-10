@@ -15,7 +15,7 @@
   → CI（lint、typecheck、test、build、e2e）＋ 路徑檢查
   → 截圖貼到 PR 留言、Vercel 預覽網址（擁有者要求時加錄影，存 artifact）
   → 指定擁有者為審查者（GitHub App 推播）
-  → 擁有者 Approve → CI 通過後自動 squash 合併 → Vercel 部署正式環境
+  → 擁有者 Approve → CI 通過後自動 squash 合併 → 下一個定時部署（台灣 12:00、18:00、23:00）上線正式環境
 ```
 
 ## 3. 回饋輸入（App 端）
@@ -114,11 +114,12 @@
 | 需求不清或屬敏感區域 | AI 在 issue 留言提問或提方案，加 `ai:needs-owner`；擁有者留言加 `@claude` 後繼續 |
 | 逾時或 CI 無法通過 | 保留分支、開 Draft PR、留言說明卡點、加 `ai:failed`、通知擁有者 |
 | 驗收不滿意 | 擁有者按 Request changes 並寫原因（不需要 `@claude`），或在 PR 留言加 `@claude`；AI 在同一分支修改、重跑 CI、更新截圖、再請審查；最多 3 輪，超過改標 `ai:needs-owner` 由擁有者處理 |
-| 合併後正式環境出錯 | 不交給 AI。用 GitHub Revert 產生還原 PR 後核准；緊急時先用 Vercel 回到上一版部署 |
+| 合併後正式環境出錯 | 不交給 AI。用 GitHub Revert 產生還原 PR 後核准，再手動執行「定時部署正式環境」讓還原立即上線；緊急時先用 Vercel 回到上一版部署 |
 
 ### 已知的取捨
 
 - 自動合併由 `GITHUB_TOKEN` 執行，合併後的事件不會觸發其他 workflow：`main` 的 CI（push）與清除預覽部署（`cleanup-preview.yml`）不會為 AI 的 PR 執行。CI 已在 PR 上跑過；預覽部署需另行清除。
+- 正式環境改為定時部署（2026-12-10，`.github/workflows/deploy-production.yml`）：合併後要等下一個排程才上線，驗收正式環境的時間點隨之延後。要立即上線就手動執行該工作。合併由 `GITHUB_TOKEN` 執行不影響定時部署，因為它不是由合併事件觸發。
 - AI 推送與開 PR 用 Claude GitHub App 的身分（由 Action 提供）；佇列、留言、截圖分支與失敗處理用 `GITHUB_TOKEN`。
 - 同樣因為自動合併由 `GITHUB_TOKEN` 執行，GitHub 不會依 PR 的 `Closes #N` 關閉 issue（2026-12-09 #56 發現）。佇列每次執行時會把 AI PR 已合併、但還開著的 issue 關閉並留言。
 
