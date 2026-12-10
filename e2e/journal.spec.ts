@@ -43,7 +43,7 @@ test("旅途回顧：四種狀態與統計、景點卡改用自己的照片、�
     await museum.getByRole("group", { name: "打卡" }).getByRole("button", { name: "有變動" }).click();
     await expect(museum.getByTestId("record-line")).toHaveCount(1);
     await museum.getByRole("button", { name: "寫短文" }).click();
-    await museum.getByLabel("短文").fill("人太多，只看了一半");
+    await museum.getByRole("textbox", { name: "短文" }).fill("人太多，只看了一半");
     await museum.getByRole("button", { name: "送出短文" }).click();
     await expect(museum.getByTestId("record-line")).toHaveCount(2);
 

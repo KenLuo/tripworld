@@ -58,7 +58,7 @@ test("離線記錄：沒有網路時記下的，重新打開仍在，恢復連�
     await expect(item.getByTestId("pending-record")).toHaveCount(1);
     await expect(item.getByTestId("record-status")).toHaveText("有變動");
     await item.getByRole("button", { name: "寫短文" }).click();
-    await item.getByLabel("短文").fill("下雨改去縮景園");
+    await item.getByRole("textbox", { name: "短文" }).fill("下雨改去縮景園");
     await item.getByRole("button", { name: "送出短文" }).click();
     await expect(item.getByTestId("pending-record")).toHaveCount(2);
     const photo = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#37a" } }).jpeg().toBuffer();
