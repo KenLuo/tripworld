@@ -304,11 +304,11 @@ function DayNav({
     >
       {/* 寬螢幕的日期列已依城市分段，城市快捷列只在手機顯示。 */}
       <CityJump stops={stops} currentKey={currentStop} onJump={onSelect} className="mb-2 lg:hidden" />
-      {/* 手機上的長行程只列目前城市的日子並換行；寬螢幕維持完整的直向列表。 */}
+      {/* 手機上日期排成一列左右滑動，長行程只列目前城市的日子（不換行，省下直向空間 #100）；
+          寬螢幕維持完整的直向列表。 */}
       <ol
-        className={`-mx-4 flex gap-2 px-4 pb-1 lg:mx-0 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:flex-nowrap lg:gap-1 lg:overflow-y-auto lg:px-0 ${
-          stops.length ? "flex-wrap" : "overflow-x-auto"
-        }`}
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:gap-1 lg:overflow-y-auto lg:px-0"
+        data-testid="day-tabs"
       >
         {days.map((day, index) => {
           const selected = day.id === selectedId;
