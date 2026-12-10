@@ -25,7 +25,7 @@
 | 資料存取 | drizzle-orm ^0.45.4、drizzle-kit ^0.31.11、pg ^8.23.1 |
 | 驗證 | zod ^4.6.7、drizzle-zod ^0.8.3 |
 | 測試 | Vitest ^5.1.2；端對端 @playwright/test 1.63.0（與環境預裝的瀏覽器版本一致） |
-| 部署 | Vercel（Hobby 方案），運算區域 `sin1` |
+| 部署 | Vercel（Hobby 方案），運算區域 `sin1`；正式環境定時部署（`.github/workflows/deploy-production.yml`） |
 | 自動檢查 | GitHub Actions（`.github/workflows/ci.yml`） |
 
 已接入：Better Auth 1.7 加 Google 登入（`better-auth` 1.7.29）、Google Places API（新版，`src/places/provider.ts`）、Claude API（`@anthropic-ai/sdk` 1.15.0，模型 `claude-opus-5-5`，`src/ai/`）。Open-Meteo 天氣預報（`src/weather/`，不需金鑰）。Cloudflare R2（`src/storage/s3.ts`，自己簽章，不用 SDK）。圖像生成：OpenAI 與 Google Gemini 都接上（`src/illustrations/`，只用 fetch），試產後以 `ILLUSTRATION_PROVIDER` 選定。理由與價格見 `docs/vendors.md`。
@@ -104,6 +104,13 @@ npm run db:import-trip -- 備份檔.json  # 匯回行程備份，寫入 IMPORT_D
 - 需要資料庫的測試要有 `TEST_DATABASE_URL`，指向一個可以建立資料庫的 PostgreSQL；未設定時那幾組測試會略過（不是通過）。
 - 本機環境變數放 `.env.local`。登入 Neon CLI 後可用 `neon env pull` 取得 `DATABASE_URL` 與 `DATABASE_URL_UNPOOLED`。
 - Vercel 建置指令是 `npm run db:migrate && npm run build`，每次部署前自動套用遷移。
+
+### 部署方式（2026-12-10 起）
+
+- `main` 合併後**不會**立即部署。`vercel.json` 的 `git.deploymentEnabled` 關閉 `main` 與 `claude/**` 的自動部署；正式環境由 `.github/workflows/deploy-production.yml` 在台灣時間 12:00、18:00、23:00 呼叫 Vercel Deploy Hook（Secret `VERCEL_DEPLOY_HOOK_URL`），`main` 自上次部署後沒有新 commit 就略過。
+- 急著上線：在 GitHub Actions 手動執行「定時部署正式環境」。上次建置失敗或只改了 Vercel 環境變數時，勾選「強制部署」。
+- 預覽部署：`ai/*` 等其他分支照舊自動建立（AI 開發的驗收依據）；`claude/**` 不建立，要看畫面請在本機或端對端測試確認。`ai-evidence` 分支以它自己的 `vercel.json` 停用部署。
+- 原因：Hobby 方案每天 100 次部署、函式儲存空間 10 GB，逐次合併部署會用光（2026-12-09 一天 112 次）。合併後正式環境要等到下一個排程才會更新，遷移也是那時才套用。
 
 ## 程式風格與命名慣例
 
