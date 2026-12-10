@@ -47,11 +47,15 @@ jobs:
         run: |
           set -uo pipefail
           api() { curl -sS -o /tmp/resp.json -w '%{http_code}' -H "Authorization: Bearer $VERCEL_TOKEN" "https://api.vercel.com$1"; }
+          # 團隊範圍的權杖查 /v2/user 可能不是 200，所以這兩項只記錄、不中止，結論以查專案為準。
           code=$(api /v2/user)
-          echo "權杖本身（/v2/user）：HTTP $code"
-          if [ "$code" != 200 ]; then
-            echo "::error::VERCEL_TOKEN 無效或已過期（HTTP $code，$(jq -r '.error.code // "-"' /tmp/resp.json)）"
-            exit 1
+          echo "權杖查個人帳號（/v2/user）：HTTP $code（$(jq -r '.error.code // "ok"' /tmp/resp.json)）"
+          code=$(api /v2/teams)
+          echo "權杖查團隊清單（/v2/teams）：HTTP $code（$(jq -r '.error.code // "ok"' /tmp/resp.json)），可存取團隊數 $(jq -r '.teams // [] | length' /tmp/resp.json)"
+          if [ -n "${VERCEL_ORG_ID:-}" ] && jq -e --arg id "$VERCEL_ORG_ID" '.teams // [] | any(.id == $id)' /tmp/resp.json >/dev/null; then
+            echo "VERCEL_ORG_ID 在權杖可存取的團隊之中"
+          else
+            echo "VERCEL_ORG_ID 不在權杖可存取的團隊之中（或權杖無法列出團隊）"
           fi
           case "$VERCEL_ORG_ID" in
             team_*) echo "VERCEL_ORG_ID 格式：team_ 開頭" ;;
