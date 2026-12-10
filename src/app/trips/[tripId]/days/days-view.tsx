@@ -211,31 +211,37 @@ export function DaysView({
             {notice}
           </p>
         )}
-        {arrangements && (
-          <button
-            type="button"
-            className="btn-ghost inline-flex items-center justify-center gap-1.5 self-start text-sm"
-            onClick={() => setImportOpen(true)}
-          >
-            <TicketIcon size={15} />
-            匯入確認信（已確定的安排）
-            {arrangements.pending > 0 && (
-              <span className="rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink" aria-label={`${arrangements.pending} 筆待核對`}>
-                {arrangements.pending}
-              </span>
+        {(arrangements || data.access.canUseAi) && (
+          // 匯入確認信與請 AI 排行程放在同一排；AI 面板展開時佔滿整行。
+          <div className="flex flex-wrap items-center gap-2" data-testid="day-tools">
+            {arrangements && (
+              <button
+                type="button"
+                className="btn-ghost inline-flex items-center justify-center gap-1.5 text-sm"
+                onClick={() => setImportOpen(true)}
+                title="匯入確認信（已確定的安排）"
+              >
+                <TicketIcon size={15} />
+                匯入確認信
+                {arrangements.pending > 0 && (
+                  <span className="rounded-full bg-brand px-2 py-0.5 text-xs text-brand-ink" aria-label={`${arrangements.pending} 筆待核對`}>
+                    {arrangements.pending}
+                  </span>
+                )}
+              </button>
             )}
-          </button>
-        )}
-        {data.access.canUseAi && (
-          <AiDailyPanel
-            key={`ai-${day.id}`}
-            tripId={data.trip.id}
-            dayId={day.id}
-            segmentId={day.segment.id}
-            city={day.segment.city.name}
-            segmentDays={day.segment.days.length}
-            onAccepted={onAccepted}
-          />
+            {data.access.canUseAi && (
+              <AiDailyPanel
+                key={`ai-${day.id}`}
+                tripId={data.trip.id}
+                dayId={day.id}
+                segmentId={day.segment.id}
+                city={day.segment.city.name}
+                segmentDays={day.segment.days.length}
+                onAccepted={onAccepted}
+              />
+            )}
+          </div>
         )}
         <DayVariants key={day.id} day={day} ctx={ctx} />
         <div className="flex justify-between text-sm">
