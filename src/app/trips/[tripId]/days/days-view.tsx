@@ -534,7 +534,20 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
   const [title, setTitle] = useState(variant.title ?? "");
   const [summary, setSummary] = useState(variant.summary ?? "");
   const groups = groupByPeriod(variant.items);
-  const [addingTo, setAddingTo] = useState<Period | null>(null);
+  // 新增項目的表單：從時段標題旁的按鈕打開時顯示在該時段內（#110），從下方「新增到」打開時顯示在下方。
+  const [adding, setAdding] = useState<{ period: Period; inGroup: boolean } | null>(null);
+  const addForm = (period: Period) => (
+    <ItemForm
+      initial={{ time: timeFor(period) }}
+      lines={ctx.lines}
+      submitLabel="新增"
+      onCancel={() => setAdding(null)}
+      onSubmit={(fields) => {
+        ctx.act(() => addItemAction(ctx.tripId, variant.id, fields));
+        setAdding(null);
+      }}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -606,20 +619,17 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
         </p>
       )}
 
-      <OrderedItems variant={variant} ctx={ctx} />
+      <OrderedItems
+        variant={variant}
+        ctx={ctx}
+        addingTo={adding?.inGroup ? adding.period : null}
+        onAdd={adding ? undefined : (period) => setAdding({ period, inGroup: true })}
+        addForm={addForm}
+      />
 
       {ctx.canEdit &&
-        (addingTo ? (
-          <ItemForm
-            initial={{ time: addingTo === "anytime" ? null : { type: "slot", slot: PERIOD_SLOT[addingTo] } }}
-            lines={ctx.lines}
-            submitLabel="新增"
-            onCancel={() => setAddingTo(null)}
-            onSubmit={(fields) => {
-              ctx.act(() => addItemAction(ctx.tripId, variant.id, fields));
-              setAddingTo(null);
-            }}
-          />
+        (adding ? (
+          !adding.inGroup && addForm(adding.period)
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted">新增到：</span>
@@ -627,7 +637,7 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
               <button
                 key={period}
                 type="button"
-                onClick={() => setAddingTo(period)}
+                onClick={() => setAdding({ period, inGroup: false })}
                 className="flex items-center gap-1 rounded-full border border-line bg-card px-3 py-1 text-sm hover:border-season-accent"
               >
                 <PlusIcon size={12} />
@@ -665,7 +675,21 @@ const collision: CollisionDetection = (args) => {
 /** 拖到某個時段時的新時間：未定時段為 null，其他為該時段。 */
 const timeFor = (period: Period): ItemTime | null => (period === "anytime" ? null : { type: "slot", slot: PERIOD_SLOT[period] });
 
-function OrderedItems({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
+function OrderedItems({
+  variant,
+  ctx,
+  addingTo,
+  onAdd,
+  addForm,
+}: {
+  variant: Variant;
+  ctx: Ctx;
+  /** 正在新增項目的時段，表單顯示在該時段內。 */
+  addingTo: Period | null;
+  /** 可新增時傳入；沒有表單打開時，時段標題旁顯示新增按鈕。 */
+  onAdd?: (period: Period) => void;
+  addForm: (period: Period) => React.ReactNode;
+}) {
   // 拖曳後先在畫面上換好順序與時段，伺服器完成後以伺服器結果為準。
   const [items, reorder] = useOptimistic(variant.items, (_current, next: DayItem[]) => next);
   const [dragging, setDragging] = useState(false);
@@ -738,7 +762,13 @@ function OrderedItems({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
       <SortableContext items={ordered} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-4">
           {groups.map((group) => (
-            <PeriodGroup key={group.period} group={group} dragging={dragging}>
+            <PeriodGroup
+              key={group.period}
+              group={group}
+              dragging={dragging}
+              onAdd={ctx.canEdit && onAdd ? () => onAdd(group.period) : undefined}
+              form={addingTo === group.period ? addForm(group.period) : null}
+            >
               {group.items.map((item) => (
                 <ItemCard key={item.id} item={item} variantId={variant.id} ctx={ctx} />
               ))}
@@ -750,20 +780,52 @@ function OrderedItems({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
   );
 }
 
-function PeriodGroup({ group, dragging, children }: { group: Group; dragging: boolean; children: React.ReactNode }) {
+/** 時段標題旁的新增按鈕（#110）：新增的項目預設排在這個時段。 */
+function AddToPeriodButton({ period, onClick }: { period: Period; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-card px-2 py-0.5 text-xs font-normal text-season-deep hover:border-season-accent"
+      aria-label={`新增項目到${PERIOD_LABELS[period]}`}
+      data-testid="period-add"
+    >
+      <PlusIcon size={12} />
+      新增
+    </button>
+  );
+}
+
+function PeriodGroup({
+  group,
+  dragging,
+  onAdd,
+  form,
+  children,
+}: {
+  group: Group;
+  dragging: boolean;
+  /** 可新增時，時段標題旁顯示新增按鈕。 */
+  onAdd?: () => void;
+  /** 在這個時段新增項目的表單。 */
+  form: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id: `${ZONE}${group.period}` });
+  const addButton = onAdd && !dragging && <AddToPeriodButton period={group.period} onClick={onAdd} />;
   if (group.items.length === 0) {
     return (
-      <section
-        ref={setNodeRef}
-        aria-label={PERIOD_LABELS[group.period]}
-        data-testid={`period-${group.period}`}
-        className={`flex items-center gap-2 rounded-2xl border border-dashed px-3 py-2 text-xs ${
-          isOver ? "border-season-accent bg-season-bg text-season-deep" : "border-line text-muted"
-        }`}
-      >
-        <span className="font-semibold text-season-deep">{PERIOD_LABELS[group.period]}</span>
-        <span data-testid="period-dropzone">{dragging ? `放到這裡改成${PERIOD_LABELS[group.period]}` : group.period === "all_day" ? "尚無全日行程" : "還沒有安排"}</span>
+      <section ref={setNodeRef} aria-label={PERIOD_LABELS[group.period]} data-testid={`period-${group.period}`} className="flex flex-col gap-2">
+        <div
+          className={`flex items-center gap-2 rounded-2xl border border-dashed px-3 py-2 text-xs ${
+            isOver ? "border-season-accent bg-season-bg text-season-deep" : "border-line text-muted"
+          }`}
+        >
+          <span className="font-semibold text-season-deep">{PERIOD_LABELS[group.period]}</span>
+          {addButton}
+          <span data-testid="period-dropzone">{dragging ? `放到這裡改成${PERIOD_LABELS[group.period]}` : group.period === "all_day" ? "尚無全日行程" : "還沒有安排"}</span>
+        </div>
+        {form}
       </section>
     );
   }
@@ -772,7 +834,9 @@ function PeriodGroup({ group, dragging, children }: { group: Group; dragging: bo
       <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold tracking-wide text-season-deep">
         <span className="h-px w-4 bg-season-accent" aria-hidden="true" />
         {PERIOD_LABELS[group.period]}
+        {addButton}
       </h4>
+      {form && <div className="mb-2.5">{form}</div>}
       <ol className={`flex flex-col gap-2.5 rounded-2xl ${dragging && isOver ? "bg-season-bg/60" : ""}`}>{children}</ol>
     </section>
   );
