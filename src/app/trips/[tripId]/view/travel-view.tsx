@@ -234,39 +234,49 @@ function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
   return (
     <div className="flex flex-col gap-4">
       {route && (
-        <a
-          href={route}
-          target="_blank"
-          rel="noreferrer"
-          data-testid="travel-route"
-          className="flex min-h-11 items-center gap-2 self-start rounded-full bg-season-soft px-4 py-2 text-base font-medium text-season-deep"
-        >
-          <PinIcon size={16} className="shrink-0" />
-          {stops.length === 2 ? "在 Google 地圖看大眾運輸路線" : `在 Google 地圖看路線（${stops.length} 個地點）`}
-        </a>
-      )}
-      {stops.length > 2 && (
-        <details data-testid="travel-transit-legs" className="rounded-2xl border border-line bg-card px-4 py-2">
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-base font-medium text-season-deep">
-            <TrainIcon size={16} className="shrink-0" />
-            分段搭大眾運輸（{stops.length - 1} 段）
-          </summary>
-          <ol className="flex flex-col gap-1 pb-2">
-            {transitLegs(stops).map((leg, index) => (
-              <li key={`${leg.from.id}-${leg.to.id}-${index}`}>
-                <a
-                  href={leg.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-testid="travel-transit-leg"
-                  className="flex min-h-11 items-center text-sm text-ink underline decoration-line underline-offset-4"
-                >
-                  {leg.from.name} → {leg.to.name}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </details>
+        // 看路線與大眾運輸放同一行；多站時大眾運輸是下拉選單逐段列出（Google 地圖的多站路線不支援大眾運輸）。
+        <div className="relative flex items-center gap-2">
+          <a
+            href={route}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="travel-route"
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-full bg-season-soft px-3.5 py-2 text-base font-medium whitespace-nowrap text-season-deep"
+          >
+            <PinIcon size={16} className="shrink-0" />
+            {stops.length === 2 ? "在 Google 地圖看大眾運輸路線" : `地圖看路線（${stops.length} 站）`}
+          </a>
+          {stops.length > 2 && (
+            <details data-testid="travel-transit-legs" className="group shrink-0">
+              <summary
+                aria-label={`大眾運輸，分 ${stops.length - 1} 段`}
+                className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full bg-season-soft px-3.5 py-2 text-base font-medium whitespace-nowrap text-season-deep [&::-webkit-details-marker]:hidden"
+              >
+                <TrainIcon size={16} className="shrink-0" />
+                大眾運輸
+                <span aria-hidden className="text-xs transition-transform group-open:rotate-180">
+                  ▾
+                </span>
+              </summary>
+              <ol className="absolute inset-x-0 top-full z-20 mt-2 flex flex-col rounded-2xl border border-line bg-card px-4 py-2 shadow-soft">
+                <li className="pb-1 text-xs text-muted">分段搭大眾運輸（{stops.length - 1} 段），點一段直接開 Google 地圖</li>
+                {transitLegs(stops).map((leg, index) => (
+                  <li key={`${leg.from.id}-${leg.to.id}-${index}`}>
+                    <a
+                      href={leg.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      data-testid="travel-transit-leg"
+                      className="flex min-h-11 items-center text-sm text-ink underline decoration-line underline-offset-4"
+                    >
+                      {leg.from.name} → {leg.to.name}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </div>
       )}
       {groups.map((group) => (
         <div key={group.period} className="flex flex-col gap-2">
