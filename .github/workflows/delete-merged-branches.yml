@@ -4,7 +4,7 @@ name: 刪除已合併的分支
 # ai/* 分支不會被刪，Git 分支留著，Neon 整合就不會清掉對應的預覽資料庫分支，最後超出分支上限。
 # 以 GITHUB_TOKEN 合併不會觸發 pull_request 事件，所以 AI 的 PR 靠每小時的排程清除；
 # 人工合併的 PR 在合併當下刪除。排程與手動執行都會清掉所有「PR 已合併、分支還在」的分支。
-# 與 cleanup-preview.yml（刪 Vercel 預覽部署）分開，任一個失敗不影響另一個。
+# 排程刪分支前也會清除該分支的 Vercel 預覽部署（AI 自動合併不會觸發 cleanup-preview.yml），清除失敗不影響刪分支。
 
 on:
   pull_request:
@@ -46,7 +46,14 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
       OWNER: ${{ github.repository_owner }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
       - name: 刪除所有 PR 已合併、且沒有開啟中 PR 的分支
         run: |
           set -euo pipefail
@@ -66,6 +73,10 @@ jobs:
             open=$(echo "$prs" | jq '[.[] | select(.state == "open")] | length')
             merged=$(echo "$prs" | jq '[.[] | select(.merged_at != null)] | length')
             if [ "$open" -eq 0 ] && [ "$merged" -gt 0 ]; then
+              # AI 自動合併不會觸發 cleanup-preview.yml，在這裡一併清除預覽部署；失敗不影響刪分支。
+              if [ -n "${VERCEL_TOKEN:-}" ]; then
+                bash scripts/vercel-cleanup-preview.sh "$b" || echo "::warning::$b 的預覽部署清除失敗，分支照樣刪除"
+              fi
               gh api -X DELETE "repos/$REPO/git/refs/heads/$b"
               echo "已刪除 $b"
               deleted=$((deleted + 1))
