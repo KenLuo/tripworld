@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import sharp from "sharp";
 
 import { e2eDatabaseUrl } from "./env";
+import { evidence } from "./evidence";
 
 // 里程碑三 T27：在閱覽頁的項目上加照片（一次兩張，放在同一筆記錄）、看縮圖、刪除。
 // 伺服器送往假 R2 的上傳由 e2e/fake-r2.mjs 回應成功；瀏覽器讀圖的請求在這裡攔截回一張小圖。
@@ -39,6 +40,17 @@ test("旅途照片：一次加兩張、看到縮圖與大圖連結、刪除；�
     });
     // 選檔前等頁面可以操作（檔案選擇不像點擊會自動重試）。
     await page.waitForLoadState("networkidle");
+
+    // #97：照計畫、有變動、跳過、短文、照片五個按鈕排成一排，短文與照片有圖示
+    const actions = item.getByTestId("record-actions");
+    await actions.scrollIntoViewIfNeeded();
+    const tools = actions.locator(":scope > button, :scope > label");
+    await expect(tools).toHaveCount(5);
+    const tops = await tools.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+    await expect(actions.getByRole("button", { name: "寫短文" }).locator("svg")).toBeVisible();
+    await expect(actions.locator("label").filter({ hasText: "照片" }).locator("svg")).toBeVisible();
+    await evidence(page, "閱覽頁：打卡、短文、照片五個按鈕排成一排");
     await item.getByLabel("加照片").setInputFiles([
       { name: "a.jpg", mimeType: "image/jpeg", buffer: photo },
       { name: "b.jpg", mimeType: "image/jpeg", buffer: photo },

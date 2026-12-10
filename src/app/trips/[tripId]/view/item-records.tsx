@@ -17,6 +17,7 @@ import {
 } from "@/trip/record-status";
 import type { TravelItem } from "@/trip/travel-view";
 
+import { CameraIcon, NoteIcon } from "../../../_ui/icons";
 import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { PendingRecordLines, pendingStatusRecords, usePendingRecords, useOutboxView } from "./outbox-ui";
@@ -34,6 +35,9 @@ const STATUS_STYLE: Record<RecordStatus, string> = {
   skipped: "bg-paper text-muted line-through",
   unplanned: "bg-season-bg text-season-deep",
 };
+
+/** 打卡列上「短文」「照片」的共用樣式：圖示加短字，與打卡按鈕同高同寬。 */
+const RECORD_TOOL = "flex min-h-11 items-center justify-center gap-1 rounded-full border px-1 text-sm whitespace-nowrap text-season-deep";
 
 const OFFLINE_MESSAGE = "目前沒有網路；修改與刪除要連上網路才能做";
 
@@ -165,7 +169,8 @@ export function ItemRecords({
 
       {recordable && (
         <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="打卡">
+          {/* 打卡、短文、照片排成一排（#97）：手機寬度也放得下，短文與照片用圖示加短字。 */}
+          <div className={`grid gap-1.5 ${photosEnabled ? "grid-cols-5" : "grid-cols-4"}`} role="group" aria-label="打卡" data-testid="record-actions">
             {(["as_planned", "changed", "skipped"] as const).map((status) => (
               <button
                 key={status}
@@ -173,7 +178,7 @@ export function ItemRecords({
                 onClick={() => press(status)}
                 disabled={undoing}
                 aria-pressed={current === status}
-                className={`min-h-11 rounded-full border px-4 text-sm font-medium disabled:opacity-50 ${
+                className={`min-h-11 rounded-full border px-1 text-sm font-medium whitespace-nowrap disabled:opacity-50 ${
                   current === status ? "border-season-deep bg-season-soft text-season-deep" : "border-line bg-paper active:bg-season-soft"
                 }`}
               >
@@ -184,9 +189,11 @@ export function ItemRecords({
               type="button"
               onClick={() => setWriting(!writing)}
               aria-expanded={writing}
-              className="min-h-11 rounded-full px-3 text-sm text-season-deep underline underline-offset-2"
+              aria-label="寫短文"
+              className={`${RECORD_TOOL} ${writing ? "border-season-deep bg-season-soft" : "border-line bg-paper"}`}
             >
-              寫短文
+              <NoteIcon size={16} className="shrink-0" />
+              短文
             </button>
             {photosEnabled && <AddPhotos itemId={item.id} />}
           </div>
@@ -338,7 +345,7 @@ function AddPhotos({ itemId }: { itemId: string }) {
     const recordId = crypto.randomUUID();
     try {
       for (const [index, file] of files.entries()) {
-        setProgress(`處理中 ${index + 1}/${files.length}`);
+        setProgress(`${index + 1}/${files.length}`);
         const takenLocal = file.type === "image/jpeg" ? readExifTakenAt(await file.slice(0, 256 * 1024).arrayBuffer()) : undefined;
         const blob = await shrinkForUpload(file);
         if (!(await put({ kind: "photo", id: crypto.randomUUID(), itemId, recordId, blob, takenLocal }))) break;
@@ -350,8 +357,9 @@ function AddPhotos({ itemId }: { itemId: string }) {
 
   return (
     <>
-      <label className={`flex min-h-11 cursor-pointer items-center rounded-full px-3 text-sm text-season-deep underline underline-offset-2 ${progress ? "pointer-events-none opacity-50" : ""}`}>
-        {progress ?? "加照片"}
+      <label className={`${RECORD_TOOL} cursor-pointer border-line bg-paper ${progress ? "pointer-events-none opacity-50" : ""}`}>
+        <CameraIcon size={16} className="shrink-0" />
+        {progress ?? "照片"}
         <input
           type="file"
           accept="image/*"
@@ -367,7 +375,7 @@ function AddPhotos({ itemId }: { itemId: string }) {
         />
       </label>
       {error && (
-        <p role="alert" className="w-full text-sm text-danger">
+        <p role="alert" className="col-span-full text-sm text-danger">
           {error}
         </p>
       )}
