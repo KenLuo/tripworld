@@ -1,6 +1,6 @@
 name: 清除預覽部署
 
-# 合併請求合併後，以 Vercel CLI 刪除該分支的所有預覽部署。
+# 合併請求合併後，以 Vercel API 刪除該分支的所有預覽部署（也可手動執行並指定分支）。
 # 需要三個 GitHub Actions Secrets：VERCEL_TOKEN、VERCEL_ORG_ID、VERCEL_PROJECT_ID（設定方式見 docs/setup-guide.md）。
 # 只刪 target 為 preview 的部署，正式部署不受影響。資料庫分支由 Neon 整合另行清除。
 
@@ -78,27 +78,40 @@ jobs:
             exit 1
           fi
 
-      - name: 安裝 Vercel CLI
-        run: npm install --global vercel@66.2.0
-
+      # 不用 Vercel CLI：本專案的權杖範圍只限團隊，CLI 啟動時查個人帳號與團隊會失敗
+      # （Could not retrieve Project Settings），直接呼叫 API 則可以查到專案（2026-12-10 確認）。
       - name: 刪除此分支的預覽部署
         run: |
           set -euo pipefail
-          json=$(vercel list --json --environment preview --meta "githubCommitRef=$BRANCH" --limit 100 --token "$VERCEL_TOKEN")
-          # 再以 target 過濾一次，確保絕不刪到正式部署。
-          mapfile -t ids < <(echo "$json" | jq -r '.deployments[] | select(.target != "production") | .id')
+          base="https://api.vercel.com"
+          auth=(-H "Authorization: Bearer $VERCEL_TOKEN")
+
+          # 依建立時間往回分頁，掃過最近的預覽部署，以 meta.githubCommitRef 比對分支。
+          ids=()
+          scanned=0
+          until_ts=""
+          for page in $(seq 1 30); do
+            url="$base/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_ORG_ID&target=preview&limit=100"
+            [ -n "$until_ts" ] && url="$url&until=$until_ts"
+            resp=$(curl -sS --fail-with-body "${auth[@]}" "$url")
+            n=$(echo "$resp" | jq '.deployments | length')
+            scanned=$((scanned + n))
+            mapfile -t found < <(echo "$resp" | jq -r --arg b "$BRANCH" \
+              '.deployments[] | select(.target != "production" and .meta.githubCommitRef == $b) | .uid')
+            ids+=("${found[@]}")
+            until_ts=$(echo "$resp" | jq -r '.pagination.next // empty')
+            [ -z "$until_ts" ] && break
+          done
+          echo "掃過 $scanned 個預覽部署。"
 
           if [ "${#ids[@]}" -eq 0 ]; then
             echo "分支 $BRANCH 沒有預覽部署，略過。"
             exit 0
           fi
 
-          echo "分支 $BRANCH 共 ${#ids[@]} 個預覽部署："
-          echo "$json" | jq -r '.deployments[] | select(.target != "production") | "  \(.id)  \(.url)"'
-
-          args=()
+          echo "分支 $BRANCH 共 ${#ids[@]} 個預覽部署，刪除中。"
           for id in "${ids[@]}"; do
-            args+=(--confirm-name "$id")
+            curl -sS --fail-with-body -X DELETE "${auth[@]}" "$base/v13/deployments/$id?teamId=$VERCEL_ORG_ID" >/dev/null
+            echo "  已刪除 $id"
           done
-          vercel remove "${ids[@]}" "${args[@]}" --token "$VERCEL_TOKEN"
           echo "已刪除 ${#ids[@]} 個預覽部署。"

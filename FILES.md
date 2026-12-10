@@ -68,7 +68,7 @@
 | `neon.ts` | Neon CLI 專案設定，`neon init` 產生的預設內容 | A |
 | `.gitignore` | 忽略清單，含 `.env*`、`.neon` 與端對端測試產出 | A 建立，J 修改 |
 | `.github/workflows/ci.yml` | 推送與合併請求時執行檢查、測試（含 PostgreSQL 服務）、建置、端對端測試 | C 建立，D、J 修改 |
-| `.github/workflows/cleanup-preview.yml` | 合併請求合併後，以 Vercel CLI 刪除該分支的預覽部署 | T |
+| `.github/workflows/cleanup-preview.yml` | 合併請求合併後，以 Vercel API 刪除該分支的預覽部署（可手動指定分支） | T |
 | `.github/workflows/delete-merged-branches.yml` | 刪除 PR 已合併的分支（人工合併當下、AI 自動合併靠每小時排程），讓 Neon 整合清掉對應的預覽資料庫分支 | 2026-12-10 |
 
 ## 3. 應用程式
