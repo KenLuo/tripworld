@@ -1,0 +1,76 @@
+name: 刪除已合併的分支
+
+# 程式庫雖開啟「合併後自動刪除分支」，但 AI 開發流程以 GITHUB_TOKEN 自動合併（github-actions[bot]）的
+# ai/* 分支不會被刪，Git 分支留著，Neon 整合就不會清掉對應的預覽資料庫分支，最後超出分支上限。
+# 以 GITHUB_TOKEN 合併不會觸發 pull_request 事件，所以 AI 的 PR 靠每小時的排程清除；
+# 人工合併的 PR 在合併當下刪除。排程與手動執行都會清掉所有「PR 已合併、分支還在」的分支。
+# 與 cleanup-preview.yml（刪 Vercel 預覽部署）分開，任一個失敗不影響另一個。
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  delete-head:
+    if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      BRANCH: ${{ github.head_ref }}
+    steps:
+      - name: 刪除此 PR 的來源分支
+        run: |
+          set -euo pipefail
+          case "$BRANCH" in main|ai-evidence) echo "保留 $BRANCH"; exit 0 ;; esac
+          if gh api "repos/$REPO/branches/$BRANCH" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH"
+            echo "已刪除 $BRANCH"
+          else
+            echo "$BRANCH 已不存在（可能已被 GitHub 自動刪除），略過。"
+          fi
+
+  delete-all-merged:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: 刪除所有 PR 已合併、且沒有開啟中 PR 的分支
+        run: |
+          set -euo pipefail
+          page=1
+          branches=()
+          while :; do
+            mapfile -t batch < <(gh api "repos/$REPO/branches?per_page=100&page=$page" --jq '.[].name')
+            [ "${#batch[@]}" -eq 0 ] && break
+            branches+=("${batch[@]}")
+            page=$((page + 1))
+          done
+
+          deleted=0
+          for b in "${branches[@]}"; do
+            case "$b" in main|ai-evidence) continue ;; esac
+            prs=$(gh api "repos/$REPO/pulls?state=all&head=$OWNER:$b&per_page=100")
+            open=$(echo "$prs" | jq '[.[] | select(.state == "open")] | length')
+            merged=$(echo "$prs" | jq '[.[] | select(.merged_at != null)] | length')
+            if [ "$open" -eq 0 ] && [ "$merged" -gt 0 ]; then
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$b"
+              echo "已刪除 $b"
+              deleted=$((deleted + 1))
+            else
+              echo "保留 $b（開啟中 PR $open 個、已合併 PR $merged 個）"
+            fi
+          done
+          echo "共刪除 $deleted 條分支。"

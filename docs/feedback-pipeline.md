@@ -119,6 +119,7 @@
 ### 已知的取捨
 
 - 自動合併由 `GITHUB_TOKEN` 執行，合併後的事件不會觸發其他 workflow：`main` 的 CI（push）與清除預覽部署（`cleanup-preview.yml`）不會為 AI 的 PR 執行。CI 已在 PR 上跑過；預覽部署需另行清除。
+- 同樣原因，程式庫的「合併後自動刪除分支」不會刪 AI 的 `ai/*` 分支（2026-12-10 發現 17 條留存），Neon 整合因此不清除對應的預覽資料庫分支，直到超出分支上限。改由 `.github/workflows/delete-merged-branches.yml` 每小時刪除 PR 已合併的分支。
 - 正式環境改為定時部署（2026-12-10，`.github/workflows/deploy-production.yml`）：合併後要等下一個排程才上線，驗收正式環境的時間點隨之延後。要立即上線就手動執行該工作。合併由 `GITHUB_TOKEN` 執行不影響定時部署，因為它不是由合併事件觸發。
 - AI 推送與開 PR 用 Claude GitHub App 的身分（由 Action 提供）；佇列、留言、截圖分支與失敗處理用 `GITHUB_TOKEN`。
 - 同樣因為自動合併由 `GITHUB_TOKEN` 執行，GitHub 不會依 PR 的 `Closes #N` 關閉 issue（2026-12-09 #56 發現）。佇列每次執行時會把 AI PR 已合併、但還開著的 issue 關閉並留言。
