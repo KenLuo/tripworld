@@ -12,7 +12,7 @@ import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui
 import { CloudIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
-import { describeArrival, mapsLink, routeLink, routeStops, shortDate, zonedDate, zonedDateTime } from "../../format";
+import { describeArrival, mapsLink, routeLink, routeStops, shortDate, transitLegs, zonedDate, zonedDateTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
@@ -242,8 +242,31 @@ function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
           className="flex min-h-11 items-center gap-2 self-start rounded-full bg-season-soft px-4 py-2 text-base font-medium text-season-deep"
         >
           <PinIcon size={16} className="shrink-0" />
-          在 Google 地圖看路線（{stops.length} 個地點）
+          {stops.length === 2 ? "在 Google 地圖看大眾運輸路線" : `在 Google 地圖看路線（${stops.length} 個地點）`}
         </a>
+      )}
+      {stops.length > 2 && (
+        <details data-testid="travel-transit-legs" className="rounded-2xl border border-line bg-card px-4 py-2">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-base font-medium text-season-deep">
+            <TrainIcon size={16} className="shrink-0" />
+            分段搭大眾運輸（{stops.length - 1} 段）
+          </summary>
+          <ol className="flex flex-col gap-1 pb-2">
+            {transitLegs(stops).map((leg, index) => (
+              <li key={`${leg.from.id}-${leg.to.id}-${index}`}>
+                <a
+                  href={leg.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid="travel-transit-leg"
+                  className="flex min-h-11 items-center text-sm text-ink underline decoration-line underline-offset-4"
+                >
+                  {leg.from.name} → {leg.to.name}
+                </a>
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
       {groups.map((group) => (
         <div key={group.period} className="flex flex-col gap-2">

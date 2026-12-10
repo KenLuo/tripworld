@@ -116,4 +116,19 @@ test("手機閱覽頁：當天的地點依序串成 Google 地圖路線", async 
   expect(href.searchParams.get("destination")).toBeTruthy();
   expect(waypoints.length + 2).toBe(count);
   await evidence(page, "手機閱覽頁：當天行程上方的「在 Google 地圖看路線」按鈕");
+
+  // 多站路線另外逐段提供大眾運輸連結（Google 地圖的多站路線不支援大眾運輸）
+  const legs = view(page).getByTestId("travel-day").getByTestId("travel-transit-legs").first();
+  await expect(legs).toContainText(`分段搭大眾運輸（${count - 1} 段）`);
+  await legs.locator("summary").click();
+  const legLinks = legs.getByTestId("travel-transit-leg");
+  await expect(legLinks).toHaveCount(count - 1);
+  await expect(legLinks.first()).toHaveAttribute("target", "_blank");
+  const first = new URL((await legLinks.first().getAttribute("href"))!);
+  expect(first.searchParams.get("travelmode")).toBe("transit");
+  expect(first.searchParams.get("origin")).toBe(href.searchParams.get("origin"));
+  expect(first.searchParams.has("waypoints")).toBe(false);
+  const last = new URL((await legLinks.last().getAttribute("href"))!);
+  expect(last.searchParams.get("destination")).toBe(href.searchParams.get("destination"));
+  await evidence(page, "手機閱覽頁：展開「分段搭大眾運輸」，每段直接以大眾運輸開啟 Google 地圖");
 });
