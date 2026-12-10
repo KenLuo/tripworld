@@ -5,6 +5,11 @@
     "sin1"
   ],
   "buildCommand": "npm run db:migrate && npm run build",
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/purge-geo",
