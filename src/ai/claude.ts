@@ -109,10 +109,14 @@ const addUsage = (a: AiUsage | null, b: AiUsage): AiUsage =>
 export async function searchThenReport<T extends z.ZodType>(
   client: Anthropic,
   schema: T,
-  input: AiRequest & { toolName: string; toolDescription: string; maxSearches: number; maxTokens?: number },
+  input: AiRequest & { toolName: string; toolDescription: string; maxSearches: number; maxFetches?: number; maxTokens?: number },
 ): Promise<AiResult<z.infer<T>>> {
   const tools: Anthropic.Beta.BetaToolUnion[] = [
     { type: "web_search_20260209", name: "web_search", max_uses: input.maxSearches },
+    // 讀取使用者貼上的網頁（呼叫端要求時才提供）。
+    ...(input.maxFetches
+      ? [{ type: "web_fetch_20260209" as const, name: "web_fetch" as const, max_uses: input.maxFetches, max_content_tokens: 20000 }]
+      : []),
     { name: input.toolName, description: input.toolDescription, strict: true, input_schema: strictJsonSchema(schema) },
   ];
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: input.request }];
