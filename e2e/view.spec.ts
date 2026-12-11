@@ -41,6 +41,20 @@ test("手機閱覽頁：從行程頁「帶出門看」進入，切換日期、�
   // 重新整理後回到同一天；成員可以回到規劃畫面
   await page.reload();
   await expect(view(page).getByTestId("travel-date")).toHaveText("6/5（五）");
+
+  // #111：「回到規劃」與「旅途回顧」各有小圖示，擺在同一排
+  const links = view(page).getByTestId("travel-header-links");
+  const back = links.getByRole("link", { name: "回到規劃" });
+  const journal = links.getByRole("link", { name: "旅途回顧" });
+  await expect(back.locator("svg")).toHaveCount(1);
+  await expect(journal.locator("svg")).toHaveCount(1);
+  const backBox = await back.boundingBox();
+  const journalBox = await journal.boundingBox();
+  expect(backBox && journalBox).toBeTruthy();
+  expect(Math.abs(backBox!.y - journalBox!.y)).toBeLessThan(4);
+  expect(journalBox!.x).toBeGreaterThan(backBox!.x + backBox!.width);
+  await evidence(page, "手機閱覽頁：「回到規劃」與「旅途回顧」加上小圖示，擺在同一排");
+
   await view(page).getByRole("link", { name: "回到規劃" }).click();
   await expect(page).toHaveURL(/\/days\?day=2026-06-05/);
 });

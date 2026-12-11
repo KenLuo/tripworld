@@ -9,7 +9,7 @@ import { initialDayDate, todayIn } from "@/trip/today";
 import type { TravelDay, TravelItem, TravelView as TravelData } from "@/trip/travel-view";
 
 import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui/city-jump";
-import { CloudIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
+import { CalendarIcon, CloudIcon, NoteIcon, PinIcon, StarIcon, TicketIcon, TrainIcon } from "../../../_ui/icons";
 import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import { describeArrival, mapsLink, routeLink, routeStops, shortDate, transitLegs, zonedDate, zonedDateTime } from "../../format";
@@ -81,14 +81,20 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
             </h1>
             {data.trip.subtitle && <p className="text-sm text-muted">{data.trip.subtitle}</p>}
           </div>
-          <span className="flex shrink-0 flex-col items-end gap-1 text-sm">
+          {/* 兩個連結放同一排、各帶小圖示，節省直向空間 */}
+          <span className="flex shrink-0 items-center gap-3 pt-1 text-sm whitespace-nowrap" data-testid="travel-header-links">
             {data.canEdit && (
-              <Link href={`/trips/${data.trip.id}/days?day=${day.date}`} className="text-muted underline underline-offset-4 hover:text-ink">
+              <Link
+                href={`/trips/${data.trip.id}/days?day=${day.date}`}
+                className="inline-flex items-center gap-1 text-muted underline underline-offset-4 hover:text-ink"
+              >
+                <CalendarIcon size={15} />
                 回到規劃
               </Link>
             )}
             {journalHref && data.recordsVisible && (
-              <Link href={journalHref} className="text-season-deep underline underline-offset-4">
+              <Link href={journalHref} className="inline-flex items-center gap-1 text-season-deep underline underline-offset-4">
+                <NoteIcon size={15} />
                 旅途回顧
               </Link>
             )}

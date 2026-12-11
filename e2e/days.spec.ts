@@ -83,7 +83,7 @@ test("手機寬度：新增項目、拖曳排序、移到未排入再排回", as
   await expect(page.getByTestId("day-tab")).toHaveCount(3);
 
   for (const title of ["千光寺", "貓之細道", "尾道拉麵"]) {
-    await page.getByRole("button", { name: "下午" }).click();
+    await page.getByRole("button", { name: "下午", exact: true }).click();
     await page.getByLabel("項目名稱").fill(title);
     await page.getByRole("button", { name: "新增", exact: true }).click();
     await expect(titles(page).filter({ hasText: title })).toBeVisible();
@@ -225,6 +225,53 @@ test("手機寬度：匯入確認信與請 AI 排行程放在同一排", async (
   expect(panelBox!.y).toBeGreaterThanOrEqual(importAfter!.y + importAfter!.height);
 });
 
+test("手機寬度：時段標題旁的新增按鈕，新增的項目排在那個時段 #110", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("宮島一日");
+  await page.getByLabel("出發日期").fill("2027-05-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("宮島");
+  await page.getByLabel("第 1 個城市的晚數").fill("1");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page.getByTestId("day-tab")).toHaveCount(2);
+
+  // 空的時段：標題旁就有新增按鈕，表單打開在那個時段內，預設是那個時段。
+  const afternoon = dayPanel(page).getByTestId("period-afternoon");
+  const addAfternoon = afternoon.getByRole("button", { name: "新增項目到下午" });
+  await expect(addAfternoon).toBeVisible();
+  await expect(dayPanel(page).getByTestId("period-add")).toHaveCount(6);
+  await addAfternoon.scrollIntoViewIfNeeded();
+  await evidence(page, "每日畫面：每個時段標題旁都有新增按鈕");
+  await addAfternoon.click();
+  await expect(afternoon.getByLabel("項目名稱")).toBeVisible();
+  // 表單打開時先收起其他新增按鈕，避免同時開兩個表單。
+  await expect(dayPanel(page).getByTestId("period-add")).toHaveCount(0);
+  await afternoon.getByLabel("項目名稱").fill("嚴島神社");
+  await evidence(page, "每日畫面：在下午標題旁按新增，表單出現在下午");
+  await afternoon.getByRole("button", { name: "新增", exact: true }).click();
+  await saved(page);
+  await expect(afternoon.getByTestId("item-title")).toHaveText(["嚴島神社"]);
+
+  // 已有項目的時段：標題旁仍有按鈕，新增的項目接在同一時段。
+  await afternoon.getByRole("button", { name: "新增項目到下午" }).click();
+  await afternoon.getByLabel("項目名稱").fill("表參道商店街");
+  await afternoon.getByRole("button", { name: "新增", exact: true }).click();
+  await saved(page);
+  await expect(afternoon.getByTestId("item-title")).toHaveText(["嚴島神社", "表參道商店街"]);
+
+  // 傍晚也一樣。
+  const evening = dayPanel(page).getByTestId("period-evening");
+  await evening.getByRole("button", { name: "新增項目到傍晚" }).click();
+  await evening.getByLabel("項目名稱").fill("牡蠣晚餐");
+  await evening.getByRole("button", { name: "新增", exact: true }).click();
+  await saved(page);
+  await expect(evening.getByTestId("item-title")).toHaveText(["牡蠣晚餐"]);
+  await afternoon.scrollIntoViewIfNeeded();
+  await evidence(page, "每日畫面：項目新增到按下的那個時段");
+});
+
 test("未排入：貼上連結或文字由 AI 分析，彈出視窗確認後選日子與時間加入；沒有 AI 服務時自己填", async ({ page }) => {
   await page.goto("/trips/new");
   await page.getByRole("tab", { name: "我自己安排" }).click();
@@ -316,6 +363,56 @@ test("手機寬度：項目卡片的編輯與刪除直排在左側圖示下方�
   // 按鈕照常可用。
   await edit.click();
   await expect(dayPanel(page).getByRole("button", { name: "儲存" })).toBeVisible();
+});
+
+test("手機寬度：刪除項目時蓋上「刪除中」的整頁遮罩，完成後自動收起 #116", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("尾道刪除");
+  await page.getByLabel("出發日期").fill("2027-04-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("尾道");
+  await page.getByLabel("第 1 個城市的晚數").fill("1");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page.getByTestId("day-tab")).toHaveCount(2);
+
+  for (const title of ["千光寺", "尾道拉麵"]) {
+    await page.getByRole("button", { name: "下午", exact: true }).click();
+    await page.getByLabel("項目名稱").fill(title);
+    await page.getByRole("button", { name: "新增", exact: true }).click();
+    await expect(titles(page).filter({ hasText: title })).toBeVisible();
+    await saved(page);
+  }
+
+  // 測試環境刪除很快，先把送出的修改（Server Action）延後回應，才看得到等待中的畫面。
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/days/, async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await held;
+    await route.continue();
+  });
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await dayPanel(page).getByRole("button", { name: "刪除「千光寺」" }).click();
+  const overlay = page.getByTestId("busy-overlay");
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("刪除「千光寺」中…");
+  await evidence(page, "每日畫面：按刪除後蓋上「刪除中」的整頁遮罩");
+
+  release();
+  await expect(overlay).toHaveCount(0);
+  await expect(titles(page)).toHaveText(["尾道拉麵"]);
+  await page.unroute(/\/days/);
+  await evidence(page, "每日畫面：刪除完成後遮罩收起，項目已移除");
+
+  // 其他修改（例如新增）不蓋遮罩。
+  await page.getByRole("button", { name: "下午", exact: true }).click();
+  await page.getByLabel("項目名稱").fill("貓之細道");
+  await page.getByRole("button", { name: "新增", exact: true }).click();
+  await expect(titles(page).filter({ hasText: "貓之細道" })).toBeVisible();
+  await saved(page);
+  await expect(page.getByTestId("busy-overlay")).toHaveCount(0);
 });
 
 test("手機寬度：交通備註字多時格子自動長高，整段都看得到", async ({ page }) => {
