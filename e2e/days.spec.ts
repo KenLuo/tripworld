@@ -225,7 +225,7 @@ test("手機寬度：匯入確認信與請 AI 排行程放在同一排", async (
   expect(panelBox!.y).toBeGreaterThanOrEqual(importAfter!.y + importAfter!.height);
 });
 
-test("未排入：貼上地圖連結由 AI 填寫；沒有設定 AI 服務時說明原因", async ({ page }) => {
+test("未排入：貼上連結或文字由 AI 分析，彈出視窗確認後選日子與時間加入；沒有 AI 服務時自己填", async ({ page }) => {
   await page.goto("/trips/new");
   await page.getByRole("tab", { name: "我自己安排" }).click();
   await page.getByLabel("行程名稱").fill("尾道連結");
@@ -237,9 +237,35 @@ test("未排入：貼上地圖連結由 AI 填寫；沒有設定 AI 服務時說
   await page.getByRole("link", { name: "每日行程" }).click();
 
   const tray = page.getByRole("complementary", { name: "未排入" });
-  await tray.getByLabel("要加入的地圖連結或名稱").fill("https://www.google.com/maps/place/Senkoji/@34.4106,133.1977,17z");
-  await tray.getByRole("button", { name: "排入最佳時間" }).click();
-  await expect(dayPanel(page).getByRole("alert")).toContainText("尚未設定 AI 服務");
+  await expect(tray.getByText("貼上任何連結（景點官網、文章、Google 地圖）或一段文字")).toBeVisible();
+  const input = tray.getByLabel("要加入的連結或文字");
+  await expect(input).toHaveAttribute("placeholder", "貼上連結或景點資訊");
+  await input.fill("https://www.google.com/maps/place/Senkoji/@34.4106,133.1977,17z");
+  await evidence(page, "每日畫面：未排入可貼任何連結或文字，按「AI 分析」");
+  await tray.getByRole("button", { name: "AI 分析" }).click();
+
+  // 測試環境沒有 AI 服務：仍彈出確認視窗，名稱與地點先帶入連結上的資料，由使用者自己補。
+  const dialog = page.getByRole("dialog", { name: "確認後加入" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("status")).toContainText("尚未設定 AI 服務");
+  await expect(dialog.getByLabel("項目名稱")).toHaveValue("Senkoji");
+  await expect(dialog.getByLabel("地點")).toHaveValue("https://www.google.com/maps/place/Senkoji/@34.4106,133.1977,17z");
+  await expect(dialog.getByLabel("排在哪一天")).toHaveValue("unscheduled");
+
+  // 使用者確認：改名稱、選日子與確切時間。
+  await dialog.getByLabel("項目名稱").fill("千光寺");
+  await dialog.getByLabel("項目說明").fill("山頂的古寺，可搭纜車上山。");
+  await dialog.getByLabel("排在哪一天").selectOption({ index: 0 });
+  await dialog.getByRole("radio", { name: "鐘點" }).click();
+  await dialog.getByLabel("開始時間").fill("10:30");
+  await evidence(page, "確認視窗：核對名稱、地點與說明，選要排的日子與時段或確切時間");
+  await dialog.getByRole("button", { name: "加入", exact: true }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(titles(page)).toContainText(["千光寺"]);
+  await expect(dayPanel(page).getByText("10:30")).toBeVisible();
+  await expect(input).toHaveValue("");
+  await evidence(page, "每日畫面：確認後排進選定的那一天與時間");
 });
 
 test("手機寬度：往下捲動時日期列固定在頂端列下方", async ({ page }) => {

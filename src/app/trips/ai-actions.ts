@@ -10,7 +10,7 @@ import { consultModelFromEnv } from "@/ai/consult-model";
 import { type DailyTarget, requestDailyProposal } from "@/ai/daily";
 import { continueDailyBatch, DailyBatchError, finishDailyBatch, rerunBatchSegment, startDailyBatch } from "@/ai/daily-batch";
 import { dailyModelFromEnv } from "@/ai/daily-model";
-import { requestPlaceIntake } from "@/ai/intake";
+import { analyzePlaceInput, type IntakeDraft } from "@/ai/intake";
 import { intakeModelFromEnv } from "@/ai/intake-model";
 import { AiQuotaError } from "@/ai/quota";
 import { requestSkeletonProposal, type SkeletonInput } from "@/ai/skeleton";
@@ -170,33 +170,20 @@ export async function requestCardsAction(tripId: string, placeIds?: string[]): P
   return { message: `AI 寫好 ${result.count} 張景點卡，已直接採用`, outcome: result.outcome };
 }
 
-const monthDay = (date: string | null) => {
-  if (!date) return "行程";
-  const [, m, d] = date.split("-").map(Number);
-  return `${m}/${d}`;
-};
-
 /**
- * 未排入：貼上地圖連結或名稱，由 AI 查資料寫成一項；schedule 為真時同時排進最順路的一天與時段。
- * 是使用者按下的動作，AI 的提案建立後直接採用（可在「AI 提案」整批還原）。
+ * 未排入：貼上任何連結或一段文字，由 AI 分析成一項的草稿（名稱、地點、說明、建議的日子與時間）。
+ * 不寫入行程；畫面顯示草稿給使用者確認，按加入時才以一般的新增項目寫入。
  */
-export async function addPlaceWithAiAction(tripId: string, input: string, schedule: boolean): Promise<AcceptResult> {
+export async function analyzePlaceAction(tripId: string, input: string): Promise<{ draft?: IntakeDraft; error?: string }> {
   try {
-    const result = await requestPlaceIntake(
+    const draft = await analyzePlaceInput(
       getDb(),
       { model: intakeModelFromEnv(), places: placesProviderFromEnv() },
       await getActor(),
       tripId,
       input,
-      { schedule },
     );
-    refresh();
-    const head = result.scheduled
-      ? `已把「${result.title}」排進 ${monthDay(result.outcome.firstDate)}${result.reason ? `：${result.reason}` : ""}`
-      : schedule
-        ? `AI 找不到合適的日子，「${result.title}」先放在未排入${result.reason ? `：${result.reason}` : ""}`
-        : `已把「${result.title}」加入未排入`;
-    return { message: result.notice ? `${head}（${result.notice}）` : head, outcome: result.outcome };
+    return { draft };
   } catch (error) {
     const message = aiErrorMessage(error);
     if (message) return { error: message };
