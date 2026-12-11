@@ -68,7 +68,8 @@ type Ctx = {
   places: TripDays["places"];
   lines: TripDays["lines"];
   moveOptions: MoveTarget[];
-  act: (request: () => Promise<ActionResult>) => void;
+  /** 送出修改；帶 `busy` 時等待期間蓋上整頁遮罩並顯示這段說明（例如刪除）。 */
+  act: (request: () => Promise<ActionResult>, options?: { busy?: string }) => void;
   /** 採用 AI 提案後的標示。 */
   highlight: Highlight | null;
   /** 在這一頁採用了提案：記下標示、跳到第一個有變動的日子。 */
@@ -113,6 +114,7 @@ export function DaysView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
+  const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [placeCard, setPlaceCard] = useState<string | null>(null);
   const tripId = data.trip.id;
   const highlight = useHighlight(tripId);
@@ -165,9 +167,10 @@ export function DaysView({
     lines: data.lines,
     recordsOf,
     moveOptions,
-    act: (request) => {
+    act: (request, options) => {
       setError(null);
       setNotice(null);
+      setBusyMessage(options?.busy ?? null);
       startTransition(async () => {
         const result = await request();
         if (result.error) setError(result.error);
@@ -190,6 +193,7 @@ export function DaysView({
       <DayNav days={days} selectedId={day.id} onSelect={setSelectedId} changedDayIds={highlight?.dayIds ?? []} />
       <section className={`${seasonClass(day.season)} flex min-w-0 flex-col gap-5`} aria-label="當日行程">
         <DayHeader day={day} index={selectedIndex} saving={saving} ctx={ctx} timezone={data.trip.timezone} />
+        <BusyOverlay show={saving && busyMessage !== null} message={busyMessage ?? ""} hint="完成前請先不要離開這一頁" />
         {highlight && highlight.itemIds.length + highlight.dayIds.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-brand/60 bg-brand/5 p-3 text-sm" data-testid="highlight-bar">
             <SparkleIcon size={16} className="text-brand" />
@@ -601,7 +605,7 @@ function VariantPanel({ variant, ctx }: { variant: Variant; ctx: Ctx }) {
                   className="text-sm text-muted underline underline-offset-2 hover:text-danger"
                   onClick={() => {
                     if (window.confirm(`刪除「${variant.label}」？底下的項目會回到未排入。`)) {
-                      ctx.act(() => removeVariantAction(ctx.tripId, variant.id));
+                      ctx.act(() => removeVariantAction(ctx.tripId, variant.id), { busy: `刪除「${variant.label}」中…` });
                     }
                   }}
                 >
@@ -923,7 +927,9 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
             <button
               type="button"
               onClick={() => {
-                if (window.confirm(`刪除「${item.title}」？`)) ctx.act(() => removeItemAction(ctx.tripId, item.id));
+                if (window.confirm(`刪除「${item.title}」？`)) {
+                  ctx.act(() => removeItemAction(ctx.tripId, item.id), { busy: `刪除「${item.title}」中…` });
+                }
               }}
               className="py-0.5 text-muted underline underline-offset-2 hover:text-danger"
               aria-label={`刪除「${item.title}」`}

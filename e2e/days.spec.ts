@@ -339,6 +339,56 @@ test("手機寬度：項目卡片的編輯與刪除直排在左側圖示下方�
   await expect(dayPanel(page).getByRole("button", { name: "儲存" })).toBeVisible();
 });
 
+test("手機寬度：刪除項目時蓋上「刪除中」的整頁遮罩，完成後自動收起 #116", async ({ page }) => {
+  await page.goto("/trips/new");
+  await page.getByRole("tab", { name: "我自己安排" }).click();
+  await page.getByLabel("行程名稱").fill("尾道刪除");
+  await page.getByLabel("出發日期").fill("2027-04-01");
+  await page.getByLabel("第 1 個城市", { exact: true }).fill("尾道");
+  await page.getByLabel("第 1 個城市的晚數").fill("1");
+  await page.getByRole("button", { name: "建立行程" }).click();
+  await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "每日行程" }).click();
+  await expect(page.getByTestId("day-tab")).toHaveCount(2);
+
+  for (const title of ["千光寺", "尾道拉麵"]) {
+    await page.getByRole("button", { name: "下午", exact: true }).click();
+    await page.getByLabel("項目名稱").fill(title);
+    await page.getByRole("button", { name: "新增", exact: true }).click();
+    await expect(titles(page).filter({ hasText: title })).toBeVisible();
+    await saved(page);
+  }
+
+  // 測試環境刪除很快，先把送出的修改（Server Action）延後回應，才看得到等待中的畫面。
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/days/, async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await held;
+    await route.continue();
+  });
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await dayPanel(page).getByRole("button", { name: "刪除「千光寺」" }).click();
+  const overlay = page.getByTestId("busy-overlay");
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toContainText("刪除「千光寺」中…");
+  await evidence(page, "每日畫面：按刪除後蓋上「刪除中」的整頁遮罩");
+
+  release();
+  await expect(overlay).toHaveCount(0);
+  await expect(titles(page)).toHaveText(["尾道拉麵"]);
+  await page.unroute(/\/days/);
+  await evidence(page, "每日畫面：刪除完成後遮罩收起，項目已移除");
+
+  // 其他修改（例如新增）不蓋遮罩。
+  await page.getByRole("button", { name: "下午", exact: true }).click();
+  await page.getByLabel("項目名稱").fill("貓之細道");
+  await page.getByRole("button", { name: "新增", exact: true }).click();
+  await expect(titles(page).filter({ hasText: "貓之細道" })).toBeVisible();
+  await saved(page);
+  await expect(page.getByTestId("busy-overlay")).toHaveCount(0);
+});
+
 test("手機寬度：交通備註字多時格子自動長高，整段都看得到", async ({ page }) => {
   await page.goto("/trips");
   await page.getByRole("button", { name: /加入範例行程/ }).click();
