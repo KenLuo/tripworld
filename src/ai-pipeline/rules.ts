@@ -42,6 +42,8 @@ export const LABELS = {
   needsOwner: "ai:needs-owner",
   failed: "ai:failed",
   pr: "ai:pr",
+  /** AI 的 PR 與 main 衝突，等待自動同步（合併 main 並解決衝突，不算退回輪數）。 */
+  sync: "ai:sync",
 } as const;
 
 export const LIMITS = {
@@ -71,7 +73,7 @@ export type QueueState = {
 };
 
 export type QueueDecision =
-  | { action: "dispatch"; number: number; mode: "new" | "revise" }
+  | { action: "dispatch"; number: number; mode: "new" | "revise" | "sync" }
   /** dailyCap：有工作可做，只是被每日上限擋住（午夜後自動開始）。 */
   | { action: "wait"; reason: string; dailyCap?: true };
 
@@ -91,10 +93,15 @@ export function pickNext(state: QueueState): QueueDecision {
     .filter((i) => i.labels.includes(LABELS.queued))
     .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.number - b.number);
   let next: QueueDecision;
+  // 同步 main 最優先：衝突的 PR 即使擁有者核准了也合併不了。
+  const sync = state.items
+    .filter((i) => i.isPr && i.labels.includes(LABELS.sync))
+    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.number - b.number)[0];
   const revision = queued.find((i) => i.isPr);
   const issue = queued.find((i) => !i.isPr);
   const pending = pendingPrCount(state.items);
-  if (revision) next = { action: "dispatch", number: revision.number, mode: "revise" };
+  if (sync) next = { action: "dispatch", number: sync.number, mode: "sync" };
+  else if (revision) next = { action: "dispatch", number: revision.number, mode: "revise" };
   else if (!issue) return { action: "wait", reason: "佇列是空的" };
   else if (pending >= LIMITS.pendingPrs) {
     return { action: "wait", reason: `待驗收的 AI PR 已有 ${pending} 個，達上限 ${LIMITS.pendingPrs}` };
@@ -104,6 +111,15 @@ export function pickNext(state: QueueState): QueueDecision {
     return { action: "wait", reason: `今天已達每日安全上限 ${LIMITS.dailyRuns} 次`, dailyCap: true };
   }
   return next;
+}
+
+/**
+ * 需要自動同步 main 的 AI PR：開著、不是 Draft、帶 ai:pr，沒有失敗、等待擁有者、已在佇列或處理中，
+ * 且 GitHub 判定與 main 衝突（mergeable_state 為 dirty）。
+ */
+export function needsSync(pr: { draft: boolean; labels: readonly string[]; mergeableState: string | null }) {
+  const busy = [LABELS.failed, LABELS.needsOwner, LABELS.queued, LABELS.working, LABELS.sync] as string[];
+  return !pr.draft && pr.labels.includes(LABELS.pr) && !pr.labels.some((l) => busy.includes(l)) && pr.mergeableState === "dirty";
 }
 
 /** 台灣日期（YYYY-MM-DD）。 */
