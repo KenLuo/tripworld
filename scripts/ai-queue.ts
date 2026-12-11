@@ -10,6 +10,7 @@ import {
   LIMITS,
   issueFromBranch,
   mentionsClaude,
+  needsSync,
   pickNext,
   type QueueItem,
   taiwanMidnightUtc,
@@ -206,6 +207,55 @@ async function closeMergedIssues() {
   }
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+type PullState = { number: number; draft: boolean; merged: boolean; mergeable_state: string | null; head: { ref: string } } & Labelled;
+
+/** GitHub 在 main 變動後才重新計算能否合併，剛開始可能是 unknown；稍等再問。 */
+async function pullState(number: number) {
+  let pr = await gh<PullState>(`/pulls/${number}`);
+  for (let i = 0; i < 3 && (pr.mergeable_state === null || pr.mergeable_state === "unknown"); i++) {
+    await sleep(3000);
+    pr = await gh<PullState>(`/pulls/${number}`);
+  }
+  return pr;
+}
+
+/**
+ * 擁有者核准後自動合併通常幾秒內完成，但由 GITHUB_TOKEN 合併不會再觸發 workflow。
+ * 在核准事件裡等它合併（最多約 2 分鐘），之後檢查衝突時才看得到新的 main。
+ */
+async function waitForApprovedMerge(number: number | null) {
+  if (number === null) return;
+  for (let i = 0; i < 12; i++) {
+    const pr = await gh<PullState>(`/pulls/${number}`);
+    if (pr.merged || pr.mergeable_state === "dirty") return;
+    await sleep(10_000);
+  }
+}
+
+/**
+ * 等待驗收的 AI PR 若與 main 衝突（通常是另一件先合併、改到同一個檔案），標上 ai:sync，
+ * 由佇列優先安排 AI 合併 main 並解決衝突。不算退回輪數。
+ */
+async function markConflicted() {
+  const prs: PullState[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await gh<PullState[]>(`/pulls?state=open&per_page=100&page=${page}`);
+    prs.push(...batch);
+    if (batch.length < 100) break;
+  }
+  for (const listed of prs) {
+    if (issueFromBranch(listed.head.ref) === null) continue;
+    if (!needsSync({ draft: listed.draft, labels: names(listed), mergeableState: "dirty" })) continue;
+    const pr = await pullState(listed.number);
+    if (!needsSync({ draft: pr.draft, labels: names(pr), mergeableState: pr.mergeable_state })) continue;
+    await setLabels(pr.number, [LABELS.sync], []);
+    await comment(pr.number, "這個 PR 與 main 衝突（通常是另一件先合併、改到同一個檔案），已排入自動同步：AI 會合併 main 並解決衝突，不算退回輪數。已經核准的話不用再按一次。");
+    console.log(`#${pr.number} 與 main 衝突，排入同步`);
+  }
+}
+
 /** 被每日上限擋住時，在排隊中的每一件留一次說明（每件每天一次），免得看起來像卡住。 */
 async function noteDailyCap(items: QueueItem[]) {
   const marker = dailyCapMarker(new Date());
@@ -223,7 +273,8 @@ async function noteDailyCap(items: QueueItem[]) {
 
 async function promote() {
   const approved = approvedNow();
-  const items = (await loadItems()).filter((i) => i.number !== approved);
+  // 剛核准的 PR 不佔待驗收名額；但若它衝突需要同步，仍要排進來。
+  const items = (await loadItems()).filter((i) => i.number !== approved || i.labels.includes(LABELS.sync));
   await releaseStale(items);
   const runsToday = await countRuns(`created=${encodeURIComponent(`>=${taiwanMidnightUtc(new Date()).toISOString()}`)}`);
   const decision = pickNext({ items, runsToday });
@@ -232,15 +283,18 @@ async function promote() {
     if (decision.dailyCap) await noteDailyCap(items);
     return;
   }
-  await setLabels(decision.number, [LABELS.working], [LABELS.queued]);
+  await setLabels(decision.number, [LABELS.working], [LABELS.queued, LABELS.sync]);
   await gh(`/actions/workflows/${DEV_WORKFLOW}/dispatches`, {
     method: "POST",
     body: { ref: "main", inputs: { number: String(decision.number), mode: decision.mode } },
   });
-  console.log(`已啟動 #${decision.number}（${decision.mode === "new" ? "新工作" : "修改"}）`);
+  const modeText = { new: "新工作", revise: "修改", sync: "同步 main" }[decision.mode];
+  console.log(`已啟動 #${decision.number}（${modeText}）`);
 }
 
 await intake();
 await sweepReady();
+await waitForApprovedMerge(approvedNow());
 await closeMergedIssues();
+await markConflicted();
 await promote();

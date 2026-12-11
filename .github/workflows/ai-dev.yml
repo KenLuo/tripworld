@@ -3,16 +3,17 @@ name: AI 開發
 # 回饋自動開發流程（docs/feedback-pipeline.md）：由 ai-queue.yml 以 workflow_dispatch 啟動，一次一個。
 # - new：依 issue 開發，AI 以 Claude GitHub App 的身分推送並開 PR（這樣 CI 才會觸發，擁有者也能核准）。
 # - revise：擁有者退回後，依意見修改既有 PR。
+# - sync：AI 的 PR 與 main 衝突時（另一件先合併），合併 main 並解決衝突，不改功能、不算退回輪數。
 # 完成後附上驗收截圖（擁有者在 issue 或留言要求時才錄影），請擁有者審查並啟用自動合併；做不完或需要擁有者決定時標示並通知。
 
 on:
   workflow_dispatch:
     inputs:
       number:
-        description: issue（new）或 PR（revise）編號
+        description: issue（new）或 PR（revise、sync）編號
         required: true
       mode:
-        description: new 或 revise
+        description: new、revise 或 sync
         required: true
         default: new
 
@@ -57,7 +58,7 @@ jobs:
       - name: 檢查輸入
         run: |
           [[ "$NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::編號不正確"; exit 1; }
-          [[ "$MODE" == "new" || "$MODE" == "revise" ]] || { echo "::error::模式不正確"; exit 1; }
+          [[ "$MODE" =~ ^(new|revise|sync)$ ]] || { echo "::error::模式不正確"; exit 1; }
 
       # 不保留 GITHUB_TOKEN：AI 推送時要用 Claude GitHub App 的身分，用 GITHUB_TOKEN 推送不會觸發 CI。
       - uses: actions/checkout@v4
@@ -88,7 +89,13 @@ jobs:
           else
             git checkout -b "$BRANCH"
           fi
-          { echo "issue=$ISSUE"; echo "branch=$BRANCH"; echo "pr=$PR"; } >> "$GITHUB_OUTPUT"
+          # 同步：先合併 main，衝突留給 AI 解決。
+          CONFLICTS=""
+          if [ "$MODE" = "sync" ]; then
+            git merge --no-edit origin/main || true
+            CONFLICTS=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+          fi
+          { echo "issue=$ISSUE"; echo "branch=$BRANCH"; echo "pr=$PR"; echo "conflicts=$CONFLICTS"; } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
@@ -103,19 +110,27 @@ jobs:
           ISSUE: ${{ steps.prep.outputs.issue }}
           BRANCH: ${{ steps.prep.outputs.branch }}
           PR: ${{ steps.prep.outputs.pr }}
+          CONFLICTS: ${{ steps.prep.outputs.conflicts }}
         run: |
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON - <<'EOF' > "$RUNNER_TEMP/prompt.md"
           const fs = require("node:fs");
-          const { MODE, ISSUE, BRANCH, PR, REPO } = process.env;
-          const revise = MODE === "revise";
+          const { MODE, ISSUE, BRANCH, PR, REPO, CONFLICTS } = process.env;
+          const sync = MODE === "sync";
+          const revise = MODE === "revise" || sync;
           const values = {
-            MODE_TEXT: revise ? "修改：擁有者驗收後退回，依意見修改既有 PR" : "新工作：依 issue 實作",
+            MODE_TEXT: sync
+              ? "同步：這個 PR 與 main 衝突（另一件先合併、改到同一個檔案）。只合併 main 並解決衝突，不改變功能"
+              : revise ? "修改：擁有者驗收後退回，依意見修改既有 PR" : "新工作：依 issue 實作",
             ISSUE, BRANCH,
             PR_TEXT: revise ? `#${PR}` : "尚未建立，完成後由你建立",
-            REVISE_READ: revise
+            REVISE_READ: sync
+              ? `已在分支上執行 \`git merge origin/main\`，衝突的檔案：${CONFLICTS.trim() || "（沒有，已自動合併）"}。這次只做同步：\n- 解決衝突時兩邊的修改都保留；看不出怎麼合才對時，回報 \`needs_owner\` 並說明。\n- 解決後 \`git add\` 衝突的檔案，再 \`git commit --no-edit\` 完成合併提交。\n- 跳過下面「開發」的第 1、2 步（不改功能、不新增測試或截圖），\`evidence_specs\` 回傳空陣列。\n- 第 3 步的檢查照做；端對端測試跑衝突檔案涉及的 spec。`
+              : revise
               ? `退回意見：\`gh pr view ${PR} --comments\`，逐行意見：\`gh api repos/${REPO}/pulls/${PR}/comments\`。以最新一次退回的意見為主。`
               : "",
-            PR_STEP: revise
+            PR_STEP: sync
+              ? "6. 不要建立新的 PR，也不用留言（流程會自動留言）。"
+              : revise
               ? `6. 不要建立新的 PR。推送後用 \`gh pr comment ${PR} --body "..."\` 說明這一輪改了什麼。`
               : `6. 建立 PR：先用 \`gh pr list --head ${BRANCH}\` 確認，已經有 PR（先前失敗留下的）就不要再建立，改用 \`gh pr comment\` 說明；沒有才 \`gh pr create --base main --head ${BRANCH} --title "<繁體中文標題>" --body "<修改摘要與測試結果，最後一行 Closes #${ISSUE}>"\`。`,
           };
@@ -275,6 +290,21 @@ jobs:
               [ -n "$file" ] || continue
               IMAGES+=$'\n'"**${caption}**"$'\n\n'"<img src=\"https://github.com/${REPO}/blob/ai-evidence/${DEST}/${file}?raw=true\" width=\"320\">"$'\n'
             done < "$DIR/captions.tsv"
+          fi
+          if [ "$MODE" = "sync" ]; then
+            {
+              echo "## 已同步 main"
+              echo
+              echo "解決了與 main 的衝突，沒有改變功能。已經核准的話，CI 通過後會自動合併，不用再按一次。"
+              echo
+              cat "$RUNNER_TEMP/summary.md"
+              echo
+              echo "- [執行紀錄]($RUN_URL)"
+            } > "$RUNNER_TEMP/comment.md"
+            gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
+            gh pr edit "$PR" --add-label ai:pr --remove-label ai:working --remove-label ai:sync
+            gh pr merge "$PR" --auto --squash
+            exit 0
           fi
           {
             if [ "$MODE" = "revise" ]; then echo "## 修改完成，請再次驗收"; else echo "## 請驗收"; fi

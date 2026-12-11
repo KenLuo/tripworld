@@ -8,6 +8,7 @@ import {
   LABELS,
   LIMITS,
   mentionsClaude,
+  needsSync,
   pendingPrCount,
   pickNext,
   type QueueItem,
@@ -140,5 +141,35 @@ describe("其他", () => {
     expect(issueBranch(42)).toBe("ai/issue-42");
     expect(issueFromBranch("ai/issue-42")).toBe(42);
     expect(issueFromBranch("claude/other")).toBeNull();
+  });
+
+  it("與 main 衝突的 PR 先同步，優先於退回修改與新 issue", () => {
+    expect(
+      pickNext({
+        items: [item(3, [LABELS.queued]), pr(8, [LABELS.pr, LABELS.queued]), pr(9, [LABELS.pr, LABELS.sync])],
+        runsToday: 0,
+      }),
+    ).toEqual({ action: "dispatch", number: 9, mode: "sync" });
+  });
+
+  it("同步也受每日上限限制", () => {
+    expect(pickNext({ items: [pr(9, [LABELS.pr, LABELS.sync])], runsToday: LIMITS.dailyRuns }).action).toBe("wait");
+  });
+});
+
+describe("自動同步 main", () => {
+  const base = { draft: false, labels: [LABELS.pr], mergeableState: "dirty" as string | null };
+  it("等待驗收、與 main 衝突的 AI PR 需要同步", () => {
+    expect(needsSync(base)).toBe(true);
+  });
+  it("沒有衝突、還在計算、Draft、失敗或已在處理中的不同步", () => {
+    expect(needsSync({ ...base, mergeableState: "clean" })).toBe(false);
+    expect(needsSync({ ...base, mergeableState: "blocked" })).toBe(false);
+    expect(needsSync({ ...base, mergeableState: null })).toBe(false);
+    expect(needsSync({ ...base, draft: true })).toBe(false);
+    for (const label of [LABELS.failed, LABELS.needsOwner, LABELS.queued, LABELS.working, LABELS.sync]) {
+      expect(needsSync({ ...base, labels: [LABELS.pr, label] })).toBe(false);
+    }
+    expect(needsSync({ ...base, labels: [] })).toBe(false);
   });
 });
