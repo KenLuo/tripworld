@@ -2,7 +2,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
-import { getCurrentUser } from "@/auth/session";
+import { getActor } from "@/auth/session";
+import { getDb } from "@/db/client";
+import { landingPath } from "@/trip/landing";
+import { listTripSummaries } from "@/trip/read";
 
 import { SeasonLogo } from "./_ui/logo";
 
@@ -33,8 +36,9 @@ export default function Home() {
 }
 
 async function Entry() {
-  const user = await getCurrentUser();
-  if (user) redirect("/trips");
+  const actor = await getActor();
+  // 登入後回到這裡：今天正在旅途中就直接開那趟的閱覽頁，否則到行程列表。
+  if (actor.kind === "user") redirect(landingPath(await listTripSummaries(getDb(), actor)));
   return (
     <div>
       <Link href="/login" className="btn-primary inline-block">
