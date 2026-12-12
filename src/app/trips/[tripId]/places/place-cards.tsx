@@ -144,6 +144,11 @@ export function Card({
         <div className="min-w-0">
           <h4 className="font-display text-xl">
             {place.name}
+            {place.visit && (
+              <span className="ml-2 inline-flex items-center rounded-full border border-brand/40 px-2 py-0.5 align-middle text-xs text-brand" data-testid="visit-badge">
+                {place.visit}
+              </span>
+            )}
             {card?.isMustSee && (
               <span className="ml-2 inline-flex items-center gap-0.5 align-middle text-xs text-brand">
                 <StarIcon size={12} filled /> 必訪
@@ -241,7 +246,19 @@ export function Card({
         </div>
       ) : (
         <>
-          <p className="text-sm text-muted">還沒有景點卡。</p>
+          {place.previous ? (
+            <div className="flex flex-col gap-2 rounded-2xl bg-paper p-3 text-sm" data-testid="previous-card">
+              <p className="text-xs text-muted">「{place.previous.tripTitle}」寫過這個地方的景點卡</p>
+              {place.previous.blurb && <p className="text-ink/90">{place.previous.blurb}</p>}
+              {canEdit && (
+                <button type="button" onClick={() => setEditing(true)} className="btn-ghost self-start text-sm">
+                  沿用到這趟
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted">還沒有景點卡。</p>
+          )}
           {extra}
         </>
       )}
@@ -251,16 +268,18 @@ export function Card({
 
 function CardForm({ tripId, place, onDone }: { tripId: string; place: TripPlaceCard; onDone: (saved: boolean) => void }) {
   const card = place.card;
+  // 沒有卡時，以以前行程寫過的卡為底稿（門票與時間不沿用），存之前可以修改。
+  const base = card ?? place.previous;
   const [value, setValue] = useState<CardInput>({
-    area: card?.area ?? place.city ?? "",
+    area: base?.area ?? place.city ?? "",
     isMustSee: card?.isMustSee ?? false,
     isOptional: card?.isOptional ?? false,
-    blurb: card?.blurb ?? "",
-    sections: card?.sections ?? [],
-    tips: card?.tips ?? [],
+    blurb: base?.blurb ?? "",
+    sections: base?.sections ?? [],
+    tips: base?.tips ?? [],
     ticketInfo: card?.ticketInfo ?? "",
     hoursInfo: card?.hoursInfo ?? "",
-    website: card?.website ?? "",
+    website: base?.website ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();

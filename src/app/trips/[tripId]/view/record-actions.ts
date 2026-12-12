@@ -2,11 +2,19 @@
 
 import { z } from "zod";
 
-import { assertCanChangeRecord, assertCanRemovePhoto } from "@/auth/permissions";
+import { AiUnavailableError } from "@/ai/claude";
+import { AiQuotaError } from "@/ai/quota";
+import { assistRecord, type RecordAssistDraft, type RecordAssistTarget } from "@/ai/record-assist";
+import { recordAssistModelFromEnv } from "@/ai/record-assist-model";
+import { assertCanChangeRecord, assertCanRemovePhoto, PermissionError } from "@/auth/permissions";
+import { getActor } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { removePhotoFiles } from "@/photos/service";
+import { placesProviderFromEnv } from "@/places/provider";
+import { ProposalError } from "@/proposals/engine";
+import { webUrl } from "@/proposals/operations";
 import { storageConfigFromEnv } from "@/storage/s3";
-import { removePhoto, removeRecord, TripRuleError, updateRecord } from "@/trip/core";
+import { addItemDetails, fillTripPlace, removePhoto, removeRecord, TripRuleError, updateRecord } from "@/trip/core";
 import { recordStatusInput } from "@/trip/record-input";
 
 import { authorize, run } from "../../action-utils";
@@ -58,5 +66,75 @@ export async function removePhotoAction(tripId: string, photoId: string) {
     const keys = await removePhoto(getDb(), tripId, photoId);
     await removePhotoFiles(storageConfigFromEnv(), keys);
     return "已刪除照片";
+  });
+}
+
+// ---------- 補記的 AI 整理（#122） ----------
+// AI 只產出草稿（assistRecordAction）；使用者確認後才寫入：項目經 core 的 addItemDetails，
+// 景點卡經 fillTripPlace 只補空白欄位。AI 與寫入都要 trip.useAi 與 trip.edit（目前只有擁有者）。
+
+const cardFields = z.object({
+  blurb: z.string().trim().max(200, "一句話簡介最多 200 字"),
+  area: z.string().trim().max(40, "區域最多 40 字"),
+  website: z.union([z.literal(""), webUrl]),
+});
+export type AssistCard = z.infer<typeof cardFields>;
+
+export async function assistRecordAction(
+  tripId: string,
+  target: RecordAssistTarget,
+  input: string,
+): Promise<{ draft?: RecordAssistDraft; error?: string }> {
+  try {
+    const parsedTarget = parse(z.union([z.object({ itemId: z.uuid() }), z.object({ variantId: z.uuid(), title: z.string().max(120).optional() })]), target);
+    const draft = await assistRecord(
+      getDb(),
+      { model: recordAssistModelFromEnv(), places: placesProviderFromEnv() },
+      await getActor(),
+      tripId,
+      parsedTarget,
+      parse(z.string().max(2000, "最多 2000 字"), input),
+    );
+    return { draft };
+  } catch (error) {
+    if (
+      error instanceof AiUnavailableError ||
+      error instanceof AiQuotaError ||
+      error instanceof ProposalError ||
+      error instanceof PermissionError ||
+      error instanceof TripRuleError
+    ) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+}
+
+/** 既有項目：確認 AI 整理的結果，補上地點與說明，並補景點卡空白的欄位。 */
+export async function applyRecordAssistAction(
+  tripId: string,
+  itemId: string,
+  input: { placeId: string | null; description: string; card: AssistCard },
+) {
+  return run(async () => {
+    const actor = await authorize(tripId, "trip.edit");
+    await authorize(tripId, "trip.useAi");
+    const parsed = parse(
+      z.object({ placeId: z.uuid().nullable(), description: z.string().trim().max(2000, "說明最多 2000 字"), card: cardFields }),
+      input,
+    );
+    const db = getDb();
+    await addItemDetails(db, tripId, actor.userId, parse(z.uuid(), itemId), { placeId: parsed.placeId, description: parsed.description });
+    if (parsed.placeId) await fillTripPlace(db, tripId, parsed.placeId, parsed.card);
+    return "已補上 AI 整理的資料";
+  });
+}
+
+/** 補記計畫外的項目：項目經離線佇列送出，景點卡在這裡先補（只填空白欄位）。 */
+export async function fillAssistCardAction(tripId: string, placeId: string, card: AssistCard) {
+  return run(async () => {
+    await authorize(tripId, "trip.edit");
+    await authorize(tripId, "trip.useAi");
+    await fillTripPlace(getDb(), tripId, parse(z.uuid(), placeId), parse(cardFields, card));
   });
 }
