@@ -38,6 +38,9 @@ export type UnplannedEntry = Base & {
   variantId: string;
   itemKind: "sight" | "meal" | "shopping" | "activity" | "transit" | "free";
   title: string;
+  /** AI 整理後確認的地點與說明（#122）。 */
+  placeId?: string;
+  description?: string;
   record: Omit<RecordFields, "status" | "chosenPlaceId">;
 };
 export type PhotoEntry = Base & { kind: "photo"; itemId: string; recordId: string; blob: Blob; takenLocal?: string };
@@ -175,7 +178,15 @@ async function send(entry: OutboxEntry): Promise<Response> {
   const body =
     entry.kind === "record"
       ? { type: "record", itemId: entry.itemId, record: entry.record }
-      : { type: "unplanned", variantId: entry.variantId, kind: entry.itemKind, title: entry.title, record: entry.record };
+      : {
+          type: "unplanned",
+          variantId: entry.variantId,
+          kind: entry.itemKind,
+          title: entry.title,
+          ...(entry.placeId ? { placeId: entry.placeId } : {}),
+          ...(entry.description ? { description: entry.description } : {}),
+          record: entry.record,
+        };
   return fetch(`/api/trips/${entry.tripId}/records`, {
     method: "POST",
     headers: { "content-type": "application/json" },

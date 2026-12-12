@@ -40,6 +40,7 @@
 | AB | 12/09 | 里程碑二 T23 示意插畫（Claude Code 雲端工作階段） | 分支 `claude/tender-keller-1rfmsh` | #37 |
 | AC | 12/09 | 回饋自動開發流程：規格與步驟 1 畫面回饋（Claude Code 雲端工作階段） | 分支 `claude/relaxed-knuth-d3ufc2` | #50 |
 | AD | 12/09 | 回饋自動開發流程步驟 2：AI 佇列與開發 workflow（Claude Code 雲端工作階段） | 分支 `claude/relaxed-knuth-d3ufc2` | 待建立 |
+| AE | 12/12 | #122：行程分頁列置頂、補記的 AI 整理、造訪紀錄（二訪、三訪）與排行程排除去過的景點（Claude Code 雲端工作階段） | 分支 `claude/quirky-cray-e3x0ul` | 待建立 |
 
 文件內容多數源自 11/27 的規劃對話，11/30 才入庫。
 
@@ -204,6 +205,10 @@
 | `src/trip/records.test.ts` | 旅途記錄的核心邏輯、權限與讀取，9 項（需要資料庫） | 里程碑三 T25 |
 | `src/trip/record-status.ts` | 項目的旅途記錄狀態與顯示名稱 | 里程碑三 T25 |
 | `src/trip/record-status.test.ts` | 記錄狀態的判斷，2 項 | 里程碑三 T25 |
+| `src/trip/visits.ts`、`src/trip/visit-label.ts`、`src/trip/visits.test.ts` | 造訪紀錄：由旅途記錄推算每個地點去過幾趟、二訪三訪標記、給 AI 的背景；測試 7 項（1 項需要資料庫） | AE |
+| `src/ai/record-assist-model.ts`、`src/ai/record-assist.ts`、`src/ai/record-assist.test.ts` | 補記的 AI 整理：讀短文或網址整理地點、補充說明、景點卡欄位，回傳草稿不寫入；測試 6 項（5 項需要資料庫） | AE |
+| `src/app/trips/[tripId]/view/record-assist.tsx`、`visit-badge.tsx` | 閱覽頁的「AI 整理」按鈕與確認區塊、造訪標記 | AE |
+| `e2e/sticky.spec.ts` | 行程分頁列、日期列、閱覽頁頂端列捲動時固定，3 項 | AE |
 | `src/trip/read.test.ts` | 讀取查詢、成員、城市、範例行程測試，5 項，需要資料庫 | J |
 | `src/places/cities.ts` | 建立行程時的未驗證城市地點 | J |
 | `playwright.config.ts` | 端對端測試設定（手機尺寸） | J |

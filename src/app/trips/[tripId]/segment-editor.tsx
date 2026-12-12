@@ -163,7 +163,7 @@ export function SegmentEditor({
         </DndContext>
       </section>
 
-      <aside className="flex flex-col gap-5 lg:sticky lg:top-20 lg:self-start">
+      <aside className="flex flex-col gap-5 lg:sticky lg:top-[7.75rem] lg:self-start">
         {canEdit && optimistic.length > 1 && (
           <TransferForm
             segments={optimistic}

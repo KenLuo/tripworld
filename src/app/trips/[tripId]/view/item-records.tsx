@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 
 import { enqueue, forgetSent, removeEntry } from "@/offline/outbox";
 import { readExifTakenAt, shrinkForUpload } from "@/photos/client";
+import type { RecordAssistDraft } from "@/ai/record-assist";
 import type { UnplannedInput } from "@/trip/record-input";
 
 import type { TripRecord } from "@/trip/read";
@@ -21,7 +22,8 @@ import { CameraIcon, NoteIcon } from "../../../_ui/icons";
 import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { PendingRecordLines, pendingStatusRecords, usePendingRecords, useOutboxView } from "./outbox-ui";
-import { removePhotoAction, removeRecordAction, updateRecordAction } from "./record-actions";
+import { applyRecordAssistAction, fillAssistCardAction, removePhotoAction, removeRecordAction, updateRecordAction } from "./record-actions";
+import { AssistButton, AssistReview } from "./record-assist";
 import { RECORD_ACTION } from "./styles";
 
 // 旅途記錄（里程碑三 T26）：閱覽頁項目上的打卡、擇一的實際選擇、短文，以及補記計畫外的項目。
@@ -102,15 +104,20 @@ export function ItemRecords({
   item,
   canRecord,
   photosEnabled = false,
+  canAssist = false,
 }: {
   tripId: string;
   timezone: string;
   item: TravelItem;
   canRecord: boolean;
   photosEnabled?: boolean;
+  /** 可以用「AI 整理」補上說明與景點卡（#122）：要能用 AI 也能修改行程。 */
+  canAssist?: boolean;
 }) {
   const [writing, setWriting] = useState(false);
   const [note, setNote] = useState("");
+  const [draft, setDraft] = useState<RecordAssistDraft | null>(null);
+  const [assisted, setAssisted] = useState<string | null>(null);
   const { put, error: enqueueError } = useEnqueue();
   const { pending: undoing, error: undoError, submit } = useSubmit();
   const error = enqueueError ?? undoError;
@@ -233,10 +240,50 @@ export function ItemRecords({
                 aria-label="短文"
                 className="field"
               />
-              <button type="submit" disabled={!note.trim()} className="btn-primary min-h-11 self-end">
-                送出短文
-              </button>
+              <span className="flex flex-wrap items-center justify-end gap-2">
+                {canAssist && item.kind !== "lodging" && item.kind !== "flight" && item.kind !== "transit" && (
+                  <AssistButton tripId={tripId} target={{ itemId: item.id }} text={note} onDraft={(d) => {
+                      setAssisted(null);
+                      setDraft(d);
+                    }} />
+                )}
+                <button type="submit" disabled={!note.trim()} className="btn-primary min-h-11">
+                  送出短文
+                </button>
+              </span>
             </form>
+          )}
+          {draft && (
+            <div className="flex flex-col gap-2">
+              <AssistReview draft={draft} onChange={setDraft} />
+              <span className="flex justify-end gap-2">
+                <button type="button" onClick={() => setDraft(null)} className="btn-ghost min-h-11">
+                  不用
+                </button>
+                <button
+                  type="button"
+                  disabled={undoing}
+                  className="btn-primary min-h-11"
+                  onClick={() =>
+                    submit(
+                      () => applyRecordAssistAction(tripId, item.id, { placeId: draft.placeId, description: draft.description, card: draft.card }),
+                      () => {
+                        setDraft(null);
+                        setAssisted("已補上 AI 整理的說明與景點卡");
+                      },
+                    )
+                  }
+                >
+                  確認補上
+                </button>
+              </span>
+              <p className="text-xs text-muted">短文照你寫的另外送出，AI 不會改寫。</p>
+            </div>
+          )}
+          {assisted && (
+            <p role="status" className="text-sm text-season-deep">
+              {assisted}
+            </p>
           )}
         </>
       )}
@@ -386,12 +433,15 @@ function AddPhotos({ itemId }: { itemId: string }) {
 const UNPLANNED_KINDS = ["meal", "sight", "shopping", "activity", "transit", "free"] as const;
 
 /** 每天最下方：補記計畫外的項目（加在主行程的最後）。 */
-export function AddUnplanned({ variantId }: { variantId: string }) {
+export function AddUnplanned({ variantId, tripId, canAssist = false }: { variantId: string; tripId?: string; canAssist?: boolean }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<UnplannedInput["kind"]>("meal");
   const [note, setNote] = useState("");
-  const { put, error } = useEnqueue();
+  const [draft, setDraft] = useState<RecordAssistDraft | null>(null);
+  const [cardError, setCardError] = useState<string | null>(null);
+  const { put, error: enqueueError } = useEnqueue();
+  const error = enqueueError ?? cardError;
   if (!open) {
     return (
       <button
@@ -411,17 +461,28 @@ export function AddUnplanned({ variantId }: { variantId: string }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (!title.trim()) return;
+        const assist = draft;
+        setCardError(null);
         void put({
           kind: "unplanned",
           variantId,
           itemKind: kind,
           title: title.trim(),
+          // AI 整理後確認的地點與說明（#122）；短文照使用者寫的送出。
+          ...(assist?.placeId ? { placeId: assist.placeId } : {}),
+          ...(assist?.description.trim() ? { description: assist.description.trim() } : {}),
           record: { id: crypto.randomUUID(), recordedAt: new Date().toISOString(), note: note.trim() || undefined },
-        }).then((ok) => {
+        }).then(async (ok) => {
           if (!ok) return;
           setTitle("");
           setNote("");
+          setDraft(null);
           setOpen(false);
+          // 景點卡只補空白欄位；項目已放進待送佇列，景點卡失敗不影響補記。
+          if (tripId && assist?.placeId && (assist.card.blurb || assist.card.area || assist.card.website)) {
+            const result = await fillAssistCardAction(tripId, assist.placeId, assist.card).catch(() => ({ error: "景點卡沒有補上，請連上網路後到景點卡修改" }));
+            if (result.error) setCardError(result.error);
+          }
         });
       }}
     >
@@ -434,8 +495,29 @@ export function AddUnplanned({ variantId }: { variantId: string }) {
           </option>
         ))}
       </select>
-      <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} maxLength={2000} placeholder="短文（可不填）" aria-label="短文" className="field" />
-      <span className="flex justify-end gap-2">
+      <textarea
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        rows={3}
+        maxLength={2000}
+        placeholder={canAssist ? "短文或網址（可不填；按「AI 整理」補上說明與景點卡）" : "短文（可不填）"}
+        aria-label="短文"
+        className="field"
+      />
+      {draft && <AssistReview draft={draft} onChange={setDraft} />}
+      <span className="flex flex-wrap items-center justify-end gap-2">
+        {canAssist && tripId && (
+          <AssistButton
+            tripId={tripId}
+            target={{ variantId, title: title.trim() || undefined }}
+            text={note.trim() || title.trim()}
+            onDraft={(d) => {
+              setDraft(d);
+              setTitle(d.title);
+              setKind(d.kind);
+            }}
+          />
+        )}
         <button type="button" onClick={() => setOpen(false)} className="btn-ghost min-h-11">
           取消
         </button>

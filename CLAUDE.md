@@ -49,8 +49,9 @@
 | `src/trip/read.ts` | 畫面用的讀取查詢（行程列表、行程頁、旅途記錄），依 Actor 過濾 |
 | `src/trip/record-status.ts` | 項目的旅途記錄狀態（最後一筆有狀態的記錄為準），畫面共用 |
 | `src/trip/journal.ts` | 旅途回顧的整趟統計（四種狀態、未記錄、短文、照片） |
+| `src/trip/visits.ts`、`visit-label.ts` | 造訪紀錄（#122）：不另存資料表，由旅途記錄推算每個地點去過幾趟（同行任一成員打卡就算全家、只看本人參加過的行程）；二訪三訪標記、給 AI 排行程的背景 |
 | `src/trip/travel-view.ts` | 手機閱覽頁（`src/app/trips/[tripId]/view/`）的整趟資料，依 Actor 過濾、不含座標，離線也用這一份 |
-| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、規劃前的提問（`interview.ts`，Sonnet，不計入每日次數）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、未排入貼地圖連結由 AI 填寫與排入最佳時間（`intake.ts`、`intake-model.ts`）、行程背景整理（`context.ts`，附使用者指定地點的位置）、共用呼叫（`claude.ts`）、每日次數上限與每趟搜尋上限（`quota.ts`，數值經 `src/usage/quotas.ts`）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
+| `src/ai/` | AI 呼叫：骨架提案（`skeleton.ts`、`skeleton-model.ts`）、建立行程的草案（`draft.ts`、`draft-model.ts`）、卡片諮詢（`consult.ts`、`consult-model.ts`）、每日提案（`daily.ts`、`daily-model.ts`）、規劃前的提問（`interview.ts`，Sonnet，不計入每日次數）、一鍵排整趟每日行程（`daily-batch.ts`，由路由處理器 `src/app/api/trips/[tripId]/daily-batch/` 逐段推動）、景點卡與住宿建議（`cards.ts`、`cards-model.ts`，網路搜尋）、未排入貼地圖連結由 AI 填寫與排入最佳時間（`intake.ts`、`intake-model.ts`）、補記的 AI 整理（`record-assist.ts`、`record-assist-model.ts`，只產出草稿，確認後經 core 的 `addItemDetails`、`fillTripPlace` 寫入，景點卡只補空白欄位）、行程背景整理（`context.ts`，附使用者指定地點的位置）、共用呼叫（`claude.ts`）、每日次數上限與每趟搜尋上限（`quota.ts`，數值經 `src/usage/quotas.ts`）、用量與費用（`usage.ts`、`pricing.ts`，價格需人工維護） |
 | `src/app/trips/drafts/` | 行程草案頁與其 Server Action；草案只屬於建立者 |
 | `src/app/trips/[tripId]/places/` | 「景點與住宿」分頁：景點卡（T11）、AI 寫卡與住宿建議（T15） |
 | `src/bookings/` | 已確定的安排（機票、住宿、門票、交通票）：格式與衝突檢查（`arrangement.ts`）、行程訂位與對應項目（`bookings.ts`）、確認信解析（`parse.ts`，原始檔不保存）與匯入（`import.ts`，由路由處理器 `src/app/api/import/` 逐份呼叫） |

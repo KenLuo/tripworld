@@ -4,16 +4,20 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { journalStats } from "@/trip/journal";
-import { RECORD_STATUS_LABELS } from "@/trip/record-status";
+import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus } from "@/trip/record-status";
 import type { TravelItem, TravelView } from "@/trip/travel-view";
+import { itemVisitLabel } from "@/trip/visit-label";
 
 import { seasonClass, seasonOf } from "../../../_ui/season";
 import { shortDate } from "../../format";
 import { timeLabel } from "../days/periods";
 import { StatusBadge } from "../view/item-records";
+import { VisitBadge } from "../view/visit-badge";
 
 // 旅途回顧（里程碑三 T29）：整趟的計畫與實際對照與統計，依日期瀏覽所有短文與照片。
 // 成員（/trips/[tripId]/journal）與訪客（/s/[slug]/journal）共用；訪客看得到什麼由伺服器依分享設定過濾。
+
+const VISITED: ReadonlySet<RecordStatus> = new Set(["as_planned", "changed", "unplanned"]);
 
 const STAT_LABELS = [
   ["as_planned", RECORD_STATUS_LABELS.as_planned],
@@ -78,7 +82,7 @@ export function JournalView({ data, backHref }: { data: TravelView; backHref: st
             ) : (
               <ul className="flex flex-col gap-2">
                 {rows.map(({ item, alternate }) => (
-                  <JournalItem key={item.id} item={item} alternate={alternate} timezone={data.trip.timezone} />
+                  <JournalItem key={item.id} item={item} alternate={alternate} timezone={data.trip.timezone} visits={data.visits} />
                 ))}
               </ul>
             )}
@@ -89,7 +93,17 @@ export function JournalView({ data, backHref }: { data: TravelView; backHref: st
   );
 }
 
-function JournalItem({ item, alternate, timezone }: { item: TravelItem; alternate: string | null; timezone: string }) {
+function JournalItem({
+  item,
+  alternate,
+  timezone,
+  visits,
+}: {
+  item: TravelItem;
+  alternate: string | null;
+  timezone: string;
+  visits: Record<string, string> | undefined;
+}) {
   const time = timeLabel(item.time, true);
   const chosen = (id: string | null) => item.choices.find((c) => c.id === id)?.name;
   const photos = item.records.flatMap((record) => record.photos);
@@ -106,6 +120,8 @@ function JournalItem({ item, alternate, timezone }: { item: TravelItem; alternat
             未記錄
           </span>
         )}
+        {/* 造訪紀錄（#122）：這趟去了、而且以前的行程也去過時才標示 */}
+        {VISITED.has(itemStatus(item.records) ?? "skipped") && <VisitBadge label={itemVisitLabel(item, visits)} />}
       </p>
       {item.records
         .filter((record) => record.note || record.chosenPlaceId)

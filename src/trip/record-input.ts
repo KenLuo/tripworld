@@ -17,6 +17,9 @@ export const unplannedInput = z.object({
   variantId: z.uuid(),
   kind: z.enum(["sight", "meal", "shopping", "activity", "transit", "free"]),
   title: z.string().trim().min(1, "請填寫名稱").max(120),
+  // AI 整理後使用者確認的地點與說明（#122），可不填。
+  placeId: z.uuid().optional(),
+  description: z.string().trim().max(2000, "說明最多 2000 字").optional(),
   record: recordInput.omit({ status: true, chosenPlaceId: true }),
 });
 export type UnplannedInput = z.infer<typeof unplannedInput>;

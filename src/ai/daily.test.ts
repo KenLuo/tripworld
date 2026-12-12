@@ -5,7 +5,7 @@ import type { Db } from "@/db/client";
 import { places, quotas, usageEvents, users } from "@/db/schema";
 import { acceptProposal, listProposals } from "@/proposals/engine";
 import { createTestDatabase, testDatabaseUrl } from "@/test/db";
-import { addItem, addVariant, createTrip, getTripView } from "@/trip/core";
+import { addItem, addRecord, addVariant, createTrip, getTripView } from "@/trip/core";
 
 import { AiUnavailableError } from "./claude";
 import { requestDailyProposal } from "./daily";
@@ -218,5 +218,32 @@ describe.skipIf(!testDatabaseUrl)("AI 每日提案", () => {
       PermissionError,
     );
     await expect(requestDailyProposal(db, { model: null, places: null }, owner, tripId, { segmentId: lisbon.id })).rejects.toThrow(AiUnavailableError);
+  });
+
+  it("附上這位使用者以前在這個城市去過的地方（依旅途記錄），請 AI 預設不重複排、再訪時標示二訪", async () => {
+    // 以前的一趟：里斯本去過熱羅尼莫斯修道院（打卡照計畫）
+    const before = await createTrip(db, "owner", {
+      title: "上次的里斯本",
+      startDate: "2024-03-01",
+      timezone: "Europe/Lisbon",
+      segments: [{ cityPlaceId: city["里斯本"], nights: 1 }],
+    });
+    const [{ id: monastery }] = await db.insert(places).values({ kind: "sight", name: "熱羅尼莫斯修道院" }).returning();
+    const firstDay = (await getTripView(db, before)).segments[0].days[0].variants[0].id;
+    const visited = await addItem(db, before, "owner", { kind: "sight", title: "修道院", placeId: monastery, variantId: firstDay, source: "user" });
+    await addRecord(db, before, "owner", visited, { status: "as_planned", recordedAt: new Date("2024-03-01T10:00:00Z") });
+
+    const { tripId, lisbon, view } = await portugal();
+    const porto = view.segments[1];
+    // 只檢查送給 AI 的請求；回答內容不重要（不符合規則時會重試一次再放棄）。
+    const empty: DailyOutput = { summary: "", days: [] };
+    const fake = fakeModel([empty, empty, empty, empty]);
+    await requestDailyProposal(db, { model: fake.model, places: null }, owner, tripId, { segmentId: lisbon.id }).catch(() => null);
+    expect(fake.requests[0].request).toContain("使用者以前在這些城市去過的地方");
+    expect(fake.requests[0].request).toContain("- 里斯本：熱羅尼莫斯修道院（1 次，2024）");
+    expect(fake.requests[0].instructions).toContain("二訪：");
+    // 波多沒去過：不附
+    await requestDailyProposal(db, { model: fake.model, places: null }, owner, tripId, { segmentId: porto.id }).catch(() => null);
+    expect(fake.requests[2].request).not.toContain("以前在這些城市去過");
   });
 });

@@ -809,6 +809,30 @@ export async function updateItem(
   });
 }
 
+/**
+ * 補記的 AI 整理（#122）在既有項目上確認後：項目還沒有地點時設定地點；說明空著就填入，
+ * 已有說明就接在後面（不覆蓋）。是一般的修改，可以還原。
+ */
+export async function addItemDetails(
+  db: Db,
+  tripId: string,
+  actorId: string,
+  itemId: string,
+  input: { placeId?: string | null; description?: string | null },
+) {
+  const current = await db.transaction((tx) => itemOf(tx, tripId, itemId));
+  const extra = input.description?.trim() ?? "";
+  const description =
+    !extra || current.description?.includes(extra) ? undefined : current.description?.trim() ? `${current.description.trim()}\n\n${extra}` : extra;
+  const placeId = !current.placeId && input.placeId ? input.placeId : undefined;
+  if (description === undefined && placeId === undefined) return false;
+  await updateItem(db, tripId, actorId, itemId, {
+    ...(description !== undefined ? { description: description.slice(0, 4000) } : {}),
+    ...(placeId ? { placeId } : {}),
+  });
+  return true;
+}
+
 function stripNulls<T extends Record<string, unknown>>(row: T) {
   return Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
 }
@@ -1168,6 +1192,8 @@ export type UnplannedItem = {
   title: string;
   time?: ItemTime;
   placeId?: string;
+  /** 說明（AI 整理後由使用者確認，#122）。 */
+  description?: string;
   /** 第一筆記錄（狀態固定為計畫外）。 */
   record?: Omit<NewRecord, "status">;
 };
@@ -1193,6 +1219,7 @@ export async function addUnplannedItem(db: Db, tripId: string, actorId: string, 
     variantId: input.variantId,
     kind: input.kind,
     title: input.title,
+    description: input.description || undefined,
     time: input.time,
     placeId: input.placeId,
     source: "user",
@@ -1404,6 +1431,42 @@ export async function upsertTripPlace(
       .onConflictDoUpdate({ target: [tripPlaces.tripId, tripPlaces.placeId], set: changes })
       .returning();
     return row.id;
+  });
+}
+
+/**
+ * 補記時 AI 整理的景點卡欄位（#122）：只填這趟景點卡上還空著的欄位，不覆蓋已經寫好的內容。
+ * 還沒有卡時建立一張（來源標為 AI）。回傳實際填入的欄位名稱。
+ */
+export async function fillTripPlace(
+  db: Db,
+  tripId: string,
+  placeId: string,
+  fields: { area?: string | null; blurb?: string | null; website?: string | null },
+) {
+  const wanted = Object.fromEntries(
+    Object.entries(fields)
+      .map(([key, value]) => [key, typeof value === "string" ? value.trim() : ""])
+      .filter(([, value]) => value),
+  ) as Partial<Record<"area" | "blurb" | "website", string>>;
+  if (!Object.keys(wanted).length) return [];
+  if (wanted.website && !/^https?:\/\//i.test(wanted.website)) throw new TripRuleError("官網網址要以 http:// 或 https:// 開頭");
+  const data = { area: wanted.area?.slice(0, 40), blurb: wanted.blurb?.slice(0, 200), website: wanted.website?.slice(0, 500) };
+  return db.transaction(async (tx) => {
+    await assertTripExists(tx, tripId);
+    const [current] = await tx
+      .select()
+      .from(tripPlaces)
+      .where(and(eq(tripPlaces.tripId, tripId), eq(tripPlaces.placeId, placeId)));
+    if (!current) {
+      await tx.insert(tripPlaces).values({ tripId, placeId, ...data, source: "ai" });
+      return Object.keys(wanted);
+    }
+    const changes = Object.fromEntries(
+      (Object.keys(wanted) as (keyof typeof wanted)[]).filter((key) => !current[key]).map((key) => [key, data[key]]),
+    );
+    if (Object.keys(changes).length) await tx.update(tripPlaces).set(changes).where(eq(tripPlaces.id, current.id));
+    return Object.keys(changes);
   });
 }
 

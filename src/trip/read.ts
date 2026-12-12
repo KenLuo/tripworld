@@ -14,6 +14,7 @@ import { type StorageConfig, storageConfigFromEnv } from "@/storage/s3";
 import { getTripView } from "./core";
 import { todayIn } from "./today";
 import { sortByDeparture } from "./trip-order";
+import { tripVisitOrdinals, visitLabel } from "./visits";
 
 // 畫面用的讀取查詢。只讀不寫；呼叫前不需再檢查權限，這裡已經依 Actor 過濾。
 
@@ -296,6 +297,14 @@ export async function getTripPlaceCards(
   const drawings = await illustrationsFor(db, [...uses.keys()], illustration.storage, illustration.active);
   const photosAt = await photosByPlace(db, tripId, access.canSee("photos") ? storage : null, now);
   const canEdit = access.can("trip.edit");
+  // 造訪紀錄（#122）：二訪、三訪的標記，與以前行程寫過的景點卡（沒有卡時可沿用）。只算看的人參加過的行程。
+  const userId = actor.kind === "user" ? actor.userId : null;
+  const ordinals = userId ? await tripVisitOrdinals(db, userId, { id: tripId, startDate: view.trip.startDate }) : new Map<string, number>();
+  const missing = [...uses.keys()].filter((id) => {
+    const row = cards.find((c) => c.placeId === id);
+    return !row || !hasCardContent(row);
+  });
+  const previous = userId ? await previousCards(db, userId, tripId, missing) : new Map<string, PreviousCard>();
   const list = [...uses.entries()].map(([placeId, use]) => {
     const place = placeOf(placeId);
     const row = cards.find((c) => c.placeId === placeId) ?? null;
@@ -316,6 +325,8 @@ export async function getTripPlaceCards(
       // 去過後改用自己拍的照片（T29）：有封面時畫面以它取代示意圖；可選的照片只給能編輯的人。
       cover: cover && { id: cover.id, url: cover.url, thumbUrl: cover.thumbUrl },
       photoChoices: canEdit ? taken.map((p) => ({ id: p.id, thumbUrl: p.thumbUrl })) : [],
+      visit: visitLabel(ordinals.get(placeId)),
+      previous: card ? null : (previous.get(placeId) ?? null),
       card: card && {
         area: card.area,
         isMustSee: card.isMustSee,
@@ -344,6 +355,44 @@ export async function getTripPlaceCards(
 }
 
 export type TripPlaceCards = NonNullable<Awaited<ReturnType<typeof getTripPlaceCards>>>;
+
+type PreviousCard = {
+  tripTitle: string;
+  area: string | null;
+  blurb: string | null;
+  sections: { label: string; body: string }[];
+  tips: string[];
+  website: string | null;
+};
+
+/**
+ * 以前的行程寫過的景點卡（#122「不用再從 0 開始」）：同一地點，在這位使用者參加過的其他行程裡，
+ * 最近一趟有內容的那張。門票與開放時間會過期，不沿用。
+ */
+async function previousCards(db: Db, userId: string, tripId: string, placeIds: string[]) {
+  const result = new Map<string, PreviousCard>();
+  if (!placeIds.length) return result;
+  const rows = await db
+    .select({ card: tripPlaces, tripTitle: trips.title, tripId: trips.id })
+    .from(tripPlaces)
+    .innerJoin(trips, eq(trips.id, tripPlaces.tripId))
+    .innerJoin(tripMembers, and(eq(tripMembers.tripId, trips.id), eq(tripMembers.userId, userId)))
+    .where(and(inArray(tripPlaces.placeId, placeIds), sql`${trips.id} <> ${tripId}`))
+    .orderBy(desc(trips.startDate));
+  for (const { card, tripTitle } of rows) {
+    if (result.has(card.placeId)) continue;
+    if (!(card.area || card.blurb || card.sections.length || card.tips.length || card.website)) continue;
+    result.set(card.placeId, {
+      tripTitle,
+      area: card.area,
+      blurb: card.blurb,
+      sections: card.sections,
+      tips: card.tips,
+      website: card.website,
+    });
+  }
+  return result;
+}
 
 function hasCardContent(row: typeof tripPlaces.$inferSelect) {
   return Boolean(

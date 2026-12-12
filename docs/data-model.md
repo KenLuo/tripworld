@@ -10,6 +10,7 @@
 
 | 版本 | 變更 |
 |---|---|
+| v0.3.16 | 2026-12-12（#122）：造訪紀錄不另外存，由 `ItemRecord` 推算（見第 7 節）；`AiCall.feature` 新增 `record_assist`（補記的 AI 整理）；補記的計畫外項目可帶 `placeId` 與 `description`。不需遷移 |
 | v0.3.15 | 2026-12-09：`Quota.scope` 新增 `trip_daily_weather`（每趟每天天氣查詢次數，原本寫死 20）；各項預設值集中在 `src/usage/quotas.ts`；`trip_search` 開始檢查（以 `ai_call.webSearches` 累計）；遷移檔 `0015_quota_weather` |
 | v0.3.14 | 2026-12-09：分享的隱藏欄位加上 `recordNotes`（旅途短文與打卡）與 `photos`（旅途照片），訪客預設看不到；`TripPlace.coverPhotoId` 只能是在該地點拍的照片，照片刪除時清空；不需遷移 |
 | v0.3.13 | 2026-12-09：照片的規則（一律屬於一筆記錄、只有照片的記錄、容量上限 `trip_storage` 以 MB 計、預設 2048）；不需遷移 |
@@ -350,6 +351,13 @@ type ItemRecord = {
   - 不在還原快照內、不寫修改紀錄；還原規劃不影響記錄。
   - 有記錄的項目不能刪除：直接刪除、提案的刪除、還原造成的刪除都會被擋下並說明原因。資料庫的外鍵也會擋（`item_id` 不串聯刪除）；刪除整趟行程時一併刪除。
   - 訪客預設看不到記錄；之後由分享設定決定（T29）。
+- 造訪紀錄（#122，2026-12-12 擁有者定案）：不另外存資料表，一律由旅途記錄推算（`src/trip/visits.ts`）。
+  - 一個項目「去了」：最後一筆有狀態的記錄是 `as_planned`、`changed` 或 `unplanned`；`skipped` 不算。只算景點、餐廳、購物、活動。
+  - 地點：擇一項目以記錄的 `chosenPlaceId` 為準，否則用項目的 `placeId`。未驗證地點依「類型＋名稱」共用同一筆，所以以地點識別碼比對即可。
+  - 次數以不同的行程計，同一趟去兩次仍是一次；某趟裡的第幾訪 = 1 ＋ 比這趟早出發的其他行程中去過的趟數。
+  - 算誰的：使用者參加的行程中，任何成員記了「去了」就算這趟所有成員都去過；只看本人參加過的行程。
+  - 用在：景點卡與手機閱覽頁的「二訪」「三訪」標記、旅途回顧（這趟去了的項目）、AI 排每日行程的背景（預設不重複排，再訪時說明寫「二訪：」）、沒有景點卡時可沿用以前行程寫過的卡（門票與時間不沿用）。分享頁的訪客一律沒有。
+- 補記的 AI 整理（#122）：AI 只產出草稿（地點、補充說明、景點卡的一句話簡介、區域、官網）；使用者確認後，說明寫入項目（已有說明時接在後面）、地點只在項目沒有地點時設定，景點卡只補空白欄位、不覆蓋已寫好的內容。使用者的短文不由 AI 改寫。權限 `trip.useAi` 與 `trip.edit`。
 
 ## 8. 景點介紹卡
 
@@ -605,7 +613,7 @@ type DailyBatchSegment = {
 ```ts
 type AiCall = {
   id: string; userId?: string; tripId?: string; draftId?: string; draftVersion?: number; proposalId?: string;
-  feature: "draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging" | "interview" | "import" | "intake";
+  feature: "draft" | "draft_revise" | "skeleton" | "consult" | "daily" | "cards" | "lodging" | "interview" | "import" | "intake" | "record_assist";
   model: string;            // 實際回答的模型（伺服器端改用其他模型時以此計價）
   inputTokens: number; outputTokens: number; cacheWriteTokens: number; cacheReadTokens: number;
   costUsd: number;          // 依公開價格估算
