@@ -107,7 +107,7 @@ export function PlaceCards({
           <h3 className="text-sm font-semibold tracking-wide text-muted">{area}</h3>
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {list.map((place) => (
-              <li key={place.placeId} id={`place-${place.placeId}`} className="scroll-mt-24">
+              <li key={place.placeId} id={`place-${place.placeId}`} className="scroll-mt-28">
                 <Card tripId={tripId} place={place} canEdit={canEdit} canIllustrate={canIllustrate} />
               </li>
             ))}
