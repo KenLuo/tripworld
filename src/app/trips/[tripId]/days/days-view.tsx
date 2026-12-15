@@ -308,10 +308,10 @@ function DayNav({
     days.findIndex((d) => d.id === selectedId),
   );
   return (
-    // 手機上捲動時日期列固定在頂端列下方；寬螢幕是左側直列，固定在頂端列下方。
+    // 手機上捲動時日期列固定在行程分頁列下方（頂端列 3.5rem＋分頁列 2.75rem）；寬螢幕是左側直列。
     <nav
       aria-label="選擇日期"
-      className="sticky top-14 z-20 -mx-4 min-w-0 bg-paper/95 px-4 py-2 backdrop-blur lg:top-20 lg:mx-0 lg:self-start lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none"
+      className="sticky top-[6.25rem] z-20 -mx-4 min-w-0 bg-paper/95 px-4 py-2 backdrop-blur lg:top-[7.75rem] lg:mx-0 lg:self-start lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none"
     >
       {/* 寬螢幕的日期列已依城市分段，城市快捷列只在手機顯示。 */}
       <CityJump stops={stops} currentKey={currentStop} onJump={onSelect} className="mb-2 lg:hidden" />
@@ -1046,7 +1046,7 @@ function UnscheduledTray({ items, day, ctx }: { items: DayItem[]; day: NavDay; c
   const primary = day.variants.find((v) => v.isPrimary)!;
   const [adding, setAdding] = useState(false);
   return (
-    <aside className="flex flex-col gap-3 lg:col-start-2 xl:col-start-auto xl:sticky xl:top-20 xl:self-start" aria-label="未排入">
+    <aside className="flex flex-col gap-3 lg:col-start-2 xl:col-start-auto xl:sticky xl:top-[7.75rem] xl:self-start" aria-label="未排入">
       <div className="rounded-3xl border border-line bg-card p-5 shadow-soft">
         <h3 className="font-semibold">未排入</h3>
         <p className="mb-3 text-xs text-muted">晚數調整被擠掉的項目、還沒決定哪天去的地方，都先放這裡。</p>

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ARRANGEMENT_KIND_LABEL } from "@/bookings/arrangement";
 import type { TripArrangement } from "@/bookings/bookings";
 import { initialDayDate, todayIn } from "@/trip/today";
+import { itemVisitLabel } from "@/trip/visit-label";
 import type { TravelDay, TravelItem, TravelView as TravelData } from "@/trip/travel-view";
 
 import { CITY_JUMP_MIN_DAYS, CityJump, cityStops, stopKeyAt } from "../../../_ui/city-jump";
@@ -20,6 +21,7 @@ import { TipSectionView } from "../tips/tip-sections";
 import { AddUnplanned, ItemRecords, TravelStatusBadge } from "./item-records";
 import { OfflineNotice } from "./offline-notice";
 import { OutboxBanner, OutboxProvider, PendingUnplanned } from "./outbox-ui";
+import { VisitBadge } from "./visit-badge";
 
 // 手機閱覽頁（T17）：帶出門看的唯讀畫面。手機直式優先；旅途中一打開就是今天。
 // 只用伺服器給的一份資料畫面；離線時（T18）Service Worker 給的是手機上存的那一頁，資料一樣在頁面裡。
@@ -132,7 +134,7 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
 
           <Items items={day.primary.items} data={data} />
           {day.primary.id && <PendingUnplanned variantId={day.primary.id} />}
-          {data.canRecord && day.primary.id && <AddUnplanned key={day.id} variantId={day.primary.id} />}
+          {data.canRecord && day.primary.id && <AddUnplanned key={day.id} variantId={day.primary.id} tripId={data.trip.id} canAssist={data.canAssist} />}
 
           {day.alternates.map((alt) => (
             <details key={alt.id} className="rounded-3xl border border-line bg-card p-4" data-testid="travel-alternate">
@@ -323,6 +325,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
               </span>
             )}
             <TravelStatusBadge item={item} />
+            <VisitBadge label={itemVisitLabel(item, data.visits)} />
           </p>
           {item.place && (
             <p className="mt-0.5 flex min-w-0 items-center gap-1 text-base text-muted">
@@ -365,7 +368,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
         </div>
       </div>
       {card && open && <Card tripId={data.trip.id} place={card} canEdit={false} />}
-      <ItemRecords tripId={data.trip.id} timezone={data.trip.timezone} item={item} canRecord={data.canRecord} photosEnabled={data.photosEnabled} />
+      <ItemRecords tripId={data.trip.id} timezone={data.trip.timezone} item={item} canRecord={data.canRecord} photosEnabled={data.photosEnabled} canAssist={data.canAssist} />
     </li>
   );
 }
@@ -418,3 +421,4 @@ function Arrangements({ list }: { list: TripArrangement[] }) {
     </details>
   );
 }
+

@@ -4,6 +4,7 @@ import type { Db } from "@/db/client";
 import { storageConfigFromEnv } from "@/storage/s3";
 
 import { getTripDays, getTripPlaceCards, getTripRecords, getTripTips, type TripPlaceCard, type TripRecord } from "./read";
+import { tripVisitOrdinals, visitLabel } from "./visits";
 
 export { initialDayDate, todayIn } from "./today";
 
@@ -78,6 +79,11 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
     }),
   );
 
+  // 造訪紀錄（#122）：只給登入的成員看（依本人參加過的行程推算）；分享頁的訪客一律沒有。
+  const ordinals =
+    actor.kind === "user" ? await tripVisitOrdinals(db, actor.userId, { id: data.trip.id, startDate: data.trip.startDate }) : new Map<string, number>();
+  const visits: Record<string, string> = Object.fromEntries([...ordinals].map(([id, n]) => [id, visitLabel(n)!]).filter(([, label]) => label));
+
   const placeCards: Record<string, TripPlaceCard> = Object.fromEntries((cards?.places ?? []).filter((p) => p.card).map((p) => [p.placeId, p]));
 
   return {
@@ -86,6 +92,8 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
     viewerId: actor.kind === "user" ? actor.userId : null,
     canEdit: data.access.canEdit,
     canRecord: data.access.canRecord,
+    /** 補記的「AI 整理」（#122）：要能記錄、能用 AI、能修改行程（目前只有擁有者）。 */
+    canAssist: data.access.canRecord && data.access.canUseAi && data.access.canEdit,
     /** 有旅途記錄可回顧（T29）：成員一律有；訪客要擁有者開放短文或照片，且已有記錄。 */
     recordsVisible: data.access.canRecord || records.length > 0,
     /** 照片儲存空間有設定（T27）；沒有時不出現「加照片」。 */
@@ -94,6 +102,8 @@ export async function getTravelView(db: Db, actor: Actor, tripId: string, now = 
     days,
     lines: data.lines,
     placeCards,
+    /** 地點識別碼 → 「二訪」「三訪」；只有本人參加過的行程算數。 */
+    visits,
     arrangements: confirmed,
     tips: tips?.sections ?? [],
   };

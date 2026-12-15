@@ -8,6 +8,7 @@ import { resolvePlace } from "@/places/service";
 import { createProposal, ProposalError } from "@/proposals/engine";
 import type { Operation } from "@/proposals/operations";
 import { getTripView, type TripView } from "@/trip/core";
+import { describeVisitsForAi, visitedPlaces } from "@/trip/visits";
 
 import { AiUnavailableError } from "./claude";
 import { describeTripForAi } from "./context";
@@ -34,6 +35,7 @@ export const DAILY_INSTRUCTIONS = `你是一位資深的自助旅行規劃顧問
 - 除了上述由確定時刻推算的銜接，不要編造精確時刻、營業時間或票價；時間只用時段（上午、中午、下午、傍晚、晚上、全天、早餐、午餐、晚餐），沒把握就留空。
 - 如何抵達：寫從上一個地點怎麼去、大約多久（例如「步行約 15 分鐘」「28 號電車約 20 分鐘」）；不要編造班次。
 - 每天最多一兩個重點。
+- 附有「使用者以前在這些城市去過的地方」時，預設不要再排那些地方，改排沒去過的；只有特別值得再訪（例如換季景色不同、上次沒看完、經典到值得再去）才排，並在說明開頭寫「二訪：」（去過兩次寫「三訪：」，依此類推）與再訪的理由。已經排好的項目照常保留。
 - 已確定的安排（航班、住宿、門票、交通票）不可更動，也不可移到別天；它們的時刻是真的。依這些時刻安排銜接：航班抵達後怎麼到市區、離開前幾點要出發去機場或車站、門票時間前後的行程，寫進相關項目的「如何抵達」或說明（由確定時刻推算的時間可以寫鐘點，例如「11:05 起飛，建議 8:30 從飯店出發」）。
 - 考慮住宿的位置與季節天氣。
 - 名稱與說明用繁體中文（台灣用語），地名用台灣常見譯名，必要時括號附當地名稱。`;
@@ -197,6 +199,10 @@ export async function requestDailyProposal(
     .from(places)
     .where(inArray(places.id, [...new Set(scope.days.map((d) => d.segment.cityPlaceId))]));
   const cityNames = new Map(cityRows.map((c) => [c.id, c.name]));
+  // 這位使用者以前在這幾個城市去過的地方（#122），不含這一趟自己。
+  const visits = describeVisitsForAi(
+    await visitedPlaces(db, user.userId, { cityPlaceIds: [...cityNames.keys()], exceptTripId: tripId }),
+  );
   const wanted = scope.days.map(
     (d) => `- ${d.day.date}（${cityNames.get(d.segment.cityPlaceId) ?? "城市"}第 ${d.day.dayIndex + 1} 天）[${d.primary.id}]${d.primary.items.length ? `，已排 ${d.primary.items.length} 項` : ""}`,
   );
@@ -217,6 +223,7 @@ export async function requestDailyProposal(
     options.priorProposals?.trim()
       ? `\n同一次「一鍵排每日行程」中，前面幾段已經提出、還沒決定的安排（請避免重複類似的景點、餐廳或體驗）：\n${options.priorProposals.trim()}`
       : "",
+    visits ? `\n${visits}` : "",
     preferences.trim() ? `\n使用者的偏好：${preferences.trim().slice(0, 1000)}` : "",
   ]
     .filter((line) => line !== "")

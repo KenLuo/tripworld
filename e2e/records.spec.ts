@@ -36,7 +36,10 @@ test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫�
     await expect(item.getByTestId("record-line")).toContainText("去了縮景園");
     await expect(item.getByTestId("record-status")).toHaveText("照計畫");
     await item.getByRole("button", { name: "寫短文" }).click();
+    // 補記的 AI 整理（#122）：擁有者才有，按鈕在寫了內容後才能按
+    await expect(item.getByRole("button", { name: "AI 整理" })).toBeDisabled();
     await item.getByRole("textbox", { name: "短文" }).fill("庭園的楓葉很美");
+    await expect(item.getByRole("button", { name: "AI 整理" })).toBeEnabled();
     await item.getByRole("button", { name: "送出短文" }).click();
     await expect(item.getByTestId("record-line")).toHaveCount(2);
 
@@ -50,6 +53,7 @@ test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫�
     await expect(familyItem.getByTestId("record-status")).toHaveText("有變動");
     await familyItem.getByRole("button", { name: "寫短文" }).click();
     await familyItem.getByRole("textbox", { name: "短文" }).fill("爸爸走太快");
+    await expect(familyItem.getByRole("button", { name: "AI 整理" })).toHaveCount(0);
     await familyItem.getByRole("button", { name: "送出短文" }).click();
     await expect(familyItem.getByTestId("record-line")).toHaveCount(4);
     // 只有自己的記錄可以修改

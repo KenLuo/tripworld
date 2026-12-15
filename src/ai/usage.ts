@@ -113,6 +113,7 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   interview: "規劃前的提問",
   import: "解析確認信",
   intake: "貼連結分析加入",
+  record_assist: "補記的 AI 整理",
 };
 
 /** 一趟行程的 AI 用量總表：合計、依功能、最近的呼叫（權限由呼叫端檢查）。 */

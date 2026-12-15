@@ -315,7 +315,7 @@ test("未排入：貼上連結或文字由 AI 分析，彈出視窗確認後選�
   await evidence(page, "每日畫面：確認後排進選定的那一天與時間");
 });
 
-test("手機寬度：往下捲動時日期列固定在頂端列下方", async ({ page }) => {
+test("手機寬度：往下捲動時日期列固定在行程分頁列下方", async ({ page }) => {
   await page.goto("/trips");
   await page.getByRole("button", { name: /加入範例行程/ }).click();
   await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
@@ -327,10 +327,11 @@ test("手機寬度：往下捲動時日期列固定在頂端列下方", async ({
   await nav.getByTestId("day-tab").nth(2).click();
   await expect(page.getByTestId("day-date")).toHaveText("6/6（六）");
 
-  // 捲到當日最下方，日期列仍在畫面頂端（頂端列高 56px，緊接在它下方）。
+  // 捲到當日最下方，日期列仍在畫面頂端（頂端列 56px＋行程分頁列 44px，緊接在它們下方，#122）。
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
-  await expect.poll(async () => Math.round((await nav.boundingBox())?.y ?? -1)).toBe(56);
+  await expect.poll(async () => Math.round((await nav.boundingBox())?.y ?? -1)).toBe(100);
+  await expect(page.getByRole("navigation", { name: "行程分頁" }).last()).toBeInViewport();
   await expect(nav.getByTestId("day-tab").nth(2)).toBeInViewport();
   await evidence(page, "每日畫面：捲到下方時日期列固定在頂端");
 
