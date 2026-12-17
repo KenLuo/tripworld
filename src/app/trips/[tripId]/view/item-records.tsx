@@ -19,6 +19,7 @@ import {
 import type { TravelItem } from "@/trip/travel-view";
 
 import { CameraIcon, NoteIcon } from "../../../_ui/icons";
+import { LinkedText } from "../../../_ui/linked-text";
 import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { PendingRecordLines, pendingStatusRecords, usePendingRecords, useOutboxView } from "./outbox-ui";
@@ -344,7 +345,7 @@ function RecordLine({ tripId, timezone, record, chosen }: { tripId: string; time
           </span>
         </form>
       ) : (
-        record.note && <p className="whitespace-pre-line text-ink/90">{record.note}</p>
+        record.note && <LinkedText text={record.note} className="block whitespace-pre-line text-ink/90" />
       )}
       {record.photos.length > 0 && (
         <ul className="grid grid-cols-3 gap-1.5" aria-label="照片">

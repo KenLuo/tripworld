@@ -8,6 +8,7 @@ import { itemStatus, RECORD_STATUS_LABELS, type RecordStatus } from "@/trip/reco
 import type { TravelItem, TravelView } from "@/trip/travel-view";
 import { itemVisitLabel } from "@/trip/visit-label";
 
+import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonOf } from "../../../_ui/season";
 import { shortDate } from "../../format";
 import { timeLabel } from "../days/periods";
@@ -132,7 +133,7 @@ function JournalItem({
               {chosen(record.chosenPlaceId) && `・去了${chosen(record.chosenPlaceId)}`}
               {record.note && "："}
             </span>
-            {record.note}
+            {record.note && <LinkedText text={record.note} />}
             <span className="ml-1.5 text-xs text-muted tabular-nums">{recordTime(record.recordedAt, timezone)}</span>
           </p>
         ))}

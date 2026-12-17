@@ -21,10 +21,13 @@ export function splitLinks(text: string): ({ text: string } | { url: string })[]
   return parts;
 }
 
-/** 顯示一段文字，其中的網址可以直接點。 */
+/**
+ * 顯示一段文字，其中的網址可以直接點。
+ * 長網址與沒有空白的長字串可在任意位置折行，手機上不會撐出畫面（#125）。
+ */
 export function LinkedText({ text, className }: { text: string; className?: string }) {
   return (
-    <span className={className}>
+    <span className={className ? `${className} [overflow-wrap:anywhere]` : "[overflow-wrap:anywhere]"}>
       {splitLinks(text).map((part, index) =>
         "url" in part ? (
           <a key={index} href={part.url} target="_blank" rel="noreferrer noopener" className="break-all text-brand underline underline-offset-2 hover:text-ink">
