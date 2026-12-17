@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { itemTimeSchema } from "@/db/json-types";
+
 // 旅途記錄（里程碑三 T26、T28）由畫面送來的格式。Server Action 與離線重送的路由共用。
 
 export const recordStatusInput = z.enum(["as_planned", "changed", "skipped"]);
@@ -20,6 +22,8 @@ export const unplannedInput = z.object({
   // AI 整理後使用者確認的地點與說明（#122），可不填。
   placeId: z.uuid().optional(),
   description: z.string().trim().max(2000, "說明最多 2000 字").optional(),
+  // 在閱覽頁哪個時段旁按補記（#124），可不填。
+  time: itemTimeSchema.optional(),
   record: recordInput.omit({ status: true, chosenPlaceId: true }),
 });
 export type UnplannedInput = z.infer<typeof unplannedInput>;

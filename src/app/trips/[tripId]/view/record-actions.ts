@@ -14,7 +14,8 @@ import { placesProviderFromEnv } from "@/places/provider";
 import { ProposalError } from "@/proposals/engine";
 import { webUrl } from "@/proposals/operations";
 import { storageConfigFromEnv } from "@/storage/s3";
-import { addItemDetails, fillTripPlace, removePhoto, removeRecord, TripRuleError, updateRecord } from "@/trip/core";
+import { addItemDetails, fillTripPlace, removePhoto, removeRecord, removeUnplannedItem, TripRuleError, updateRecord } from "@/trip/core";
+import { itemRecordIds } from "@/trip/read";
 import { recordStatusInput } from "@/trip/record-input";
 
 import { authorize, run } from "../../action-utils";
@@ -53,6 +54,22 @@ export async function removeRecordAction(tripId: string, recordId: string) {
     const actor = await authorize(tripId, "trip.record");
     await assertCanChangeRecord(getDb(), actor, tripId, recordId, "delete");
     const keys = await removeRecord(getDb(), tripId, recordId);
+    await removePhotoFiles(storageConfigFromEnv(), keys);
+    return "已刪除";
+  });
+}
+
+/**
+ * 刪除補記的計畫外項目（#124）：連同記錄與照片。項目上的每一筆記錄都要是自己能刪的
+ * （本人記的，或擁有者），別人也在上面記了東西時，只有擁有者能整個刪掉。
+ */
+export async function removeUnplannedItemAction(tripId: string, itemId: string) {
+  return run(async () => {
+    const actor = await authorize(tripId, "trip.record");
+    const db = getDb();
+    const id = parse(z.uuid(), itemId);
+    for (const recordId of await itemRecordIds(db, tripId, id)) await assertCanChangeRecord(db, actor, tripId, recordId, "delete");
+    const keys = await removeUnplannedItem(db, tripId, actor.userId, id);
     await removePhotoFiles(storageConfigFromEnv(), keys);
     return "已刪除";
   });

@@ -461,6 +461,15 @@ export async function listShareLinks(db: Db, actor: Actor, tripId: string, now =
 
 export type ShareLinkSummary = NonNullable<Awaited<ReturnType<typeof listShareLinks>>>[number];
 
+/** 某個項目上所有記錄的識別碼（刪除補記項目前逐筆檢查權限用，#124）。不過濾身分，呼叫端要先檢查權限。 */
+export async function itemRecordIds(db: Db, tripId: string, itemId: string) {
+  const rows = await db
+    .select({ id: itemRecords.id })
+    .from(itemRecords)
+    .where(and(eq(itemRecords.tripId, tripId), eq(itemRecords.itemId, itemId)));
+  return rows.map((r) => r.id);
+}
+
 /**
  * 整趟行程的旅途記錄（里程碑三 T25），依記錄時刻排列，附記錄者姓名與能不能修改、刪除。
  * 沒有權限時回傳 null。訪客預設看不到記錄（擁有者決定，2026-12-09），回傳空陣列；

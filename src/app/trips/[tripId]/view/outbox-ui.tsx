@@ -21,6 +21,7 @@ import { RECORD_STATUS_LABELS, type StatusRecord } from "@/trip/record-status";
 import type { TravelView } from "@/trip/travel-view";
 
 import { KIND_META } from "../days/kinds";
+import { type Period, periodOf } from "../days/periods";
 import { RECORD_ACTION } from "./styles";
 
 // 離線記錄（里程碑三 T28）在閱覽頁的部分：自動送出、待送提示、每個項目上「尚未送出」的記錄與照片。
@@ -233,10 +234,12 @@ function PendingPhoto({ entry }: { entry: PhotoEntry & { sentAlready: boolean } 
   );
 }
 
-/** 某一天尚未送出的計畫外項目（送出後才會成為行程上的項目）。 */
-export function PendingUnplanned({ variantId }: { variantId: string }) {
+/** 某一天某個時段尚未送出的計畫外項目（送出後才會成為行程上的項目）。 */
+export function PendingUnplanned({ variantId, period }: { variantId: string; period: Period }) {
   const view = useOutboxView();
-  const entries = (view?.entries ?? []).filter((e): e is UnplannedEntry & { sentAlready: boolean } => e.kind === "unplanned" && e.variantId === variantId);
+  const entries = (view?.entries ?? []).filter(
+    (e): e is UnplannedEntry & { sentAlready: boolean } => e.kind === "unplanned" && e.variantId === variantId && periodOf(e.time) === period,
+  );
   if (!entries.length) return null;
   return (
     <ul className="flex flex-col gap-2">

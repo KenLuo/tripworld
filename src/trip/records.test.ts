@@ -17,6 +17,7 @@ import {
   getTripView,
   removeItem,
   removeRecord,
+  removeUnplannedItem,
   TripRuleError,
   undoLast,
   updateItem,
@@ -177,6 +178,33 @@ describe.skipIf(!testDatabaseUrl)("旅途記錄", () => {
     await expect(updateRecord(db, tripId, recordId, { status: "as_planned" })).rejects.toThrow(
       "補記的計畫外項目不能改狀態",
     );
+  });
+
+  it("補記的項目：時段照補記時選的；可以連同記錄整個刪除；行程原本的項目不能這樣刪 #124", async () => {
+    const { tripId, variantId, itemId } = await setup();
+    const unplannedId = await addUnplannedItem(db, tripId, "r-editor", {
+      variantId,
+      kind: "meal",
+      title: "補錯的居酒屋",
+      time: { type: "slot", slot: "night" },
+      record: { id: randomUUID(), note: "其實沒去" },
+    });
+    await addRecord(db, tripId, "r-editor", unplannedId, { note: "再補一句" });
+    const [created] = await db.select().from(items).where(eq(items.id, unplannedId));
+    expect(created.time).toEqual({ type: "slot", slot: "night" });
+
+    expect(await removeUnplannedItem(db, tripId, "r-editor", unplannedId)).toEqual([]);
+    expect(await db.select().from(items).where(eq(items.id, unplannedId))).toHaveLength(0);
+    expect(await recordsOf(unplannedId)).toHaveLength(0);
+    const view = await getTripView(db, tripId);
+    expect(view.segments[0].days[0].variants[0].items.map((i) => [i.title, i.order])).toEqual([
+      ["城堡或貝倫塔", 0],
+      ["查潮汐", 1],
+    ]);
+
+    await addRecord(db, tripId, "r-owner", itemId, { status: "skipped" });
+    await expect(removeUnplannedItem(db, tripId, "r-owner", itemId)).rejects.toThrow("只有補記的計畫外項目可以在這裡刪除");
+    expect(await recordsOf(itemId)).toHaveLength(1);
   });
 
   it("修改記錄：未提供的不改、null 清除；清到全空時拒絕；刪除記錄後項目可以刪", async () => {

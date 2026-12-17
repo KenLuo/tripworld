@@ -59,15 +59,37 @@ test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫�
     // 只有自己的記錄可以修改
     await expect(familyItem.getByRole("button", { name: "修改" })).toHaveCount(2);
 
-    // 家人補記計畫外的項目
-    await view(family).getByTestId("add-unplanned").click();
-    const form = view(family).getByRole("form", { name: "補記計畫外的項目" });
+    // 家人補記計畫外的項目：「補記」按鈕在各時段標題旁（#124），補記的項目歸在那個時段
+    const afternoon = view(family).locator('[data-testid="travel-period"][data-period="afternoon"]');
+    await expect(view(family).getByTestId("add-unplanned")).toHaveCount(5);
+    await afternoon.getByRole("button", { name: "在下午補記計畫外的項目" }).click();
+    const form = afternoon.getByRole("form", { name: "補記計畫外的項目" });
+    await expect(form).toContainText("補記計畫外的項目（下午）");
     await form.getByLabel("名稱").fill("路邊的紅葉饅頭");
     await form.getByLabel("短文").fill("現烤的最好吃");
+    await evidence(family, "閱覽頁：在「下午」標題旁按「補記」，表單標示補記到下午");
     await form.getByRole("button", { name: "補記" }).click();
-    const unplanned = view(family).getByTestId("travel-item").filter({ hasText: "路邊的紅葉饅頭" });
+    const unplanned = afternoon.getByTestId("travel-item").filter({ hasText: "路邊的紅葉饅頭" });
     await expect(unplanned.getByTestId("record-status")).toHaveText("計畫外");
     await expect(unplanned.getByTestId("record-line")).toContainText("現烤的最好吃");
+    await unplanned.scrollIntoViewIfNeeded();
+    await evidence(family, "閱覽頁：補記的項目出現在下午時段，可以「刪除這個補記」");
+
+    // 補記錯了可以整個刪掉（#124）：再補一筆到晚上，刪除後就不見了
+    const night = view(family).locator('[data-testid="travel-period"][data-period="night"]');
+    await night.getByRole("button", { name: "在晚上補記計畫外的項目" }).click();
+    const nightForm = night.getByRole("form", { name: "補記計畫外的項目" });
+    await nightForm.getByLabel("名稱").fill("補錯的居酒屋");
+    await nightForm.getByRole("button", { name: "補記" }).click();
+    const mistaken = night.getByTestId("travel-item").filter({ hasText: "補錯的居酒屋" });
+    await expect(mistaken.getByTestId("record-status")).toHaveText("計畫外");
+    // 原本行程的項目沒有這個按鈕
+    await expect(familyItem.getByTestId("remove-unplanned")).toHaveCount(0);
+    family.once("dialog", (dialog) => void dialog.accept());
+    await mistaken.getByRole("button", { name: "刪除這個補記" }).click();
+    await expect(view(family).getByTestId("travel-item").filter({ hasText: "補錯的居酒屋" })).toHaveCount(0);
+    await expect(unplanned).toBeVisible();
+    await evidence(family, "閱覽頁：按「刪除這個補記」後，補錯的項目已刪除");
     await familyContext.close();
 
     // 擁有者重新整理：兩個人的記錄都在，擁有者可以刪家人的記錄
@@ -106,7 +128,7 @@ test("旅途記錄：擁有者與家人各自打卡、寫短文，補記計畫�
     // 清掉這次的記錄、補記的項目與成員，範例行程回到原樣。
     const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
     await pool.query("delete from item_record where trip_id = $1", [tripId]);
-    await pool.query("delete from item where trip_id = $1 and title = '路邊的紅葉饅頭'", [tripId]);
+    await pool.query("delete from item where trip_id = $1 and title in ('路邊的紅葉饅頭', '補錯的居酒屋')", [tripId]);
     await pool.query(
       "delete from trip_member where trip_id = $1 and user_id = (select id from \"user\" where email = $2)",
       [tripId, E2E_FAMILY_EMAIL],

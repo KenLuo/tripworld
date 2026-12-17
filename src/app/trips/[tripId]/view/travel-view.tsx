@@ -15,10 +15,10 @@ import { LinkedText } from "../../../_ui/linked-text";
 import { seasonClass, seasonName, seasonOf } from "../../../_ui/season";
 import { describeArrival, mapsLink, routeLink, routeStops, shortDate, transitLegs, zonedDate, zonedDateTime } from "../../format";
 import { KIND_META } from "../days/kinds";
-import { groupByPeriod, PERIOD_LABELS, timeLabel } from "../days/periods";
+import { groupByPeriod, type Period, PERIOD_LABELS, PERIOD_SLOT, RECORD_PERIODS, timeLabel } from "../days/periods";
 import { Card } from "../places/place-cards";
 import { TipSectionView } from "../tips/tip-sections";
-import { AddUnplanned, ItemRecords, TravelStatusBadge } from "./item-records";
+import { AddUnplanned, AddUnplannedButton, ItemRecords, TravelStatusBadge } from "./item-records";
 import { OfflineNotice } from "./offline-notice";
 import { OutboxBanner, OutboxProvider, PendingUnplanned } from "./outbox-ui";
 import { VisitBadge } from "./visit-badge";
@@ -132,9 +132,7 @@ export function TravelView({ data, initialDate, journalHref }: { data: TravelDat
             )}
           </header>
 
-          <Items items={day.primary.items} data={data} />
-          {day.primary.id && <PendingUnplanned variantId={day.primary.id} />}
-          {data.canRecord && day.primary.id && <AddUnplanned key={day.id} variantId={day.primary.id} tripId={data.trip.id} canAssist={data.canAssist} />}
+          <Items key={day.id} items={day.primary.items} data={data} primaryId={day.primary.id ?? undefined} />
 
           {day.alternates.map((alt) => (
             <details key={alt.id} className="rounded-3xl border border-line bg-card p-4" data-testid="travel-alternate">
@@ -233,9 +231,17 @@ function DayStrip({
   );
 }
 
-function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
-  if (items.length === 0) return <p className="rounded-3xl border border-dashed border-line p-5 text-center text-sm text-muted">這天沒有安排項目。</p>;
-  const groups = groupByPeriod(items);
+/**
+ * 一個版本的項目依時段分組。`primaryId` 是主行程的版本：可以記錄的成員在每個時段標題旁有「補記」，
+ * 補記的項目歸在那個時段（#124）；空的時段也列出。
+ */
+function Items({ items, data, primaryId }: { items: TravelItem[]; data: TravelData; primaryId?: string }) {
+  const [adding, setAdding] = useState<Period | null>(null);
+  const recordTo = data.canRecord ? primaryId : undefined;
+  if (items.length === 0 && !recordTo) {
+    return <p className="rounded-3xl border border-dashed border-line p-5 text-center text-sm text-muted">這天沒有安排項目。</p>;
+  }
+  const groups = groupByPeriod(items, recordTo ? RECORD_PERIODS : []);
   // 依畫面上的順序把有地點的項目串成 Google 地圖路線。
   const stops = routeStops(groups.flatMap((group) => group.items.map((item) => item.place)));
   const route = routeLink(stops);
@@ -286,16 +292,40 @@ function Items({ items, data }: { items: TravelItem[]; data: TravelData }) {
           )}
         </div>
       )}
-      {groups.map((group) => (
-        <div key={group.period} className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold tracking-wide text-season-deep">{PERIOD_LABELS[group.period]}</h3>
-          <ul className="flex flex-col gap-2">
-            {group.items.map((item) => (
-              <ItemCard key={item.id} item={item} data={data} />
-            ))}
-          </ul>
-        </div>
-      ))}
+      {groups.map((group) => {
+        const label = PERIOD_LABELS[group.period];
+        const slot = group.period === "anytime" ? null : PERIOD_SLOT[group.period];
+        return (
+          <div key={group.period} className="flex flex-col gap-2" data-testid="travel-period" data-period={group.period}>
+            <div className="flex min-h-11 items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold tracking-wide text-season-deep">{label}</h3>
+              {recordTo && slot && (
+                <AddUnplannedButton periodLabel={label} open={adding === group.period} onToggle={() => setAdding(adding === group.period ? null : group.period)} />
+              )}
+            </div>
+            {recordTo && slot && adding === group.period && (
+              <AddUnplanned
+                variantId={recordTo}
+                tripId={data.trip.id}
+                canAssist={data.canAssist}
+                time={{ type: "slot", slot }}
+                periodLabel={label}
+                onClose={() => setAdding(null)}
+              />
+            )}
+            {group.items.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {group.items.map((item) => (
+                  <ItemCard key={item.id} item={item} data={data} />
+                ))}
+              </ul>
+            )}
+            {recordTo && <PendingUnplanned variantId={recordTo} period={group.period} />}
+          </div>
+        );
+      })}
+      {/* 沒有時段的補記（舊版排進佇列的）：沒有「未定時段」分組時放在最後。 */}
+      {recordTo && !groups.some((g) => g.period === "anytime") && <PendingUnplanned variantId={recordTo} period="anytime" />}
     </div>
   );
 }
