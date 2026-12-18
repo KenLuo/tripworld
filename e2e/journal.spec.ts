@@ -51,7 +51,7 @@ test("旅途回顧：四種狀態與統計、景點卡改用自己的照片、�
     await cranes.getByRole("group", { name: "打卡" }).getByRole("button", { name: "跳過" }).click();
     await expect(cranes.getByTestId("record-line")).toHaveCount(1);
 
-    await view(page).getByTestId("add-unplanned").click();
+    await view(page).getByRole("button", { name: "在晚上補記計畫外的項目" }).click();
     const form = view(page).getByRole("form", { name: "補記計畫外的項目" });
     await form.getByLabel("名稱").fill("路邊的檸檬汽水");
     await form.getByLabel("短文").fill("瀨戶田檸檬");

@@ -1243,6 +1243,28 @@ export async function addUnplannedItem(db: Db, tripId: string, actorId: string, 
   });
 }
 
+/**
+ * 刪除補記的計畫外項目（#124）：連同它的記錄與照片一起刪，回傳要從儲存空間刪掉的檔案。
+ * 只限補記建立的項目（有一筆「計畫外」記錄）；行程原本的項目有記錄時仍不能刪。
+ * 項目刪除可以還原，但記錄與照片不在快照內，還原回來的項目沒有記錄。
+ */
+export async function removeUnplannedItem(db: Db, tripId: string, actorId: string, itemId: string): Promise<string[]> {
+  return mutate(db, tripId, actorId, { action: "remove_unplanned_item", itemId }, async (tx) => {
+    const item = await itemOf(tx, tripId, itemId);
+    const records = await tx.select({ id: itemRecords.id, status: itemRecords.status }).from(itemRecords).where(eq(itemRecords.itemId, itemId));
+    if (!records.some((r) => r.status === "unplanned")) throw new TripRuleError("只有補記的計畫外項目可以在這裡刪除");
+    const attached = await photoRowsOf(tx, records.map((r) => r.id));
+    if (attached.length) {
+      await clearCovers(tx, attached.map((p) => p.id));
+      await tx.delete(photos).where(inArray(photos.id, attached.map((p) => p.id)));
+    }
+    await tx.delete(itemRecords).where(eq(itemRecords.itemId, itemId));
+    await tx.delete(items).where(eq(items.id, itemId));
+    await renumber(tx, await siblings(tx, tripId, item.variantId));
+    return attached.flatMap((p) => [p.storageKey, p.thumbKey]);
+  });
+}
+
 // ---------- 行程附屬資料：交通路線、行程資訊、景點卡、訂位 ----------
 //
 // 這些資料不在還原快照內：修改不寫入修改紀錄，也不能以 undoLast 還原。

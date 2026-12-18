@@ -78,10 +78,13 @@ export function timeLabel(time: ItemTime | null | undefined, inGroup = false) {
   return SLOT_LABELS[time.slot] ?? time.slot;
 }
 
-/** 依時段分組，組內維持原本的順序。只回傳有項目的時段。 */
-export function groupByPeriod<T extends { time: ItemTime | null; order: number }>(items: readonly T[]) {
+/** 閱覽頁補記計畫外項目時可選的時段（#124）：沒有項目也列出，旁邊放補記按鈕。 */
+export const RECORD_PERIODS = ["morning", "noon", "afternoon", "evening", "night"] as const satisfies readonly Period[];
+
+/** 依時段分組，組內維持原本的順序。只回傳有項目的時段，以及 `always` 指定要列出的時段。 */
+export function groupByPeriod<T extends { time: ItemTime | null; order: number }>(items: readonly T[], always: readonly Period[] = []) {
   const sorted = [...items].sort((a, b) => a.order - b.order);
   return periods
     .map((period) => ({ period, items: sorted.filter((item) => periodOf(item.time) === period) }))
-    .filter((group) => group.items.length > 0);
+    .filter((group) => group.items.length > 0 || always.includes(group.period));
 }

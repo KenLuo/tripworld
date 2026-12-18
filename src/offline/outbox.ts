@@ -8,6 +8,8 @@
 // - 每筆記下是誰記的；只送目前登入者的，換人登入不會把前一位的記錄算到自己身上。
 // - 只支援新增；修改、刪除已送出的記錄仍要有網路。
 
+import type { ItemTime } from "@/db/json-types";
+
 import { classifyResponse } from "./outbox-rules";
 
 export const PHOTO_QUEUE_LIMIT = 50;
@@ -41,6 +43,8 @@ export type UnplannedEntry = Base & {
   /** AI 整理後確認的地點與說明（#122）。 */
   placeId?: string;
   description?: string;
+  /** 補記時選的時段（#124）。 */
+  time?: ItemTime;
   record: Omit<RecordFields, "status" | "chosenPlaceId">;
 };
 export type PhotoEntry = Base & { kind: "photo"; itemId: string; recordId: string; blob: Blob; takenLocal?: string };
@@ -185,6 +189,7 @@ async function send(entry: OutboxEntry): Promise<Response> {
           title: entry.title,
           ...(entry.placeId ? { placeId: entry.placeId } : {}),
           ...(entry.description ? { description: entry.description } : {}),
+          ...(entry.time ? { time: entry.time } : {}),
           record: entry.record,
         };
   return fetch(`/api/trips/${entry.tripId}/records`, {

@@ -64,7 +64,7 @@ test("離線記錄：沒有網路時記下的，重新打開仍在，恢復連�
     const photo = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#37a" } }).jpeg().toBuffer();
     await item.getByLabel("加照片").setInputFiles([{ name: "a.jpg", mimeType: "image/jpeg", buffer: photo }]);
     await expect(item.getByTestId("pending-photo")).toHaveCount(1);
-    await view(family).getByTestId("add-unplanned").click();
+    await view(family).getByRole("button", { name: "在晚上補記計畫外的項目" }).click();
     const form = view(family).getByRole("form", { name: "補記計畫外的項目" });
     await form.getByLabel("名稱").fill("雨中的咖啡店");
     await form.getByRole("button", { name: "補記" }).click();

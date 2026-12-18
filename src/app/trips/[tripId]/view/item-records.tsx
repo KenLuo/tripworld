@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { enqueue, forgetSent, removeEntry } from "@/offline/outbox";
 import { readExifTakenAt, shrinkForUpload } from "@/photos/client";
 import type { RecordAssistDraft } from "@/ai/record-assist";
+import type { ItemTime } from "@/db/json-types";
 import type { UnplannedInput } from "@/trip/record-input";
 
 import type { TripRecord } from "@/trip/read";
@@ -22,7 +23,14 @@ import { CameraIcon, NoteIcon } from "../../../_ui/icons";
 import { zonedMonthDayTime } from "../../format";
 import { KIND_META } from "../days/kinds";
 import { PendingRecordLines, pendingStatusRecords, usePendingRecords, useOutboxView } from "./outbox-ui";
-import { applyRecordAssistAction, fillAssistCardAction, removePhotoAction, removeRecordAction, updateRecordAction } from "./record-actions";
+import {
+  applyRecordAssistAction,
+  fillAssistCardAction,
+  removePhotoAction,
+  removeRecordAction,
+  removeUnplannedItemAction,
+  updateRecordAction,
+} from "./record-actions";
 import { AssistButton, AssistReview } from "./record-assist";
 import { RECORD_ACTION } from "./styles";
 
@@ -147,6 +155,8 @@ export function ItemRecords({
       })),
   ];
   const current = itemStatus(toggleRecords);
+  // 補記的計畫外項目可以整個刪掉（#124）：上面每一筆記錄都要是自己能刪的（本人記的，或擁有者）。
+  const removable = item.records.some((r) => r.status === "unplanned") && item.records.every((r) => r.canDelete);
   const press = (status: "as_planned" | "changed" | "skipped") => {
     const undo = statusUndo(toggleRecords, status);
     if (!undo) return send({ status });
@@ -284,6 +294,21 @@ export function ItemRecords({
             <p role="status" className="text-sm text-season-deep">
               {assisted}
             </p>
+          )}
+          {removable && (
+            <span className="flex justify-end">
+              <button
+                type="button"
+                disabled={undoing}
+                onClick={() => {
+                  if (confirm(`刪除補記的「${item.title}」？上面的記錄與照片會一起刪除。`)) submit(() => removeUnplannedItemAction(tripId, item.id));
+                }}
+                className={`${RECORD_ACTION} disabled:opacity-50`}
+                data-testid="remove-unplanned"
+              >
+                刪除這個補記
+              </button>
+            </span>
           )}
         </>
       )}
@@ -432,9 +457,38 @@ function AddPhotos({ itemId }: { itemId: string }) {
 
 const UNPLANNED_KINDS = ["meal", "sight", "shopping", "activity", "transit", "free"] as const;
 
-/** 每天最下方：補記計畫外的項目（加在主行程的最後）。 */
-export function AddUnplanned({ variantId, tripId, canAssist = false }: { variantId: string; tripId?: string; canAssist?: boolean }) {
-  const [open, setOpen] = useState(false);
+/** 時段標題旁的「補記」按鈕（#124）：按下後在這個時段下方打開補記表單。 */
+export function AddUnplannedButton({ periodLabel, open, onToggle }: { periodLabel: string; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-label={`在${periodLabel}補記計畫外的項目`}
+      className={`min-h-11 rounded-full border border-dashed px-3.5 text-sm whitespace-nowrap text-season-deep ${open ? "border-season-deep bg-season-soft" : "border-line"}`}
+      data-testid="add-unplanned"
+    >
+      ＋ 補記
+    </button>
+  );
+}
+
+/** 補記計畫外的項目（加在主行程的最後，時段為按下補記的那個時段，#124）。 */
+export function AddUnplanned({
+  variantId,
+  tripId,
+  canAssist = false,
+  time,
+  periodLabel,
+  onClose,
+}: {
+  variantId: string;
+  tripId?: string;
+  canAssist?: boolean;
+  time?: ItemTime;
+  periodLabel?: string;
+  onClose: () => void;
+}) {
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<UnplannedInput["kind"]>("meal");
   const [note, setNote] = useState("");
@@ -442,18 +496,6 @@ export function AddUnplanned({ variantId, tripId, canAssist = false }: { variant
   const [cardError, setCardError] = useState<string | null>(null);
   const { put, error: enqueueError } = useEnqueue();
   const error = enqueueError ?? cardError;
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="min-h-11 rounded-3xl border border-dashed border-line px-4 text-sm text-season-deep"
-        data-testid="add-unplanned"
-      >
-        ＋ 補記計畫外的項目
-      </button>
-    );
-  }
   return (
     <form
       className="flex flex-col gap-2 rounded-3xl border border-line bg-card p-4"
@@ -471,22 +513,23 @@ export function AddUnplanned({ variantId, tripId, canAssist = false }: { variant
           // AI 整理後確認的地點與說明（#122）；短文照使用者寫的送出。
           ...(assist?.placeId ? { placeId: assist.placeId } : {}),
           ...(assist?.description.trim() ? { description: assist.description.trim() } : {}),
+          ...(time ? { time } : {}),
           record: { id: crypto.randomUUID(), recordedAt: new Date().toISOString(), note: note.trim() || undefined },
         }).then(async (ok) => {
           if (!ok) return;
           setTitle("");
           setNote("");
           setDraft(null);
-          setOpen(false);
-          // 景點卡只補空白欄位；項目已放進待送佇列，景點卡失敗不影響補記。
+          // 景點卡只補空白欄位；項目已放進待送佇列，景點卡失敗不影響補記（表單留著顯示原因）。
           if (tripId && assist?.placeId && (assist.card.blurb || assist.card.area || assist.card.website)) {
             const result = await fillAssistCardAction(tripId, assist.placeId, assist.card).catch(() => ({ error: "景點卡沒有補上，請連上網路後到景點卡修改" }));
-            if (result.error) setCardError(result.error);
+            if (result.error) return setCardError(result.error);
           }
+          onClose();
         });
       }}
     >
-      <h3 className="font-medium">補記計畫外的項目</h3>
+      <h3 className="font-medium">補記計畫外的項目{periodLabel && `（${periodLabel}）`}</h3>
       <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="例如：路邊的蛋塔店" aria-label="名稱" className="field" />
       <select value={kind} onChange={(event) => setKind(event.target.value as UnplannedInput["kind"])} aria-label="類型" className="field">
         {UNPLANNED_KINDS.map((k) => (
@@ -518,7 +561,7 @@ export function AddUnplanned({ variantId, tripId, canAssist = false }: { variant
             }}
           />
         )}
-        <button type="button" onClick={() => setOpen(false)} className="btn-ghost min-h-11">
+        <button type="button" onClick={onClose} className="btn-ghost min-h-11">
           取消
         </button>
         <button type="submit" disabled={!title.trim()} className="btn-primary min-h-11">
