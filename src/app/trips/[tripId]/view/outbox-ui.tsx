@@ -20,6 +20,7 @@ import {
 import { RECORD_STATUS_LABELS, type StatusRecord } from "@/trip/record-status";
 import type { TravelView } from "@/trip/travel-view";
 
+import { LinkedText } from "../../../_ui/linked-text";
 import { KIND_META } from "../days/kinds";
 import { type Period, periodOf } from "../days/periods";
 import { RECORD_ACTION } from "./styles";
@@ -198,7 +199,7 @@ export function PendingRecordLines({ itemId, choiceName }: { itemId: string; cho
               {chosen && <span>去了{chosen}</span>}
               <EntryState entry={entry} />
             </p>
-            {entry.record.note && <p className="whitespace-pre-line text-ink/90">{entry.record.note}</p>}
+            {entry.record.note && <LinkedText text={entry.record.note} className="block whitespace-pre-line text-ink/90" />}
           </li>
         );
       })}
@@ -251,7 +252,7 @@ export function PendingUnplanned({ variantId, period }: { variantId: string; per
               <span className="font-medium">{entry.title}</span>
               <span className="text-sm text-muted">{meta.label}・計畫外</span>
             </p>
-            {entry.record.note && <p className="whitespace-pre-line text-ink/90">{entry.record.note}</p>}
+            {entry.record.note && <LinkedText text={entry.record.note} className="block whitespace-pre-line text-ink/90" />}
             <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
               <EntryState entry={entry} />
             </p>

@@ -1008,7 +1008,7 @@ function ItemCard({ item, variantId, ctx }: { item: DayItem; variantId: string; 
               .map((r) => (
                 <li key={r.id} className="whitespace-pre-line">
                   <span className="font-medium">{r.recorderName ?? "已離開的成員"}：</span>
-                  {r.note}
+                  <LinkedText text={r.note ?? ""} />
                 </li>
               ))}
           </ul>

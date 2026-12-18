@@ -193,3 +193,49 @@ test("打卡按鈕：按過的狀態再按一下就取消，有短文的只清�
     await pool.end();
   }
 });
+
+test("補記的短文有長網址時在手機上折行、可以點，不會撐出畫面 #125", async ({ page }) => {
+  await page.goto("/trips");
+  await page.getByRole("button", { name: /加入範例行程/ }).click();
+  await expect(page.getByText(/已加入|已經在你的列表/)).toBeVisible();
+  await page.getByRole("link", { name: /廣島散步/ }).click();
+  await expect(page).toHaveURL(/\/days(\?|$)/);
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+  const url =
+    "https://www.google.com/maps/place/%E5%BB%A3%E5%B3%B6%E7%87%92%E5%B1%8B%E5%8F%B0/@34.3915,132.4596,17z/data=!3m1!4b1!4m6!3m5!1s0x355a99a0c1234567:0x89abcdef01234567";
+  // 頁面超出畫面寬度的量（大於 0 表示可以左右捲動，也就是跑版）
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+  try {
+    await page.goto(`/trips/${tripId}/view?day=2026-06-06`);
+    await view(page).getByTestId("add-unplanned").click();
+    const form = view(page).getByRole("form", { name: "補記計畫外的項目" });
+    await form.getByLabel("名稱").fill("巷口的燒肉店");
+    await form.getByLabel("短文").fill(`朋友推薦的店 ${url} 下次還要來`);
+    await form.getByRole("button", { name: "補記" }).click();
+    const unplanned = view(page).getByTestId("travel-item").filter({ hasText: "巷口的燒肉店" });
+    const line = unplanned.getByTestId("record-line");
+    await expect(line).toContainText("下次還要來");
+
+    // 網址變成可以點的連結，整行在畫面寬度內，頁面不會左右捲動
+    const link = line.getByRole("link", { name: url });
+    await expect(link).toHaveAttribute("href", url);
+    await link.scrollIntoViewIfNeeded();
+    const width = page.viewportSize()?.width ?? 0;
+    const box = await line.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await evidence(page, "閱覽頁：補記短文裡的長網址在卡片內折行，可以點");
+
+    // 每日畫面的記錄也一樣
+    await page.goto(`/trips/${tripId}/days?day=2026-06-06`);
+    const dayRecords = page.getByTestId("item").filter({ hasText: "巷口的燒肉店" }).first().getByTestId("day-records");
+    await expect(dayRecords.getByRole("link", { name: url })).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
+  } finally {
+    const pool = new Pool({ connectionString: e2eDatabaseUrl(), max: 1 });
+    await pool.query("delete from item_record where trip_id = $1", [tripId]);
+    await pool.query("delete from item where trip_id = $1 and title = '巷口的燒肉店'", [tripId]);
+    await pool.end();
+  }
+});

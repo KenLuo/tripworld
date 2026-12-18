@@ -346,7 +346,7 @@ function ItemCard({ item, data }: { item: TravelItem; data: TravelData }) {
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2">
             {time && <span className="text-base font-semibold text-season-deep tabular-nums">{time}</span>}
-            <span className="text-lg font-medium" data-testid="travel-item-title">
+            <span className="text-lg font-medium [overflow-wrap:anywhere]" data-testid="travel-item-title">
               {item.title}
             </span>
             {item.isKey && (
